@@ -28,7 +28,7 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
 	const [theme, setThemeState] = useState<Theme>(DEFAULT_THEME);
-	const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("dark");
+	const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(DEFAULT_THEME);
 
 	const setTheme = useCallback((next: Theme) => {
 		setThemeState(next);

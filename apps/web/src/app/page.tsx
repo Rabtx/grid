@@ -1,7 +1,7 @@
+import "@/modules/landing/landing.css";
 import type { Metadata } from "next";
 import { SITE_URL } from "./site";
 import {
-	AgentsSection,
 	FeaturesSection,
 	HeroSection,
 	InstallSection,
@@ -45,17 +45,17 @@ const SCHEMA = {
 
 export default function Page() {
 	return (
-		<div className="flex min-h-dvh flex-col">
+		<div id="top" className="grid-home min-h-dvh">
 			<script
 				type="application/ld+json"
 				// oxlint-disable-next-line react/no-danger -- static schema built from constants, not user input
 				dangerouslySetInnerHTML={{ __html: JSON.stringify(SCHEMA) }}
 			/>
+
 			<SiteHeader />
 			<main className="flex-1">
 				<HeroSection />
 				<FeaturesSection />
-				<AgentsSection />
 				<InstallSection />
 				<PrinciplesSection />
 			</main>

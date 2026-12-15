@@ -1,55 +1,68 @@
-import { buttonVariants } from "@grid/ui/components/button";
-import Link from "next/link";
-import { BrandLogo, BrandMark } from "@/components/brand";
-import { cn } from "@/lib/utils";
+import Image from "next/image";
+import { BrandMark } from "@/components/brand";
 import { SITE, STUDIO } from "../data/landing.data";
-
 export function SiteFooter() {
 	return (
-		<footer className="border-border/60 border-t px-4 sm:px-6">
-			<div className="mx-auto flex max-w-[1088px] flex-col items-center py-24 text-center sm:py-32">
-				<BrandMark className="size-10" />
-				<h2 className="mt-6 text-balance font-semibold text-3xl tracking-[-0.03em] sm:text-4xl">
-					Grid is early, and open.
-				</h2>
-				<p className="mt-3 max-w-md text-[16px] text-muted-foreground leading-7">
-					Try it on your own machine, and tell us what breaks on GitHub.
-				</p>
-				<div className="mt-8 flex flex-wrap justify-center gap-2">
-					<Link href="#install" className={cn(buttonVariants(), "rounded-full")}>
-						Install Grid
-					</Link>
-					<Link
-						href={SITE.repoUrl}
-						className={cn(buttonVariants({ variant: "outline" }), "rounded-full")}
+		<footer className="home-footer">
+			<section>
+				<Image
+					unoptimized
+					src="/landing/art3.webp"
+					width={627}
+					height={627}
+					alt=""
+					className="w-40 mix-blend-multiply sm:w-64 dark:invert dark:mix-blend-screen"
+				/>
+				<div>
+					<h2>
+						Still wondering if Grid
+						<br />
+						fits your workflow?
+					</h2>
+					<p className="my-4 text-muted-foreground">
+						Explore the source or ask a question on GitHub.
+					</p>
+					<a href={SITE.repoUrl}>View on GitHub ↗</a>
+					<a href={`${SITE.repoUrl}/issues`}>Open issues ↗</a>
+				</div>
+			</section>
+			<div className="home-links">
+				<div>
+					<a
+						className="inline-flex items-center gap-2 text-xl font-semibold text-foreground"
+						href="#top"
 					>
-						View on GitHub
-					</Link>
+						<BrandMark />
+						Grid
+					</a>
+					<p>
+						A shared workspace for people
+						<br />
+						and coding agents.
+					</p>
+				</div>
+				<div>
+					<strong>Product</strong>
+					<a href="#overview">Overview</a>
+					<a href="#features">Features</a>
+					<a href="#install">Install</a>
+					<a href="#faq">FAQ</a>
+				</div>
+				<div>
+					<strong>Resources</strong>
+					<a href={SITE.repoUrl}>GitHub</a>
+					<a href={SITE.docsUrl}>Setup guide</a>
+					<a href={STUDIO.gridPage}>About Grid</a>
+				</div>
+				<div>
+					<strong>Creator</strong>
+					<a href="https://shabirkhan.rabtx.dev/">Shabir Khan</a>
+					<a href={STUDIO.url}>{STUDIO.name}</a>
 				</div>
 			</div>
-			<div className="mx-auto flex max-w-[1088px] flex-col items-center gap-4 border-border/60 border-t py-8 sm:flex-row sm:justify-between">
-				<BrandLogo />
-				<nav className="flex items-center gap-5 text-muted-foreground text-sm">
-					<Link href="#features" className="hover:text-foreground">
-						Features
-					</Link>
-					<Link href="#install" className="hover:text-foreground">
-						Install
-					</Link>
-					<Link href={SITE.docsUrl} className="hover:text-foreground">
-						Guide
-					</Link>
-					<Link href={SITE.repoUrl} className="hover:text-foreground">
-						GitHub
-					</Link>
-				</nav>
-				<p className="text-muted-foreground text-sm">
-					Built by{" "}
-					<a href={STUDIO.url} className="font-medium text-foreground hover:underline">
-						{STUDIO.name}
-					</a>{" "}
-					· MIT or Apache-2.0
-				</p>
+			<div className="mx-auto flex w-[90%] max-w-6xl justify-between border-t py-6 text-sm text-muted-foreground">
+				<span>MIT / Apache-2.0</span>
+				<a href="#top">Back to top ↑</a>
 			</div>
 		</footer>
 	);

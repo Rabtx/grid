@@ -1,50 +1,31 @@
 import Image from "next/image";
-import { cn } from "@/lib/utils";
+import type { screens } from "../data/tour";
 
-/**
- * A real console screenshot in a window frame, captured at 1440×900 in both themes; the one that
- * matches the site's theme shows.
- */
 export function Screen({
 	name,
 	alt,
 	priority = false,
-	className,
+	small = false,
 }: {
-	name: "board" | "agents";
+	name: (typeof screens)[number]["name"];
 	alt: string;
 	priority?: boolean;
-	className?: string;
+	small?: boolean;
 }) {
-	const shared = {
-		width: 2880,
-		height: 1800,
-		sizes: "(min-width: 1120px) 1072px, calc(100vw - 32px)",
-		className: "block h-auto w-full",
-	};
 	return (
-		<figure
-			className={cn(
-				"overflow-hidden rounded-xl border border-border bg-card p-1.5 sm:rounded-2xl sm:p-2",
-				className,
-			)}
-		>
-			<div className="overflow-hidden rounded-lg border border-border/60 sm:rounded-xl">
+		<>
+			{(["light", "dark"] as const).map((theme) => (
 				<Image
-					src={`/screens/${name}-light.webp`}
+					key={theme}
+					src={`/screens/${name}-${theme}.webp`}
 					alt={alt}
-					{...shared}
-					className={cn(shared.className, "dark:hidden")}
+					width={1600}
+					height={1000}
+					unoptimized
+					loading={priority ? "eager" : "lazy"}
+					className={`h-auto w-full rounded-[inherit] ${theme === "light" ? "block dark:hidden" : "hidden dark:block"} ${small ? "" : "home-shot"}`}
 				/>
-				{/* Dark is the site's default theme, so only its screenshot is worth preloading. */}
-				<Image
-					src={`/screens/${name}-dark.webp`}
-					alt={alt}
-					{...shared}
-					priority={priority}
-					className={cn(shared.className, "hidden dark:block")}
-				/>
-			</div>
-		</figure>
+			))}
+		</>
 	);
 }
