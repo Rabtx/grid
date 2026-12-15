@@ -40,3 +40,18 @@ test("visitors can browse the workspace, inspect a feature and read the FAQ", as
 	await page.getByText("Which agents can I use?").click();
 	await expect(page.getByText(/Agent Client Protocol/)).toBeVisible();
 });
+
+test("the thread setup screenshots load on a phone", async ({ page }) => {
+	await page.setViewportSize({ width: 375, height: 812 });
+	await page.goto("/");
+	const setup = page.getByRole("region", { name: "Before you send the first message" });
+	const images = setup.getByRole("img");
+	await expect(images).toHaveCount(4);
+	for (const image of await images.all()) {
+		await image.scrollIntoViewIfNeeded();
+		await expect(image).toBeInViewport({ ratio: 1 });
+		await expect
+			.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+			.toBeGreaterThan(0);
+	}
+});

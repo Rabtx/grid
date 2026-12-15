@@ -2,22 +2,39 @@ import Image from "next/image";
 import { STUDIO } from "../data/landing.data";
 import { Preview, Workflow } from "./preview";
 
-const cards = [
-	[
-		"Plan on the board",
-		"Assign a card to a teammate or a coding agent.",
-		"M3 3h18v18H3zM8 8v8m4-8v5m4-5v3",
-	],
-	[
-		"Follow the work",
-		"See each command and reply when an agent needs input.",
-		"M21 11a9 9 0 0 1-12 9l-6 1 1.5-5A9 9 0 1 1 21 11ZM8 11h8",
-	],
-	[
-		"Review changes",
-		"Read the diff, checks, and comments before you merge.",
-		"M5 8v8m14 0v-4q0-7-6-7m3-3-3 3 3 3M8 5a3 3 0 1 1-6 0 3 3 0 1 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0M22 19a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-	],
+const threadControls = [
+	{
+		title: "Choose a model",
+		body: "Compare how much context each model can handle before choosing one for your task.",
+		image: "picker",
+		width: 446,
+		height: 369,
+		alt: "Grid’s model picker with opencode selected and context limits beside each model",
+	},
+	{
+		title: "Start a crew",
+		body: "Tell one agent what you need. It splits the work into tasks and hands each one to a crew member.",
+		image: "attach",
+		width: 254,
+		height: 185,
+		alt: "The plus menu with Start as a crew, file attachments and commands",
+	},
+	{
+		title: "Keep edits separate",
+		body: "Open a new Git worktree so the agent can make changes while you keep working in your folder.",
+		image: "worktree",
+		width: 316,
+		height: 190,
+		alt: "Grid’s branch picker with This folder and New worktree options",
+	},
+	{
+		title: "Make Grid yours",
+		body: "Pick an accent color, set the spacing and round the corners. Grid remembers your choices on this device.",
+		image: "composer",
+		width: 680,
+		height: 250,
+		alt: "A new Grid thread with pill-shaped prompts for writing tests and reviewing changes",
+	},
 ] as const;
 
 function Marble({ piece }: { piece: 1 | 2 }) {
@@ -62,25 +79,27 @@ export function FeaturesSection() {
 					or phone.
 				</p>
 			</section>
-			<section className="home-section">
+			<section className="home-section" aria-labelledby="thread-heading">
 				<Marble piece={2} />
-				<h2>From task to pull request</h2>
-				<div className="home-cards">
-					{cards.map(([title, text, path]) => (
-						<article key={title}>
-							<svg
-								aria-hidden
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="1.8"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-							>
-								<path d={path} />
-							</svg>
-							<h3>{title}</h3>
-							<p>{text}</p>
+				<h2 id="thread-heading">Before you send the first message</h2>
+				<div className="thread-controls">
+					{threadControls.map(({ title, body, image, width, height, alt }) => (
+						<article key={image}>
+							<div>
+								<h3>{title}</h3>
+								<p>{body}</p>
+							</div>
+							{(["light", "dark"] as const).map((theme) => (
+								<Image
+									key={theme}
+									unoptimized
+									src={`/landing/thread/${image}-${theme}.jpg`}
+									className={theme === "light" ? "block dark:hidden" : "hidden dark:block"}
+									width={width}
+									height={height}
+									alt={alt}
+								/>
+							))}
 						</article>
 					))}
 				</div>
