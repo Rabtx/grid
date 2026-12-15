@@ -260,45 +260,47 @@ body:has(.home-dialog[open]) {
 	filter: invert(1);
 	mix-blend-mode: screen;
 }
-.home-cards,
+.thread-controls,
 .shot-grid {
 	display: grid;
 	gap: 16px;
 	margin: 32px auto 12px;
 }
-.home-cards article {
+.thread-controls article {
+	--tint: #418aff;
 	display: grid;
-	grid-template-columns: 50px 1fr;
-	text-align: left;
-	align-items: center;
-	gap: 4px 18px;
-	padding: 21px;
+	justify-items: center;
+	align-content: center;
+	gap: 22px;
+	padding: clamp(16px, 4vw, 28px);
+	border-radius: 22px;
 	border: 1px solid var(--line);
-	border-radius: 18px;
+	background: linear-gradient(145deg, transparent, color-mix(in srgb, var(--tint) 12%, transparent));
 }
-.home-cards svg {
-	grid-row: 1/3;
-	width: 50px;
-	height: 50px;
-	padding: 13px;
-	box-shadow: var(--shadow);
-	border: 1px solid var(--line);
-	border-radius: 14px;
-	color: #10a55c;
+.thread-controls article:nth-child(2) {
+	--tint: #ed903a;
 }
-.home-cards article:nth-child(2) svg {
-	color: #f27929;
+.thread-controls article:nth-child(3) {
+	--tint: #17b47b;
 }
-.home-cards article:last-child svg {
-	color: #2367f8;
+.thread-controls article:last-child {
+	--tint: #848499;
 }
-.home-cards h3 {
-	font-size: 1.16rem;
+.thread-controls img {
+	height: auto;
+	border-radius: 16px;
+	box-shadow: 0 0 0 1px #1018280a, 0 2px 4px #1018280a, 0 14px 24px -12px #10182833;
+}
+.thread-controls h3 {
+	font-size: 1.35rem;
 	font-weight: 550;
 	letter-spacing: -0.045em;
 }
-.home-cards p {
+.thread-controls p {
+	margin-top: 6px;
+	max-width: 45ch;
 	color: var(--muted-foreground);
+	text-wrap: pretty;
 }
 .workflow article {
 	position: relative;
@@ -596,28 +598,18 @@ body:has(.home-dialog[open]) {
 	.marble img {
 		width: 44%;
 	}
-	.home-cards,
+	.thread-controls,
 	.shot-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		margin-top: 44px;
 	}
-	.home-cards {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+	.thread-controls article:first-child,
+	.thread-controls article:last-child {
+		grid-column: 1/-1;
 	}
-	.home-cards article {
-		display: block;
-		text-align: center;
-		padding: 32px 13px;
-	}
-	.home-cards svg {
-		width: 58px;
-		height: 58px;
-		margin: 0 auto 18px;
-		padding: 16px;
-	}
-	.home-cards p {
-		margin: 8px auto 0;
-		max-width: 224px;
+	.thread-controls article {
+		align-content: space-between;
+		align-items: center;
 	}
 	.workflow article {
 		padding: 42px;
@@ -669,8 +661,20 @@ body:has(.home-dialog[open]) {
 	.home-copy {
 		font-size: 1.66rem;
 	}
-	.home-cards h3 {
-		font-size: 1.32rem;
+	.thread-controls {
+		grid-template-columns: 46% minmax(0, 1fr);
+		text-align: left;
+	}
+	.thread-controls article:first-child {
+		grid-column: 1;
+		grid-row: 1/3;
+	}
+	.thread-controls article:not(:first-child) {
+		grid-template-columns: 1fr 54%;
+		align-content: center;
+	}
+	.thread-controls article:last-child {
+		grid-template-columns: 1fr 67%;
 	}
 	.home-section {
 		margin: 128px auto;
