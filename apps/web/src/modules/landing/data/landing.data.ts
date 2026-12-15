@@ -14,7 +14,7 @@ const CONSOLE_URL = process.env.NEXT_PUBLIC_CONSOLE_URL?.replace(/\/+$/, "");
 
 export const SITE = {
 	name: "Grid",
-	tagline: "A workspace for you and your coding agents",
+	tagline: "One workspace for your team and your AI coding agents",
 	summary:
 		"Grid gives you and agents like Claude Code, Codex and opencode one board, live threads, terminals and pull requests. It runs on your own machine, and you open it from any browser.",
 	repoUrl: "https://github.com/Rabtx/grid",

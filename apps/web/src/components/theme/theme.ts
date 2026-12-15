@@ -2,7 +2,7 @@ export type Theme = "light" | "dark" | "system";
 export type ResolvedTheme = "light" | "dark";
 
 export const THEME_STORAGE_KEY = "theme";
-export const DEFAULT_THEME: Theme = "dark";
+export const DEFAULT_THEME = "light" as const;
 
 export function getSystemTheme(): ResolvedTheme {
 	if (typeof window === "undefined") {
@@ -40,4 +40,4 @@ export function applyThemeClass(theme: Theme): ResolvedTheme {
 
 /** Inline script: runs before paint to avoid a light/dark flash. Keys are compile-time constants. */
 export const themeInitScript =
-	'(function(){try{var k="theme";var d="dark";var t=localStorage.getItem(k)||d;var dark=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",dark);r.style.colorScheme=dark?"dark":"light";}catch(e){}})();';
+	'(function(){try{var k="theme";var d="light";var t=localStorage.getItem(k)||d;var dark=t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches);var r=document.documentElement;r.classList.toggle("dark",dark);r.style.colorScheme=dark?"dark":"light";}catch(e){}})();';

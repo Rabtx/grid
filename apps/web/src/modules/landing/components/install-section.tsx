@@ -1,18 +1,32 @@
 import { COMMANDS, INSTALLS, SITE } from "../data/landing.data";
-import { SectionHeading } from "./section-heading";
+import Image from "next/image";
+import { InstallCommand } from "./install-command";
 
 export function InstallSection() {
 	return (
-		<section
-			id="install"
-			className="scroll-mt-16 border-border/60 border-t px-4 py-24 sm:px-6 sm:py-32"
-		>
-			<div className="mx-auto max-w-[1088px]">
-				<SectionHeading label="Install" title="One command, on any machine you own.">
-					Run Grid where you want it to live. Add more machines with the runner, and Grid works on
-					them as if they were one.
-				</SectionHeading>
-
+		<section id="install" className="home-section home-install">
+			<h2>
+				Your code, your agents,
+				<br />
+				your machine.
+			</h2>
+			<Image
+				unoptimized
+				src="/landing/hand.webp"
+				alt=""
+				width={1180}
+				height={590}
+				className="mx-auto my-6 w-full max-w-[625px] mix-blend-screen"
+			/>
+			<p className="mx-auto mb-8 max-w-xl text-balance text-xl sm:text-2xl">
+				Run Grid on a laptop, a VPS, or a GitHub Codespace. Connect the coding agents you already
+				use.
+			</p>
+			<InstallCommand installs={INSTALLS} className="mx-auto" />
+			<details className="mx-auto mt-6 max-w-5xl text-left">
+				<summary className="mx-auto w-fit cursor-pointer rounded-full bg-white px-6 py-3 text-black">
+					How the install works
+				</summary>
 				<div className="mt-12 grid gap-4 lg:grid-cols-2">
 					{INSTALLS.map((install) => (
 						<article
@@ -70,7 +84,7 @@ export function InstallSection() {
 						</a>
 					</div>
 				</div>
-			</div>
+			</details>
 		</section>
 	);
 }
