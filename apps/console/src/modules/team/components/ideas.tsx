@@ -160,6 +160,7 @@ export function Ideas(props: { members: Member[] }) {
 			await teamService.post(token, scope, {
 				requestId: requestId(),
 				project: reviewProject(),
+				startThread: true,
 				target: reviewer.slice(6),
 				text:
 					"Review the proposal “" +

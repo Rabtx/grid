@@ -12,6 +12,10 @@ export type McpServerSpec = {
 
 export type AgentContext = {
 	cwd: string;
+	/** A one-shot room answer, without work tools or a saved conversation. */
+	roomChat?: boolean;
+	/** Cancels a pending adapter handshake before a session is returned. */
+	startSignal?: AbortSignal;
 	model?: string;
 	mode?: string;
 	/** Reasoning effort for the model, when it has levels. */
@@ -96,6 +100,8 @@ export type ProviderInfo = {
 	id: string;
 	name: string;
 	available: boolean;
+	/** The adapter can restrict an ephemeral room turn. */
+	roomChat?: boolean;
 	/** See `AgentCapabilities`; left out, the basic ones. */
 	capabilities?: Partial<AgentCapabilities>;
 	/** Models known before a session starts; the agent may report a fuller list once running. */

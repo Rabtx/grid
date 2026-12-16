@@ -452,3 +452,49 @@ describe("Codex questions", () => {
 		]);
 	});
 });
+
+it("requests an ephemeral, restricted Codex session for room turns", async () => {
+	const server = fakeServer((msg) =>
+		msg.method === "thread/start" ? { thread: { id: "r" } } : {},
+	);
+	const provider = codexProvider({ binary: "codex", available: () => true, spawn: server.spawn });
+	const session = await provider.start({
+		cwd: "/tmp",
+		roomChat: true,
+		emit: () => {},
+		onResumeToken: () => {},
+	});
+	expect(server.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({
+		ephemeral: true,
+		sandbox: "read-only",
+	});
+	expect(server.commands()).toContain("features.shell_tool=false");
+	expect(server.commands()).toContain("mcp_servers={}");
+	session.close();
+});
+
+it("kills a Codex process stalled in room startup", async () => {
+	const server = fakeServer(() => undefined);
+	let killed = false;
+	const provider = codexProvider({
+		binary: "codex",
+		available: () => true,
+		spawn: (args, options) => ({
+			...server.spawn(args, options),
+			kill: () => {
+				killed = true;
+			},
+		}),
+	});
+	const controller = new AbortController();
+	const session = provider.start({
+		cwd: "/tmp",
+		roomChat: true,
+		startSignal: controller.signal,
+		emit: () => {},
+		onResumeToken: () => {},
+	});
+	controller.abort();
+	await expect(session).rejects.toThrow("timed out");
+	expect(killed).toBe(true);
+});

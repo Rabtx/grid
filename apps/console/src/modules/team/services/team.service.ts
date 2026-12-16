@@ -3,6 +3,7 @@ import { runnerCall } from "@/lib/runner-client";
 import type {
 	TeamMessage,
 	TeamPost,
+	Participation,
 	CardInput,
 	TeammateLesson,
 	TeammateRun,
@@ -16,6 +17,12 @@ const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.
  * given to them and where each stands, their scorecards, and what they have learned.
  */
 export const teamService = {
+	participation: (token: string, scope: string, change?: { mode: string } | { checkIn: true }) =>
+		runnerCall<Participation>(
+			scope + "/teammates/chat?participation=1",
+			token,
+			change ? post(change) : undefined,
+		),
 	messages: (
 		token: string,
 		scope: string,

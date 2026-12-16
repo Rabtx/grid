@@ -55,6 +55,21 @@ async function turn(text: string): Promise<void> {
 		model: "fake",
 		permissionMode: "default",
 	});
+	if (text.startsWith("GRID_TEAM_CHAT\n")) {
+		const { speaker, selected } = JSON.parse(text.split("\n").at(-1) ?? "{}");
+		const reply = !selected
+			? "Hey team! What should we focus on today? I can help with the frontend."
+			: speaker.name === "Sam"
+				? "The API returns active, paused or archived. I’ll flag any changes here."
+				: selected.text.includes("projects API")
+					? "Great, I can use that for the project list. @Sam which status values should the filters show?"
+					: selected.text.includes("empty state")
+						? "I’d show ‘No projects yet’ with a Create project button. If a filter has no matches, offer Clear filters instead."
+						: "Thanks, that helps with the list.";
+		say(reply);
+		finish(reply);
+		return;
+	}
 	if (/runner restarted/i.test(text) && !/SLOW:|APPROVE/.test(text)) {
 		// FAKE_CLAUDE_CONTINUE_MS: carrying on takes that long (a runner that keeps crashing).
 		const until = Date.now() + Number(process.env.FAKE_CLAUDE_CONTINUE_MS ?? 0);

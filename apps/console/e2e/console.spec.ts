@@ -427,26 +427,49 @@ test("team chat keeps a discussion and starts a linked teammate thread", async (
 		body: { name: "Fran", specialty: "Frontend", provider: "claude", icon: "code" },
 	});
 	expect(role.status).toBe(201);
+	const backend = await call("/runner/roles", {
+		method: "POST",
+		body: { name: "Sam", specialty: "Backend", provider: "claude", icon: "ship" },
+	});
+	expect(backend.status).toBe(201);
+
 	await page.goto("/acme/team");
 	await page.getByRole("link", { name: "Team chat" }).last().click();
 	const composer = page.getByRole("textbox", { name: "Team message" });
+	const log = page.getByRole("log", { name: "Team messages" });
+	await expect(log.getByText(/Hey team!/)).toBeVisible({ timeout: 15000 });
 	await composer.fill("The projects API is ready");
 	await page.getByRole("button", { name: "Send", exact: true }).click();
-	const log = page.getByRole("log", { name: "Team messages" });
-	await expect(log.getByText("The projects API is ready")).toBeVisible();
-	await log.getByRole("button", { name: "Reply" }).last().click();
+	await expect(log.getByText(/The API returns active/)).toBeVisible({ timeout: 15000 });
+	await page.getByRole("button", { name: "Choose teammate" }).click();
+	await page.locator("[popover]:popover-open").getByText("Fran", { exact: true }).click();
+	await composer.fill("What would you put in the empty state?");
+	await composer.press("Enter");
+	await expect(log.getByText(/No projects yet/)).toBeVisible({ timeout: 15000 });
+	await expect(log.locator('a[href*="/chat/"], blockquote')).toHaveCount(0);
+	await log
+		.getByRole("article")
+		.filter({ hasText: "The projects API is ready" })
+		.getByRole("button", { name: "Message actions" })
+		.click();
+	await page.getByRole("menuitem", { name: "Reply" }).click();
 	await composer.fill("It includes the status field");
 	await composer.press("Enter");
 	await expect(log.locator("blockquote").last()).toContainText("projects API");
 	await page.reload();
 	await expect(log.getByText("It includes the status field")).toBeVisible();
-	await log.getByRole("button", { name: "Start thread" }).last().click();
+	await log
+		.getByRole("article")
+		.filter({ hasText: "It includes the status field" })
+		.getByRole("button", { name: "Message actions" })
+		.click();
+	await page.getByRole("menuitem", { name: "Start thread" }).click();
 	await page.getByRole("button", { name: "Choose teammate" }).click();
-	await page.getByText("Fran", { exact: true }).last().click();
+	await page.locator("[popover]:popover-open").getByText("Fran", { exact: true }).click();
 	await composer.fill("Connect the list");
 	await page.getByRole("button", { name: "Start thread", exact: true }).last().click();
 	await expect(log.getByText("Agent", { exact: true }).last()).toBeVisible({ timeout: 15000 });
-	await expect(log.getByText("Fran", { exact: true })).toBeVisible();
+	await expect(log.getByText("Fran", { exact: true }).last()).toBeVisible();
 	await expect(log.getByText(/ok: Connect the list/)).toBeVisible();
 	for (const width of [320, 375, 768, 1280]) {
 		await page.setViewportSize({ width, height: 800 });
@@ -491,7 +514,8 @@ test("turns a chat idea into an agreed project with real board cards", async () 
 	await composer.fill("Let teachers follow up on missed classes");
 	await composer.press("Enter");
 	const message = page.getByRole("article").filter({ hasText: "Let teachers follow up" });
-	await message.getByRole("link", { name: "Propose idea" }).click();
+	await message.getByRole("button", { name: "Message actions" }).click();
+	await page.getByRole("menuitem", { name: "Propose idea" }).click();
 	await expect(page.getByLabel("Goal", { exact: true })).toHaveValue(
 		"Let teachers follow up on missed classes",
 	);

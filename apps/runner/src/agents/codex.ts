@@ -166,6 +166,7 @@ export function codexProvider(options: {
 	const info = (): ProviderInfo => ({
 		id: "codex",
 		name: "Codex",
+		roomChat: true,
 		available: options.available(),
 		capabilities: { steer: "native", resume: true, fork: true },
 		models: [],
@@ -355,7 +356,17 @@ async function startCodexSession(
 	let stderr: string[] = [];
 	let rpc: JsonRpc | null = null;
 
-	const proc = spawn([binary, ...codexMcpArgs(context.mcpServers), "app-server"], {
+	const config = context.roomChat
+		? [
+				"features.shell_tool=false",
+				"features.unified_exec=false",
+				"features.multi_agent=false",
+				'web_search="disabled"',
+				"mcp_servers={}",
+				"features.apps=false",
+			].flatMap((setting) => ["-c", setting])
+		: codexMcpArgs(context.mcpServers);
+	const proc = spawn([binary, ...config, "app-server"], {
 		cwd: context.cwd,
 		env: context.env,
 		sandbox: context.sandbox,
@@ -571,12 +582,15 @@ async function startCodexSession(
 		});
 	});
 
+	const abortStart = () => rpc?.failAll("Codex startup timed out");
+	context.startSignal?.addEventListener("abort", abortStart, { once: true });
 	const policy = () => codexPolicy(mode, context.cwd);
 	type Started = { thread: { id: string }; model?: string; reasoningEffort?: string | null };
 
 	// The process is ours and, until this returns, nothing else holds it: a handshake that fails
 	// must not leave `codex app-server` running with nothing left to close it.
 	try {
+		context.startSignal?.throwIfAborted();
 		await rpc.request("initialize", { clientInfo: CLIENT_INFO, capabilities: null });
 		rpc.notify("initialized", undefined);
 		// What the account has used so far, before any turn reports it. Older Codex has no such
@@ -607,6 +621,7 @@ async function startCodexSession(
 			if (!resumed) started = null;
 		}
 		started ??= await rpc.request<Started>("thread/start", {
+			...(context.roomChat ? { ephemeral: true } : {}),
 			cwd: context.cwd,
 			model: model ?? null,
 			approvalPolicy: policy().approvalPolicy,
@@ -625,6 +640,8 @@ async function startCodexSession(
 	} catch (cause) {
 		proc.kill();
 		throw cause;
+	} finally {
+		context.startSignal?.removeEventListener("abort", abortStart);
 	}
 
 	return {

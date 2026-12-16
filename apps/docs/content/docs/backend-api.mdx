@@ -299,25 +299,37 @@ bearer token and workspace header as for project threads. Viewers can read the r
 | Method | Path | Permission | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/runner/teammates/chat` | member | Latest 50 messages in chronological order. Optional `before` or `after` takes an exclusive positive message ID. |
-| `POST` | `/runner/teammates/chat` | non-viewer | Post `{ text, requestId, replyTo?, target?, project? }`. Returns the saved message with status 201. |
+| `POST` | `/runner/teammates/chat` | non-viewer | Post `{ text, requestId, replyTo?, target?, startThread?, project? }`. Returns the saved message with status 201. |
+| `GET` | `/runner/teammates/chat?participation=1` | member | Get the room's `mode` and the name of the teammate currently `typing`, or null. |
+| `POST` | `/runner/teammates/chat?participation=1` | admin or owner | Set `{ mode }` to `automatic`, `direct` or `quiet`. |
+| `POST` | `/runner/teammates/chat?participation=1` | non-viewer | On opening a visible room send `{ checkIn: true }`. This can prompt one check-in after eight hours of silence or when empty, at most once per 24 hours. |
 
 Responses wrap the list or message in `data`. A message has `id`, `createdAt` (ISO), `text`,
 `author` (one of `{ userId }`, `{ agent }` or `{ system: true }`), and optional `replyTo`
-(a preview with `id`, `author` and `text`), `target` and `thread` (`{ project, id }`). Agent and
+(a quote with `id`, `author` and `text`), `target` and `thread` (`{ project, id }`). Agent and
 target profiles contain only `id`, `name` and `icon`. The runner determines the author.
 
 Send 1–8000 characters of nonblank text and a request ID of 1–64 letters, digits, underscores or
 hyphens. Retries with the same ID by the same sender in the room return the original post.
-`replyTo` quotes a message by ID. A `target` profile ID with a `project` slug explicitly starts
+`replyTo` quotes a message by ID. A `target` addresses a teammate in the shared room.
+By default (`automatic`), an eligible teammate can answer a general message or open a quiet room.
+One other named agent may follow up. With `direct`, only selecting, mentioning or replying to an
+agent prompts it. With `quiet`, chat messages never prompt agents. Room responses use the last
+12 complete messages, the selected post and the profile's brief and kept lessons. They can use
+model credits and require permission to start the provider. Claude Code and Codex support these
+turns. Other adapters can still work in project threads. Costs reported by the provider count
+against the caller and workspace, under project `team` or the source agent's project.
+
+Only `startThread: true` together with `target` and a `project` slug explicitly starts
 a thread as that teammate under the caller's permissions, with up to five quoted messages for
 context. Its first answer or a failure notice returns to the room. Further turns stay in the
 thread. Completed board cards also post a short update with the source thread and any handoff.
 
-Profile threads can use `team_read` for recent messages and profile IDs and `team_post` with
+Profile threads can use `team_read` for 20 full messages (page back with `before`) and profile IDs and `team_post` with
 the same fields during their turn. Agent handoffs stay in the source project and follow the
 thread tools' delegation, permission and budget limits. A plain message never starts work.
 Errors return `{ message }` with 400 for invalid input, 402 for budget refusal, 403 for insufficient
-access, 404 for an unknown message or teammate, or 409 for unavailable project setup.
+access, 404 for an unknown message or teammate, 409 for unavailable project setup or 429 when the room queue is full.
 
 ### Team profiles, ideas and roadmaps
 
@@ -807,6 +819,7 @@ Record every public API change, newest first, so consumers can see what moved.
 
 | Date | Change | Breaking |
 | --- | --- | --- |
+| 2026-12-16 | Team chat participation, full messages and explicit work threads | yes. Deploy runner and console together. Clients and `team_post` must send `startThread: true` to delegate work. |
 | 2026-12-16 | Team planning, profiles and atomic roadmap publication | no |
 | 2026-12-16 | Runner team chat, linked teammate threads and the `team_read` and `team_post` tools | no |
 | 2026-11-10 | Machines: workspace inventory, one-time enrollment, heartbeat and runner-key fleet; managed rootless containers and brought machines; project placement | no |

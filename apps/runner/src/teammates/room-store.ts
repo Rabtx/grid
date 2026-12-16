@@ -15,6 +15,7 @@ export type Message = {
 	thread?: { project: string; id: string };
 };
 
+export type Participation = "automatic" | "direct" | "quiet";
 type Row = { id: number; payload: string };
 function read(row: Row): Message {
 	return { ...JSON.parse(row.payload), id: row.id };
@@ -35,6 +36,51 @@ export class RoomStore {
 			UNIQUE(workspace, receipt)
 		)`);
 		this.db.run("CREATE INDEX IF NOT EXISTS team_history ON team_messages(workspace, id)");
+		this.db.run(`CREATE TABLE IF NOT EXISTS team_participation (
+ workspace TEXT PRIMARY KEY, mode TEXT NOT NULL DEFAULT 'automatic', last_check INTEGER NOT NULL DEFAULT 0
+ )`);
+	}
+
+	participation(workspace: string): Participation {
+		return (
+			this.db
+				.query<{ mode: Participation }, [string]>(
+					"SELECT mode FROM team_participation WHERE workspace=?",
+				)
+				.get(workspace)?.mode ?? "automatic"
+		);
+	}
+	setParticipation(workspace: string, mode: Participation) {
+		this.db.run(
+			"INSERT INTO team_participation(workspace,mode) VALUES (?,?) ON CONFLICT(workspace) DO UPDATE SET mode=excluded.mode",
+			[workspace, mode],
+		);
+	}
+	// One check-in attempt per 24 hours, even across reloads and runner restarts.
+	claimCheckIn(workspace: string, now: number): boolean {
+		return (
+			this.db.run(
+				`INSERT INTO team_participation(workspace,last_check) VALUES (?,?)
+ ON CONFLICT(workspace) DO UPDATE SET last_check=excluded.last_check
+ WHERE mode='automatic' AND last_check <= ?`,
+				[workspace, now, now - 86400000],
+			).changes === 1
+		);
+	}
+
+	// Older releases stored just the first 180 characters of a quote.
+	private hydrate(workspace: string, row: Row) {
+		const message = read(row);
+		const quote = message.replyTo;
+		if (quote?.text.length === 181 && quote.text.endsWith("…")) {
+			const original = this.db
+				.query<Row, [string, number]>(
+					"SELECT id,payload FROM team_messages WHERE workspace=? AND id=?",
+				)
+				.get(workspace, quote.id);
+			if (original) quote.text = read(original).text;
+		}
+		return message;
 	}
 
 	page(workspace: string, before?: number, after?: number, limit = 50): Message[] {
@@ -45,7 +91,7 @@ export class RoomStore {
 			ORDER BY id ${newer ? "ASC" : "DESC"} LIMIT ?`,
 			)
 			.all(workspace, after ?? before ?? Number.MAX_SAFE_INTEGER, limit);
-		return (newer ? rows : rows.reverse()).map(read);
+		return (newer ? rows : rows.reverse()).map((row) => this.hydrate(workspace, row));
 	}
 
 	get(workspace: string, id: number): Message | null {
@@ -54,7 +100,7 @@ export class RoomStore {
 				"SELECT id, payload FROM team_messages WHERE workspace = ? AND id = ?",
 			)
 			.get(workspace, id);
-		return row ? read(row) : null;
+		return row ? this.hydrate(workspace, row) : null;
 	}
 
 	sent(workspace: string, receipt: string): Message | null {
@@ -63,7 +109,7 @@ export class RoomStore {
 				"SELECT id, payload FROM team_messages WHERE workspace = ? AND receipt = ?",
 			)
 			.get(workspace, receipt);
-		return row ? read(row) : null;
+		return row ? this.hydrate(workspace, row) : null;
 	}
 
 	add(workspace: string, receipt: string, data: Omit<Message, "id" | "createdAt">): Message {
@@ -103,5 +149,5 @@ export class RoomStore {
 
 export function quote(message: Message): Message["replyTo"] {
 	const { id, author, text } = message;
-	return { id, author, text: text.length > 180 ? text.slice(0, 180) + "…" : text };
+	return { id, author, text };
 }

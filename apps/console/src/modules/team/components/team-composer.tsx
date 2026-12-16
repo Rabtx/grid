@@ -29,7 +29,7 @@ export function TeamComposer(props: {
 	const [project, setProject] = createSignal("");
 	const [sending, setSending] = createSignal(false);
 	const [error, setError] = createSignal("");
-	const starting = () => props.canStart && (!!target() || props.selection?.start);
+	const starting = () => props.canStart && props.selection?.start;
 	const slug = () =>
 		projects().find((p) => p.slug === (project() || workspace.currentSlug()))?.slug ??
 		projects()[0]?.slug;
@@ -62,7 +62,8 @@ export function TeamComposer(props: {
 		const body = {
 			text: text().trim(),
 			replyTo: props.selection?.row.id,
-			...(starting() ? { target: target(), project: slug() } : {}),
+			...(target() ? { target: target() } : {}),
+			...(starting() ? { startThread: true, project: slug() } : {}),
 		};
 		const payload = JSON.stringify(body);
 		if (attempt?.payload !== payload) attempt = { payload, id: requestId() };
@@ -106,7 +107,7 @@ export function TeamComposer(props: {
 					readonly={sending()}
 					aria-label="Team message"
 					placeholder={starting() ? "What should the agent work on?" : "Message the team…"}
-					class="max-h-40 min-h-12 w-full resize-y bg-transparent px-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle md:text-body"
+					class="max-h-40 min-h-12 w-full resize-y bg-transparent pl-2 pr-14 xl:pr-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle md:text-body"
 					onInput={(event) => setText(event.currentTarget.value)}
 					onKeyDown={(event) => {
 						if (
@@ -120,7 +121,7 @@ export function TeamComposer(props: {
 						}
 					}}
 				/>
-				<div class="flex flex-wrap items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2 pr-14 xl:pr-0">
 					<Show when={props.canStart && team().length}>
 						<div class="min-w-0 flex-1 basis-32 md:max-w-52">
 							<Select
@@ -131,7 +132,7 @@ export function TeamComposer(props: {
 								groups={[
 									{ options: props.selection?.start ? [] : [{ value: "", label: "Everyone" }] },
 									{
-										label: "Start a thread with",
+										label: starting() ? "Start a thread with" : "Ask in team chat",
 										options: team().map((role) => ({
 											value: role.id,
 											label: role.name,
