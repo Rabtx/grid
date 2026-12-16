@@ -14,6 +14,8 @@ export type AgentContext = {
 	cwd: string;
 	/** A one-shot room answer, without work tools or a saved conversation. */
 	roomChat?: boolean;
+	/** Cancels a pending adapter handshake before a session is returned. */
+	startSignal?: AbortSignal;
 	model?: string;
 	mode?: string;
 	/** Reasoning effort for the model, when it has levels. */

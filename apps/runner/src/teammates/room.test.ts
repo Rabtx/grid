@@ -100,10 +100,65 @@ function setup(chat = false, answer = "Connected the list") {
 		}
 		throw Error("Room did not settle");
 	};
-	return { store, hub, prompts, roles, front, back, room, post, key, mate, threads, status, idle };
+	return {
+		provider,
+		store,
+		hub,
+		prompts,
+		roles,
+		front,
+		back,
+		room,
+		post,
+		key,
+		mate,
+		threads,
+		status,
+		idle,
+	};
 }
 
 describe("Team chat", () => {
+	it("releases a single runner slot on startup timeout and closes a late session", async () => {
+		const { hub, provider } = setup(true);
+		hub.setTurnLimit(1);
+		const start = provider.start;
+		let finish = () => {};
+		let closed = false;
+		provider.start = async (ctx) => {
+			const session = await start(ctx);
+			await new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			return {
+				...session,
+				close: () => {
+					closed = true;
+				},
+			};
+		};
+		const once = {
+			provider: "agent",
+			cwd: tmpdir(),
+			prompt: "test",
+			roomChat: { guard: () => {}, cost: () => {} },
+		};
+		await expect(hub.answerOnce(once, 20)).rejects.toThrow("too long");
+		provider.start = start;
+		expect(await hub.answerOnce(once, 500)).toBe("Connected the list");
+		finish();
+		await Bun.sleep(1);
+		expect(closed).toBe(true);
+	});
+	it("respects personal provider settings for check-ins and replies", async () => {
+		const { hub, post, status, prompts, front, idle } = setup(true);
+		hub.setProviderSettings(me.userId, "agent", { enabled: false });
+		await status({ checkIn: true });
+		await post({ text: "What are we doing today?" });
+		expect((await post({ text: "Hi", target: front.id })).status).toBe(400);
+		await idle();
+		expect(prompts).toHaveLength(0);
+	});
 	it("answers complete room messages, including targeted questions, without threads or repeated quotes", async () => {
 		const { post, store, prompts, front, hub, idle } = setup(true);
 		const text = "x".repeat(7500) + " Backend over here";

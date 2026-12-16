@@ -571,8 +571,17 @@ export class ChatHub {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			input.roomChat?.guard();
-			session = await provider.start({
-				...(input.roomChat ? { roomChat: true } : {}),
+			const controller = new AbortController();
+			const deadline = () =>
+				new Promise<never>((_, reject) => {
+					timer = setTimeout(() => {
+						reject(new ChatError("The agent took too long to answer", 504));
+						controller.abort();
+					}, timeoutMs);
+				});
+			const timeout = input.roomChat ? deadline() : null;
+			const starting = provider.start({
+				...(input.roomChat ? { roomChat: true, startSignal: controller.signal } : {}),
 				cwd: input.cwd,
 				...(input.model ? { model: input.model } : {}),
 				emit: (event) => {
@@ -586,15 +595,17 @@ export class ChatHub {
 				},
 				onResumeToken: () => {},
 			});
-			const result = await Promise.race([
-				session.prompt(input.prompt),
-				new Promise<never>((_, reject) => {
-					timer = setTimeout(
-						() => reject(new ChatError("The agent took too long to answer", 504)),
-						timeoutMs,
-					);
-				}),
-			]);
+			// A late adapter still owns a process even after the caller has timed out.
+			if (timeout) {
+				session = await Promise.race([
+					starting.then((opened) => {
+						if (controller.signal.aborted) opened.close();
+						return opened;
+					}),
+					timeout,
+				]);
+			} else session = await starting;
+			const result = await Promise.race([session.prompt(input.prompt), timeout ?? deadline()]);
 			if (result.reason !== "done")
 				throw new ChatError(result.error ?? "The agent could not answer", 502);
 			return text;
@@ -821,6 +832,9 @@ export class ChatHub {
 		};
 	}
 
+	providerEnabled(ownerId: string, id: string): boolean {
+		return this.store.providerSettings(ownerId)[id]?.enabled !== false;
+	}
 	setProviderSettings(ownerId: string, id: string, settings: ProviderSettings): void {
 		if (!this.providers.has(id)) throw new ChatError(`No agent called ${id}`, 404);
 		this.store.setProviderSettings(ownerId, id, settings);

@@ -51,6 +51,11 @@ export class Conversation {
 
 	private allowed(who: Who, role: Role, project: string, sourceId?: string) {
 		assertMayStart(who, role.provider, role.name);
+		if (!this.hub.providerEnabled(who.userId, role.provider))
+			throw new ChatError(
+				"Enable this provider in Settings before asking it to join team chat.",
+				400,
+			);
 		const agent = this.hub.agentInfo(role.provider);
 		if (!agent?.available || !agent.roomChat)
 			throw new ChatError(
@@ -165,8 +170,8 @@ export class Conversation {
 						);
 						if (next) {
 							q.active = next.name;
-							await this.answer({ ...turn, role: next, message: sent, direct: false }).catch(
-								() => undefined,
+							await this.answer({ ...turn, role: next, message: sent, direct: false }).catch(() =>
+								console.warn("[team] Teammate follow-up could not finish"),
 							);
 						}
 					}

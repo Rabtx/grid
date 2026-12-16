@@ -472,3 +472,29 @@ it("requests an ephemeral, restricted Codex session for room turns", async () =>
 	expect(server.commands()).toContain("mcp_servers={}");
 	session.close();
 });
+
+it("kills a Codex process stalled in room startup", async () => {
+	const server = fakeServer(() => undefined);
+	let killed = false;
+	const provider = codexProvider({
+		binary: "codex",
+		available: () => true,
+		spawn: (args, options) => ({
+			...server.spawn(args, options),
+			kill: () => {
+				killed = true;
+			},
+		}),
+	});
+	const controller = new AbortController();
+	const session = provider.start({
+		cwd: "/tmp",
+		roomChat: true,
+		startSignal: controller.signal,
+		emit: () => {},
+		onResumeToken: () => {},
+	});
+	controller.abort();
+	await expect(session).rejects.toThrow("timed out");
+	expect(killed).toBe(true);
+});
