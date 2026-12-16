@@ -5,7 +5,7 @@ type: feature
 from: human
 to: backend
 priority: high
-status: doing
+status: done
 assignee: codex
 reviewer: grid_reviewer
 parent: none
@@ -42,3 +42,9 @@ because WTP was unavailable. The GitHub branch starts at 6bd68ab.
 - Initial independent review identified provider limits, human board filters and publication
   conflicts. Agent votes only publish, board owners use usernames and a definite rejection
   leaves a proposal open for revision. Live model behavior is unverified.
+
+## Resolution
+
+Implementation a58e3b1fcf90aabdb2104b35ea5f92d642aea4e7 on agent/backend/team-planning.
+Independent reviewer grid_reviewer approved the implementation tree d5c0c9f after the fixes.
+Roll out the API, runner and console together. Agent-only decisions default to off.
