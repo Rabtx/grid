@@ -9,6 +9,8 @@ import { ChatHub } from "../chat/hub";
 import { ChatStore } from "../chat/store";
 import { ThreadTools } from "../chat/thread-tools";
 import { RoleStore } from "../roles/store";
+import { Planning } from "./planning";
+import { PlanningStore } from "./planning-store";
 import { TeamRoom } from "./room";
 import { RoomStore } from "./room-store";
 
@@ -213,4 +215,51 @@ describe("Team chat", () => {
 		expect(hub.thread("acme", sent.thread!.id).delegatedBy).toBe(start.id);
 		expect(reply.author).toMatchObject({ agent: { id: front.id } });
 	});
+});
+
+it("lets a running profile propose from chat and records only its own vote", async () => {
+	const { store, roles, threads, front, hub, key } = setup();
+	const plans = new PlanningStore(":memory:");
+	const planning = new Planning({
+		store: plans,
+		room: store,
+		roles,
+		linked: () => false,
+		refusal: () => null,
+		work: {
+			runs: () => [],
+			start: () => {
+				throw Error("unexpected run");
+			},
+		},
+		board: { members: async () => [{ id: me.userId, name: "Maya" }], publish: async () => [1] },
+	});
+	hub.registerTool(planning.tool(hub, threads));
+	const thread = hub.create(me, { project: "demo", provider: "agent", role: front });
+	const call = (args: Record<string, unknown>) => hub.callTool(key, thread.id, "team_plan", args);
+	await expect(call({ action: "list" })).rejects.toThrow("active teammates");
+	const work = hub.prompt("acme", thread.id, "Suggest a feature");
+	const human = "human:" + me.userId;
+	const proposal = await call({
+		action: "propose",
+		author: human,
+		requestId: "r1",
+		slug: "class-report",
+		title: "Class report",
+		summary: "Count absences",
+		steps: [{ kind: "Feature", title: "Totals", owner: human }],
+		reviewers: [human],
+	});
+	const item = JSON.parse(proposal);
+	expect(item.author).toBe("agent:" + front.id);
+	expect(store.page("acme")[0].idea).toBe(item.id);
+	await work;
+	const turn = hub.prompt("acme", thread.id, "Review your proposal");
+	await call({ action: "vote", id: item.id, yes: true, actor: human });
+	await turn;
+	const voted = plans.get("acme", item.id);
+	expect(Object.keys(voted.votes)).toEqual(["agent:" + front.id]);
+	expect(voted.state).toBe("open");
+	await planning.act(me, { action: "vote", id: item.id, yes: true });
+	expect(plans.get("acme", item.id).state).toBe("published");
 });

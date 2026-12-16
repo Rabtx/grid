@@ -7,6 +7,7 @@ import { rolesStore } from "@/modules/chat/stores/roles";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { useWorkspace } from "@/modules/projects";
 
+import { requestId } from "../lib/planning";
 import { teamService } from "../services/team.service";
 import type { TeamMessage } from "../types/team.types";
 
@@ -64,7 +65,7 @@ export function TeamComposer(props: {
 			...(starting() ? { target: target(), project: slug() } : {}),
 		};
 		const payload = JSON.stringify(body);
-		if (attempt?.payload !== payload) attempt = { payload, id: crypto.randomUUID() };
+		if (attempt?.payload !== payload) attempt = { payload, id: requestId() };
 		setSending(true);
 		setError("");
 		try {

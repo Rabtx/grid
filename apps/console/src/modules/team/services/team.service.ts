@@ -16,11 +16,17 @@ const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.
  * given to them and where each stands, their scorecards, and what they have learned.
  */
 export const teamService = {
-	messages: (token: string, scope: string, cursor?: { before: number } | { after: number }) => {
+	messages: (
+		token: string,
+		scope: string,
+		cursor?: { before: number } | { after: number } | { message: number },
+	) => {
 		const query = cursor
-			? "before" in cursor
-				? "?before=" + cursor.before
-				: "?after=" + cursor.after
+			? "message" in cursor
+				? "?message=" + cursor.message
+				: "before" in cursor
+					? "?before=" + cursor.before
+					: "?after=" + cursor.after
 			: "";
 		return runnerCall<TeamMessage[]>(scope + "/teammates/chat" + query, token);
 	},

@@ -462,3 +462,60 @@ test("team chat keeps a discussion and starts a linked teammate thread", async (
 	await expect(page).toHaveURL(/\/acme\/chat\/demo\/[\w-]+$/);
 	await expect(page.getByText(/The projects API is ready/).first()).toBeVisible();
 });
+
+test("turns a chat idea into an agreed project with real board cards", async () => {
+	await page.goto("/acme/team");
+	await page.getByRole("button", { name: "Edit my team profile" }).click();
+	await page.getByLabel("Team role", { exact: true }).fill("Product lead");
+	await page.getByLabel("Expertise", { exact: true }).fill("Student interviews");
+	await page.getByRole("button", { name: "Save profile" }).click();
+	await expect(page.getByText("Student interviews")).toBeVisible();
+	await page.getByRole("link", { name: "Fran", exact: true }).first().click();
+	await page.getByRole("button", { name: "Edit picture and team notes" }).click();
+	const pixel = await page.evaluate(
+		() => document.createElement("canvas").toDataURL().split(",")[1],
+	);
+	await page.getByLabel("Profile picture").setInputFiles({
+		name: "picture.png",
+		mimeType: "image/png",
+		buffer: Buffer.from(pixel, "base64"),
+	});
+	await page.getByLabel("Working notes").fill("Check the empty state first.");
+	await page.getByRole("button", { name: "Save profile" }).click();
+	await expect(page.getByText("Check the empty state first.")).toBeVisible();
+	await page.goto("/acme/team/chat");
+	await expect(
+		page.getByRole("log", { name: "Team messages" }).locator('img[src^="data:image/jpeg"]').first(),
+	).toBeVisible();
+	const composer = page.getByRole("textbox", { name: "Team message" });
+	await composer.fill("Let teachers follow up on missed classes");
+	await composer.press("Enter");
+	const message = page.getByRole("article").filter({ hasText: "Let teachers follow up" });
+	await message.getByRole("link", { name: "Propose idea" }).click();
+	await expect(page.getByLabel("Goal", { exact: true })).toHaveValue(
+		"Let teachers follow up on missed classes",
+	);
+	await page.getByLabel("Idea name").fill("Class follow up");
+	await page.getByLabel("Step 1", { exact: true }).fill("Show absence totals by class");
+	await page.getByRole("button", { name: "Owner of step 1" }).click();
+	await page.locator("[popover]:popover-open").getByText("Fran · Agent").click();
+	await page.getByRole("button", { name: "Add step" }).click();
+	await page.getByLabel("Step 2", { exact: true }).fill("Verify the empty state");
+	for (const width of [320, 390, 768, 1280]) {
+		await page.setViewportSize({ width, height: 850 });
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width,
+		);
+	}
+	await page.getByRole("button", { name: "Share idea" }).click();
+	await expect(page.getByText("Verify the empty state", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Request changes" }).click();
+	await expect(page.getByText("Changes requested", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Agree", exact: true }).click();
+	await expect(page.getByText("Roadmap published")).toBeVisible();
+	await page.reload();
+	await page.getByRole("link", { name: "Open board" }).click();
+	await expect(page).toHaveURL(/\/board\/class-follow-up/);
+	await expect(page.getByText("Feature · Show absence totals by class").first()).toBeVisible();
+	await expect(page.getByText("Test · Verify the empty state").first()).toBeVisible();
+});

@@ -1,3 +1,6 @@
+import { Ideas } from "./ideas";
+import { ProfileDetails, Portrait } from "./team-profile";
+import { planning, type ProfileCard } from "../lib/planning";
 import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -5,6 +8,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack }
 import { workspaceHref } from "@/lib/active-workspace";
 import {
 	ChatIcon,
+	IdeaIcon,
 	AgentLogo,
 	Alert,
 	Avatar,
@@ -19,7 +23,6 @@ import {
 	NavLink,
 	notify,
 	PlusIcon,
-	RoleMark,
 	Segmented,
 	Skeleton,
 	StatusDot,
@@ -109,6 +112,19 @@ export function TeamScreen(): JSX.Element {
 	const params = useParams<{ id?: string }>();
 	const openId = () => params.id ?? null;
 
+	const [profiles, setProfiles] = createSignal<ProfileCard[]>([]);
+	const card = (id: string) => profiles().find((c) => c.id === id);
+	async function reloadProfiles() {
+		const token = auth.token(),
+			slug = workspaces.current()?.slug;
+		if (!token) return;
+		try {
+			const result = await planning.profiles(token);
+			if (slug === workspaces.current()?.slug) setProfiles(result);
+		} catch (e) {
+			setError(message(e, "Profile details unavailable"));
+		}
+	}
 	const [stats, setStats] = createSignal<TeammateStats[]>([]);
 	const [runs, setRuns] = createSignal<TeammateRun[]>([]);
 	const [proposed, setProposed] = createSignal<TeammateLesson[]>([]);
@@ -142,10 +158,19 @@ export function TeamScreen(): JSX.Element {
 		([signedIn, slug]) => {
 			const token = untrack(auth.token);
 			if (!signedIn || !token) return;
+			setProfiles([]);
+			setMembers(null);
+			void reloadProfiles();
 			void rolesStore.reload(token);
 			void providersStore.load(token);
 			void refresh();
-			if (slug) void workspacesService.members(token, slug).then(setMembers, () => setMembers([]));
+			if (slug)
+				void workspacesService.members(token, slug).then(
+					(list) => {
+						if (workspaces.current()?.slug === slug) setMembers(list);
+					},
+					() => setMembers([]),
+				);
 		},
 	);
 	const timer = setInterval(() => void refresh(), REFRESH_MS);
@@ -217,6 +242,12 @@ export function TeamScreen(): JSX.Element {
 					current={openId() === "chat"}
 				/>
 				<NavLink
+					href={workspaceHref("/team/ideas")}
+					label="Ideas"
+					icon={<IdeaIcon size="sm" />}
+					current={openId() === "ideas"}
+				/>
+				<NavLink
 					href={workspaceHref("/team")}
 					label="Everyone"
 					current={openId() === null}
@@ -230,7 +261,7 @@ export function TeamScreen(): JSX.Element {
 					{(role) => (
 						<NavLink
 							href={workspaceHref(`/team/${role.id}`)}
-							icon={<RoleMark icon={role.icon} size="sm" />}
+							icon={<Portrait role={role} size="sm" card={card("agent:" + role.id)} />}
 							label={role.name}
 							current={openId() === role.id}
 							trailing={<TeammateDot runs={runsOf(role.id)} />}
@@ -257,59 +288,75 @@ export function TeamScreen(): JSX.Element {
 				</IconButton>
 			</ShellSlot>
 
-			<Show when={openId() !== "chat"} fallback={<TeamChat members={members() ?? []} />}>
-				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-					<div class="flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
-						<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
-						<Show
-							when={openId()}
-							fallback={
-								<Everyone
-									team={team()}
-									agents={agents()}
-									loaded={rolesStore.loaded("")}
-									members={members()}
-									waiting={waiting()}
-									proposed={proposed()}
-									runs={runsOf}
-									nameOf={nameOf}
-									me={auth.user()?.id ?? null}
-									onNew={newTeammate}
-									onStep={step}
-									onLesson={lesson}
-								/>
-							}
-						>
+			<Show
+				when={openId() !== "ideas"}
+				fallback={
+					<Show when={workspaces.current()?.slug} keyed>
+						{(_slug) => <Ideas members={members() ?? []} />}
+					</Show>
+				}
+			>
+				<Show
+					when={openId() !== "chat"}
+					fallback={<TeamChat profiles={profiles()} members={members() ?? []} />}
+				>
+					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+						<div class="flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
+							<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
 							<Show
-								when={opened()}
+								when={openId()}
 								fallback={
-									<Show when={rolesStore.loaded("")} fallback={<Skeleton class="h-40" />}>
-										<Text tone="subtle">
-											This teammate has left the team.{" "}
-											<a href={workspaceHref("/team")} class="focus-ring text-fg underline">
-												Back to the team
-											</a>
-										</Text>
-									</Show>
+									<Everyone
+										card={card}
+										reloadProfiles={() => void reloadProfiles()}
+										team={team()}
+										agents={agents()}
+										loaded={rolesStore.loaded("")}
+										members={members()}
+										waiting={waiting()}
+										proposed={proposed()}
+										runs={runsOf}
+										nameOf={nameOf}
+										me={auth.user()?.id ?? null}
+										onNew={newTeammate}
+										onStep={step}
+										onLesson={lesson}
+									/>
 								}
 							>
-								{(role) => (
-									<TeammatePage
-										role={role()}
-										agents={agents()}
-										stats={statsOf(role().id)}
-										runs={runsOf(role().id)}
-										team={team()}
-										onEdit={() => setEditing({ role: role() })}
-										onChat={() => chatWith(role())}
-										onStep={step}
-										onLessonsChanged={() => void refresh()}
-									/>
-								)}
+								<Show
+									when={opened()}
+									fallback={
+										<Show when={rolesStore.loaded("")} fallback={<Skeleton class="h-40" />}>
+											<Text tone="subtle">
+												This teammate has left the team.{" "}
+												<a href={workspaceHref("/team")} class="focus-ring text-fg underline">
+													Back to the team
+												</a>
+											</Text>
+										</Show>
+									}
+								>
+									{(role) => (
+										<TeammatePage
+											card={card("agent:" + role().id)}
+											reloadProfiles={() => void reloadProfiles()}
+											role={role()}
+											agents={agents()}
+											stats={statsOf(role().id)}
+											runs={runsOf(role().id)}
+											team={team()}
+											onEdit={() => setEditing({ role: role() })}
+											onChat={() => chatWith(role())}
+											onStep={step}
+											onLessonsChanged={() => void refresh()}
+										/>
+									)}
+								</Show>
 							</Show>
-						</Show>
+						</div>
 					</div>
-				</div>
+				</Show>
 			</Show>
 			<TeammateDialog
 				open={editing() !== null}
@@ -348,6 +395,8 @@ function TeammateDot(props: { runs: readonly TeammateRun[] }): JSX.Element {
 
 /** The overview: what waits on you, then the teammates, then the people. */
 function Everyone(props: {
+	card: (id: string) => ProfileCard | undefined;
+	reloadProfiles: () => void;
 	team: readonly Role[];
 	agents: ReturnType<typeof providersStore.providers>;
 	loaded: boolean;
@@ -363,7 +412,7 @@ function Everyone(props: {
 }): JSX.Element {
 	return (
 		<>
-			<header class="flex items-center gap-3">
+			<header class="flex flex-wrap items-center gap-3">
 				<div class="flex min-w-0 flex-1 flex-col">
 					<Text as="h1" size="headline" tone="strong" weight="medium">
 						Team
@@ -373,6 +422,9 @@ function Everyone(props: {
 						{plural(props.team.length, "teammate")}
 					</Text>
 				</div>
+				<ButtonLink size="sm" href={workspaceHref("/team/ideas")}>
+					<IdeaIcon size="sm" /> Ideas
+				</ButtonLink>
 				<ButtonLink size="sm" variant="primary" href={workspaceHref("/team/chat")}>
 					<ChatIcon size="sm" /> Team chat
 				</ButtonLink>
@@ -478,7 +530,7 @@ function Everyone(props: {
 									href={workspaceHref(`/team/${role.id}`)}
 									class="focus-ring flex min-h-14 items-center gap-3 py-2.5 md:px-4 transition-colors duration-fast hover:bg-fill"
 								>
-									<RoleMark icon={role.icon} />
+									<Portrait role={role} card={props.card("agent:" + role.id)} />
 									<div class="flex min-w-0 flex-1 flex-col">
 										<Text truncate>{role.name}</Text>
 										<Text size="caption" tone="subtle" truncate>
@@ -551,8 +603,19 @@ function Everyone(props: {
 												{person.userId === props.me ? " (you)" : ""}
 											</Text>
 											<Text size="caption" tone="subtle" truncate>
-												{person.role.charAt(0).toUpperCase() + person.role.slice(1)}
+												{[
+													props.card("human:" + person.userId)?.specialty,
+													person.role.charAt(0).toUpperCase() + person.role.slice(1),
+												]
+													.filter(Boolean)
+													.join(" · ")}
 											</Text>
+											<ProfileDetails
+												id={"human:" + person.userId}
+												name={person.displayName || person.username}
+												card={props.card("human:" + person.userId)}
+												onSaved={props.reloadProfiles}
+											/>
 										</div>
 									</div>
 								)}
@@ -569,6 +632,8 @@ type Tab = "work" | "memory" | "setup";
 
 /** One teammate: who it is and what it runs, then its work, its memory and its setup. */
 function TeammatePage(props: {
+	card?: ProfileCard;
+	reloadProfiles: () => void;
 	role: Role;
 	agents: ReturnType<typeof providersStore.providers>;
 	stats: TeammateStats | null;
@@ -603,7 +668,7 @@ function TeammatePage(props: {
 			    width. From md the actions sit at the end of the same line. */}
 			<header class="flex flex-col gap-4 md:flex-row md:items-center md:gap-3">
 				<div class="flex min-w-0 items-center gap-3 md:flex-1">
-					<RoleMark icon={props.role.icon} size="lg" />
+					<Portrait role={props.role} card={props.card} size="lg" />
 					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 						<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
 							{props.role.name}
@@ -631,6 +696,12 @@ function TeammatePage(props: {
 				</div>
 			</header>
 
+			<ProfileDetails
+				id={"agent:" + props.role.id}
+				name={props.role.name}
+				card={props.card}
+				onSaved={props.reloadProfiles}
+			/>
 			<Segmented<Tab>
 				label="Show"
 				value={tab()}

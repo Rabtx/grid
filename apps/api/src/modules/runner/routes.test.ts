@@ -289,3 +289,57 @@ describe("agents' board tasks", () => {
 		expect(stranger.status).toBe(404);
 	});
 });
+
+describe("planning on the board", () => {
+	it("checks the member, publishes in order and recovers the same cards after retries", async () => {
+		await db
+			.insert(schema.workspaceMembers)
+			.values({ workspaceId, userId, role: "owner" })
+			.onConflictDoNothing();
+		await db
+			.insert(schema.userProfiles)
+			.values({ userId, displayName: "Maya Chen" })
+			.onConflictDoNothing();
+		const draft = {
+			id: crypto.randomUUID(),
+			user: userId,
+			reviewers: [userId],
+			existing: false,
+			project: { slug: "class-activity", name: "Class activity" },
+			tasks: [
+				{
+					id: crypto.randomUUID(),
+					title: "Implement",
+					description: "Build the roster",
+					owner: { kind: "agent", name: "Fran" },
+				},
+				{
+					id: crypto.randomUUID(),
+					title: "Check",
+					description: "Review results",
+					owner: { kind: "human", id: userId },
+				},
+			],
+		};
+		const publish = (extra: object = {}) =>
+			call("/roadmaps/" + workspaceId, {
+				method: "POST",
+				body: JSON.stringify({ ...draft, ...extra }),
+			});
+		expect((await publish({ user: crypto.randomUUID() })).status).toBe(404);
+		expect((await publish({ reviewers: [crypto.randomUUID()] })).status).toBe(409);
+		expect((await publish({ tasks: [] })).status).toBe(400);
+		expect(await data<number[]>(publish())).toEqual([1, 2]);
+		expect(await data<number[]>(publish())).toEqual([1, 2]);
+		expect((await publish({ id: crypto.randomUUID() })).status).toBe(409);
+		expect(
+			await data<number[]>(
+				publish({ existing: true, tasks: [{ ...draft.tasks[0], id: crypto.randomUUID() }] }),
+			),
+		).toEqual([3]);
+		const tasks = await data<{ owner: { name: string } }[]>(
+			call("/tasks/" + workspaceId + "/class-activity?user=" + userId),
+		);
+		expect(tasks.map((t) => t.owner.name)).toEqual(["Fran", "maya", "Fran"]);
+	});
+});

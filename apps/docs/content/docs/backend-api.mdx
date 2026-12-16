@@ -319,6 +319,48 @@ thread tools' delegation, permission and budget limits. A plain message never st
 Errors return `{ message }` with 400 for invalid input, 402 for budget refusal, 403 for insufficient
 access, 404 for an unknown message or teammate, or 409 for unavailable project setup.
 
+### Team profiles, ideas and roadmaps
+
+Team → Ideas belongs to the current workspace on one runner, like Team chat. The runner
+creates its planning tables when it starts. Deploy the API, runner and console together.
+Use the usual workspace and bearer headers. Responses wrap the result in `data`.
+
+| Request | Result |
+| --- | --- |
+| `GET /runner/teammates/planning` | Returns `{ ideas, profiles, autonomous }` to members including viewers. Use `?view=profiles` for only profile cards or `?view=ideas` to omit picture data. |
+| `GET /runner/teammates/chat?message=ID` | Returns a single source message in a list or an empty list. An idea announcement carries an `idea` ID. |
+| `POST /runner/teammates/planning` | Non-viewers submit one of the actions below. The server derives the actor. |
+
+- `profile` accepts `id`, `specialty`, `skills`, `context` and optional `photo`. People edit their own
+  team profiles and use Settings → Profile for their account picture. People with permission to
+  start agents can set a profile picture (small PNG, JPEG or WebP data URL), expertise and notes
+  for an agent. Working notes are shared planning context. A teammate's execution skills, brief
+  and human-approved lessons still live in its setup and memory.
+- `propose` accepts `requestId`, `title`, `summary`, `slug`, `existing`, optional chat message ID
+  `source`, `reviewers` and 1–20 ordered `steps`. A step has `kind` (Research, Feature, Fix or Test),
+  `title` and `owner`. Participant IDs are `human:<user-id>` and `agent:<role-id>`. The proposer is
+  also a voter. Reuse the request ID for retries.
+- `vote` accepts `id`, boolean `yes` and an optional `note`. Each selected reviewer votes for
+  themselves. A rejection blocks publication. A new proposal starts with no votes. The author
+  or an admin can `close` an open idea by ID.
+- `policy` with boolean `enabled` lets owners and admins allow agent-only decisions on this runner.
+  By default at least one human votes. An agent-only decision needs two distinct profiles or more.
+- Once all reviewers agree, Grid writes the project and its assigned backlog cards atomically.
+  `retry` with `id` recovers an interrupted publication using stable task IDs. A person casting
+  the final vote can start the first assigned auto-start agent in a linked existing project.
+  New projects need a folder before execution. Other cards follow normal board controls.
+
+An active teammate uses `team_plan` with `action: "list"` and optionally `id` to see the team,
+recent project work and decisions. It can propose, vote, retry or close its own proposal. It
+cannot change profiles or policy. To start another agent it uses the normal `team_post` handoff
+in its own project. A vote by an agent never launches a separate unrestricted run.
+
+The internal API exposes `GET /api/v1/runner/roadmaps/:workspace/members?user=ID` and
+`POST /api/v1/runner/roadmaps/:workspace` under the existing runner or scoped machine credentials.
+It rechecks workspace membership and human assignments. A new slug collision returns 409.
+The board stores human usernames and agent names. Duplicate agent names must be disambiguated
+before assignment.
+
 ### Runner handoffs, side chats and crews
 
 | Method | Path | Permission | Purpose |
@@ -765,6 +807,7 @@ Record every public API change, newest first, so consumers can see what moved.
 
 | Date | Change | Breaking |
 | --- | --- | --- |
+| 2026-12-16 | Team planning, profiles and atomic roadmap publication | no |
 | 2026-12-16 | Runner team chat, linked teammate threads and the `team_read` and `team_post` tools | no |
 | 2026-11-10 | Machines: workspace inventory, one-time enrollment, heartbeat and runner-key fleet; managed rootless containers and brought machines; project placement | no |
 | 2026-10-27 | Runner: `/memory` routes and the `memory_save` and `memory_search` tools; `/reviews` routes; `sandbox` on threads, on thread creation and in project settings; `GET /sandbox`; `sandboxImage` machine setting; audit actor kind `agent` and actions `memory.*` and `review.*` | no |

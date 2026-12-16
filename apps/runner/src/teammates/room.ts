@@ -67,6 +67,11 @@ export class TeamRoom {
 			if (request.method === "GET") {
 				const cursor = (key: string) =>
 					url.searchParams.has(key) ? positive(Number(url.searchParams.get(key))) : undefined;
+				const message = cursor("message");
+				if (message) {
+					const found = this.store.get(who.workspace, message);
+					return Response.json({ data: found ? [found] : [] });
+				}
 				const before = cursor("before"),
 					after = cursor("after");
 				if (before && after) throw new ChatError("Choose one direction", 400);
