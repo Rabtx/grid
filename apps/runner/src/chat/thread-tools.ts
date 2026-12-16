@@ -2,6 +2,7 @@ import type { AgentQuestion, ChatEvent, MessageOrigin } from "../agents/events";
 import type { Who } from "../auth";
 import { may } from "../permissions";
 import { RateLog } from "../rate-log";
+import type { Role } from "../roles/store";
 import { turnsOf, type TurnRecord } from "./history-brief";
 import { ChatError, type ChatHub, type GridTool, type ToolAnswer } from "./hub";
 import type { ChatSessionRow } from "./store";
@@ -385,7 +386,12 @@ export class ThreadTools {
 	 * agent's default; never broader than the caller's, stepping down to the broadest the new
 	 * agent has within it.
 	 */
-	private modeFor(caller: Caller, provider: string, asked: string): string | undefined {
+	private modeFor(
+		caller: Caller,
+		provider: string,
+		asked: string,
+		inherit = true,
+	): string | undefined {
 		const info = this.hub.agentInfo(provider);
 		const ceiling = caller.rank;
 		const modes = info?.modes ?? [];
@@ -396,7 +402,7 @@ export class ThreadTools {
 				throw new ChatError(`${asked} gives broader permissions than your own mode`, 403);
 			return asked;
 		}
-		if (caller.thread && provider === caller.thread.provider && caller.thread.mode)
+		if (inherit && caller.thread && provider === caller.thread.provider && caller.thread.mode)
 			return caller.thread.mode;
 		const fallback = info?.defaultMode;
 		if (rankOf(fallback) <= ceiling) return fallback;
@@ -716,6 +722,49 @@ export class ThreadTools {
 		prompt: string,
 		project: string,
 	): ChatSessionRow {
+		const child = this.createChild(caller, args, prompt, project);
+		void this.hub
+			.prompt(child.workspaceId, child.id, prompt, [], "send", { origin: caller.origin })
+			.catch((cause: unknown) => {
+				if (caller.thread)
+					this.report(
+						caller.thread.id,
+						`${threadLink(child)} could not start: ${cause instanceof Error ? cause.message : String(cause)}`,
+					);
+				else
+					console.warn(
+						"[threads] a thread an outside agent started could not start:",
+						cause instanceof Error ? cause.message : cause,
+					);
+			});
+		return this.hub.sessionRow(child.id) ?? child;
+	}
+
+	/** A handoff from team chat uses the same limits, mode ceiling and parent as thread_start.
+	 * The room saves the link before sending the first prompt. */
+	createHandoff(parent: ChatSessionRow, role: Role, prompt: string, title: string): ChatSessionRow {
+		if (!this.hub.isRunning(parent.id)) throw new ChatError("Hand off during your own turn", 409);
+		return this.createChild(
+			this.callerOf(parent),
+			{
+				provider: role.provider,
+				mode: role.mode,
+				model: role.model,
+				title,
+			},
+			prompt,
+			parent.project,
+			role,
+		);
+	}
+
+	private createChild(
+		caller: Caller,
+		args: Record<string, unknown>,
+		prompt: string,
+		project: string,
+		role?: Role,
+	): ChatSessionRow {
 		const parent = caller.thread;
 		if (this.depth(parent) >= MAX_DEPTH)
 			throw new ChatError(
@@ -740,8 +789,9 @@ export class ThreadTools {
 		const provider = str(args, "provider", 64, false) || caller.provider || "";
 		if (!provider) throw new ChatError("Say which agent (provider) to start it with", 400);
 		const sameAgent = parent && provider === parent.provider;
-		const model = str(args, "model", 200, false) || (sameAgent ? (parent.model ?? "") : "");
-		const mode = this.modeFor(caller, provider, str(args, "mode", 64, false));
+		const model =
+			str(args, "model", 200, false) || (!role && sameAgent ? (parent.model ?? "") : "");
+		const mode = this.modeFor(caller, provider, str(args, "mode", 64, false), !role);
 		const inParentFolder = parent && project === parent.project;
 		const child = this.hub.create(caller.who, {
 			project,
@@ -749,7 +799,14 @@ export class ThreadTools {
 			...(inParentFolder ? { cwd: parent.cwd } : {}),
 			...(model ? { model } : {}),
 			...(mode ? { mode } : {}),
-			worktree: args.worktree === true,
+			worktree: role ? undefined : args.worktree === true,
+			...(role
+				? {
+						role: { id: role.id, name: role.name, icon: role.icon, brief: role.brief },
+						effort: role.effort ?? undefined,
+						sandbox: parent?.sandbox ? true : undefined,
+					}
+				: {}),
 			...(parent ? { delegatedBy: parent.id } : {}),
 			...(sameAgent && parent.account ? { account: parent.account } : {}),
 		});
@@ -759,21 +816,7 @@ export class ThreadTools {
 		const named = { ...child, title: title || child.title };
 		caller.started?.(named);
 		caller.did?.("thread.start", named, cut(prompt, 200));
-		void this.hub
-			.prompt(child.workspaceId, child.id, prompt, [], "send", { origin: caller.origin })
-			.catch((cause: unknown) => {
-				if (parent)
-					this.report(
-						parent.id,
-						`${threadLink({ id: child.id, title: title || child.title })} could not start: ${cause instanceof Error ? cause.message : String(cause)}`,
-					);
-				else
-					console.warn(
-						"[threads] a thread an outside agent started could not start:",
-						cause instanceof Error ? cause.message : cause,
-					);
-			});
-		return this.hub.sessionRow(child.id) ?? child;
+		return named;
 	}
 }
 

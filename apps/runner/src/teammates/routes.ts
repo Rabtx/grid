@@ -3,11 +3,13 @@ import type { GridTool } from "../chat/hub";
 import type { InboxDraft } from "../inbox/store";
 import { may } from "../permissions";
 import type { RoleStore } from "../roles/store";
+import type { TeamRoom } from "./room";
 import type { TeammateStore } from "./store";
 import { type CardInput, TeammateError, type TeammateWork } from "./work";
 
 export type TeammateDeps = {
 	work: TeammateWork;
+	room?: TeamRoom;
 	store: TeammateStore;
 	roles: Pick<RoleStore, "get">;
 };
@@ -62,6 +64,7 @@ export async function teammateRequest(
 	deps: TeammateDeps,
 ): Promise<Response | null> {
 	if (!url.pathname.startsWith("/teammates")) return null;
+	if (url.pathname === "/teammates/chat" && deps.room) return deps.room.request(request, url, who);
 	const { work, store } = deps;
 	const workspace = who.workspace;
 	const body = async () => (await request.json().catch(() => ({}))) as Record<string, unknown>;

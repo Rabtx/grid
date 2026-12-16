@@ -291,6 +291,34 @@ told about rich replies with its first message (or the first after it lost its c
 Blocks: `markdown`, `stats`, `bar-chart`, `line-chart`, `table`, `list`, `callout`, `compare`,
 `calculator`, `choices`, `progress`, `timeline`, `donut`, `facts` and `tabs` of those.
 
+### Runner team chat
+
+Each runner keeps one shared room per workspace alongside its teammate profiles. Use the same
+bearer token and workspace header as for project threads. Viewers can read the room.
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/runner/teammates/chat` | member | Latest 50 messages in chronological order. Optional `before` or `after` takes an exclusive positive message ID. |
+| `POST` | `/runner/teammates/chat` | non-viewer | Post `{ text, requestId, replyTo?, target?, project? }`. Returns the saved message with status 201. |
+
+Responses wrap the list or message in `data`. A message has `id`, `createdAt` (ISO), `text`,
+`author` (one of `{ userId }`, `{ agent }` or `{ system: true }`), and optional `replyTo`
+(a preview with `id`, `author` and `text`), `target` and `thread` (`{ project, id }`). Agent and
+target profiles contain only `id`, `name` and `icon`. The runner determines the author.
+
+Send 1–8000 characters of nonblank text and a request ID of 1–64 letters, digits, underscores or
+hyphens. Retries with the same ID by the same sender in the room return the original post.
+`replyTo` quotes a message by ID. A `target` profile ID with a `project` slug explicitly starts
+a thread as that teammate under the caller's permissions, with up to five quoted messages for
+context. Its first answer or a failure notice returns to the room. Further turns stay in the
+thread. Completed board cards also post a short update with the source thread and any handoff.
+
+Profile threads can use `team_read` for recent messages and profile IDs and `team_post` with
+the same fields during their turn. Agent handoffs stay in the source project and follow the
+thread tools' delegation, permission and budget limits. A plain message never starts work.
+Errors return `{ message }` with 400 for invalid input, 402 for budget refusal, 403 for insufficient
+access, 404 for an unknown message or teammate, or 409 for unavailable project setup.
+
 ### Runner handoffs, side chats and crews
 
 | Method | Path | Permission | Purpose |
@@ -737,6 +765,7 @@ Record every public API change, newest first, so consumers can see what moved.
 
 | Date | Change | Breaking |
 | --- | --- | --- |
+| 2026-12-16 | Runner team chat, linked teammate threads and the `team_read` and `team_post` tools | no |
 | 2026-11-10 | Machines: workspace inventory, one-time enrollment, heartbeat and runner-key fleet; managed rootless containers and brought machines; project placement | no |
 | 2026-10-27 | Runner: `/memory` routes and the `memory_save` and `memory_search` tools; `/reviews` routes; `sandbox` on threads, on thread creation and in project settings; `GET /sandbox`; `sandboxImage` machine setting; audit actor kind `agent` and actions `memory.*` and `review.*` | no |
 | 2026-10-27 | Runner: scoped agent keys (`expiresInDays`, `projects`, `budgetUsd`, `ownThreads`, `spentUsd`); `/spend` and budgets; `402` from a turn a budget refuses; Inbox kind `budget`; `GET /audit` | no |

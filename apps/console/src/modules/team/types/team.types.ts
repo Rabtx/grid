@@ -53,3 +53,22 @@ export type TeammateLesson = {
 
 /** A card to give a teammate. */
 export type CardInput = { number: number; key: string; title: string; description: string };
+
+export type ChatProfile = { id: string; name: string; icon: string };
+export type ChatAuthor = { userId: string } | { agent: ChatProfile } | { system: true };
+export type TeamMessage = {
+	id: number;
+	author: ChatAuthor;
+	text: string;
+	createdAt: string;
+	replyTo?: { id: number; author: ChatAuthor; text: string };
+	target?: ChatProfile;
+	thread?: { project: string; id: string };
+};
+export type TeamPost = {
+	requestId: string;
+	text: string;
+	replyTo?: number;
+	target?: string;
+	project?: string;
+};

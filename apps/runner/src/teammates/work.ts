@@ -26,6 +26,7 @@ export type TeammateWorkDeps = {
 	store: TeammateStore;
 	inbox: { keep: (item: InboxDraft) => void };
 	board?: BoardMove;
+	cardDone?: (run: TeammateRun, role: Role, next: Role | null, summary?: string) => void;
 };
 
 /** How one teammate has done, for its scorecard. */
@@ -94,9 +95,13 @@ export function workPrompt(run: TeammateRun, approved: boolean, note?: string): 
 }
 
 /** What a teammate is given when a card is handed on to it from another. */
-function handoffBody(from: TeammateRun, name: string): string {
+function handoffBody(from: TeammateRun, name: string, summary?: string | null): string {
 	return [
 		from.taskBody.trim(),
+		summary ? `Update from ${name} (quoted for context): ${JSON.stringify(summary)}` : "",
+		from.sessionId
+			? `Read the original thread with thread_read (${from.sessionId}) for details. You can ask a follow-up in team chat with team_post.`
+			: "",
 		`${name} finished this card${from.branch ? ` on branch ${from.branch}` : ""}. Review that work against the card: read the changes, run the checks, fix what is wrong, and say what you found.`,
 	]
 		.filter(Boolean)
@@ -328,6 +333,16 @@ export class TeammateWork {
 		this.deps.store.updateRun(run.id, { state: "review" });
 		const role = this.deps.roles.get(run.workspaceId, run.teammateId);
 		const next = role?.handoffTo ? this.deps.roles.get(run.workspaceId, role.handoffTo) : null;
+		const outcome = run.sessionId
+			? runOutcome(this.deps.chat.events(run.workspaceId, run.sessionId))
+			: null;
+		if (role && this.deps.cardDone) {
+			try {
+				this.deps.cardDone(run, role, next, outcome?.summary ?? undefined);
+			} catch (error) {
+				console.warn("[team] Could not share the card update", error);
+			}
+		}
 		if (role && next) {
 			const relay = this.deps.store.createRun({
 				workspaceId: run.workspaceId,
@@ -336,7 +351,7 @@ export class TeammateWork {
 				taskNumber: run.taskNumber,
 				taskKey: run.taskKey,
 				taskTitle: run.taskTitle,
-				taskBody: handoffBody(run, role.name),
+				taskBody: handoffBody(run, role.name, outcome?.summary),
 				ownerId: run.ownerId,
 				sessionId: null,
 				state: "queued",
@@ -349,9 +364,6 @@ export class TeammateWork {
 		void this.deps
 			.board?.(run.ownerId, run.workspaceId, run.project, run.taskNumber, "review")
 			.catch(() => undefined);
-		const outcome = run.sessionId
-			? runOutcome(this.deps.chat.events(run.workspaceId, run.sessionId))
-			: null;
 		this.tell(run, "done", outcome?.summary?.slice(0, 160) || "Done: ready for review");
 	}
 

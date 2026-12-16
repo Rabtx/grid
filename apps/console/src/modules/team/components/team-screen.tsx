@@ -40,6 +40,7 @@ import { duration, isOpen, RUN_STATE, waitsOnYou } from "../lib/run-state";
 import { teamService } from "../services/team.service";
 import type { TeammateLesson, TeammateRun, TeammateStats } from "../types/team.types";
 
+import { TeamChat } from "./team-chat";
 import { TeammateDialog } from "./teammate-dialog";
 
 /** How often an open Team screen reads its teammates' work again: they work on their own. */
@@ -210,6 +211,12 @@ export function TeamScreen(): JSX.Element {
 			</ShellSlot>
 			<ShellSlot name="panel">
 				<NavLink
+					href={workspaceHref("/team/chat")}
+					label="Team chat"
+					icon={<ChatIcon size="sm" />}
+					current={openId() === "chat"}
+				/>
+				<NavLink
 					href={workspaceHref("/team")}
 					label="Everyone"
 					current={openId() === null}
@@ -250,59 +257,60 @@ export function TeamScreen(): JSX.Element {
 				</IconButton>
 			</ShellSlot>
 
-			<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div class="flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
-					<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
-					<Show
-						when={openId()}
-						fallback={
-							<Everyone
-								team={team()}
-								agents={agents()}
-								loaded={rolesStore.loaded("")}
-								members={members()}
-								waiting={waiting()}
-								proposed={proposed()}
-								runs={runsOf}
-								nameOf={nameOf}
-								me={auth.user()?.id ?? null}
-								onNew={newTeammate}
-								onStep={step}
-								onLesson={lesson}
-							/>
-						}
-					>
+			<Show when={openId() !== "chat"} fallback={<TeamChat members={members() ?? []} />}>
+				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+					<div class="flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
+						<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
 						<Show
-							when={opened()}
+							when={openId()}
 							fallback={
-								<Show when={rolesStore.loaded("")} fallback={<Skeleton class="h-40" />}>
-									<Text tone="subtle">
-										This teammate has left the team.{" "}
-										<a href={workspaceHref("/team")} class="focus-ring text-fg underline">
-											Back to the team
-										</a>
-									</Text>
-								</Show>
+								<Everyone
+									team={team()}
+									agents={agents()}
+									loaded={rolesStore.loaded("")}
+									members={members()}
+									waiting={waiting()}
+									proposed={proposed()}
+									runs={runsOf}
+									nameOf={nameOf}
+									me={auth.user()?.id ?? null}
+									onNew={newTeammate}
+									onStep={step}
+									onLesson={lesson}
+								/>
 							}
 						>
-							{(role) => (
-								<TeammatePage
-									role={role()}
-									agents={agents()}
-									stats={statsOf(role().id)}
-									runs={runsOf(role().id)}
-									team={team()}
-									onEdit={() => setEditing({ role: role() })}
-									onChat={() => chatWith(role())}
-									onStep={step}
-									onLessonsChanged={() => void refresh()}
-								/>
-							)}
+							<Show
+								when={opened()}
+								fallback={
+									<Show when={rolesStore.loaded("")} fallback={<Skeleton class="h-40" />}>
+										<Text tone="subtle">
+											This teammate has left the team.{" "}
+											<a href={workspaceHref("/team")} class="focus-ring text-fg underline">
+												Back to the team
+											</a>
+										</Text>
+									</Show>
+								}
+							>
+								{(role) => (
+									<TeammatePage
+										role={role()}
+										agents={agents()}
+										stats={statsOf(role().id)}
+										runs={runsOf(role().id)}
+										team={team()}
+										onEdit={() => setEditing({ role: role() })}
+										onChat={() => chatWith(role())}
+										onStep={step}
+										onLessonsChanged={() => void refresh()}
+									/>
+								)}
+							</Show>
 						</Show>
-					</Show>
+					</div>
 				</div>
-			</div>
-
+			</Show>
 			<TeammateDialog
 				open={editing() !== null}
 				target={editing()?.role ?? null}
@@ -355,7 +363,7 @@ function Everyone(props: {
 }): JSX.Element {
 	return (
 		<>
-			<header class="hidden items-center gap-3 md:flex">
+			<header class="flex items-center gap-3">
 				<div class="flex min-w-0 flex-1 flex-col">
 					<Text as="h1" size="headline" tone="strong" weight="medium">
 						Team
@@ -365,7 +373,10 @@ function Everyone(props: {
 						{plural(props.team.length, "teammate")}
 					</Text>
 				</div>
-				<Button size="sm" icon={<PlusIcon />} onClick={props.onNew}>
+				<ButtonLink size="sm" variant="primary" href={workspaceHref("/team/chat")}>
+					<ChatIcon size="sm" /> Team chat
+				</ButtonLink>
+				<Button class="hidden md:inline-flex" size="sm" icon={<PlusIcon />} onClick={props.onNew}>
 					New teammate
 				</Button>
 			</header>
