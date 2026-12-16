@@ -66,7 +66,9 @@ export type TeamMessage = {
 	target?: ChatProfile;
 	thread?: { project: string; id: string };
 };
+export type Participation = { mode: "automatic" | "direct" | "quiet"; typing: string | null };
 export type TeamPost = {
+	startThread?: boolean;
 	requestId: string;
 	text: string;
 	replyTo?: number;

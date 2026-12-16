@@ -452,3 +452,23 @@ describe("Codex questions", () => {
 		]);
 	});
 });
+
+it("requests an ephemeral, restricted Codex session for room turns", async () => {
+	const server = fakeServer((msg) =>
+		msg.method === "thread/start" ? { thread: { id: "r" } } : {},
+	);
+	const provider = codexProvider({ binary: "codex", available: () => true, spawn: server.spawn });
+	const session = await provider.start({
+		cwd: "/tmp",
+		roomChat: true,
+		emit: () => {},
+		onResumeToken: () => {},
+	});
+	expect(server.sent.find((m) => m.method === "thread/start")?.params).toMatchObject({
+		ephemeral: true,
+		sandbox: "read-only",
+	});
+	expect(server.commands()).toContain("features.shell_tool=false");
+	expect(server.commands()).toContain("mcp_servers={}");
+	session.close();
+});

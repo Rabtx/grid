@@ -551,28 +551,41 @@ export class ChatHub {
 	 * answer. It is to answer from what it is given, so any tool it asks for is declined.
 	 */
 	async answerOnce(
-		input: { provider: string; cwd: string; prompt: string; model?: string },
+		input: {
+			provider: string;
+			cwd: string;
+			prompt: string;
+			model?: string;
+			roomChat?: { cost: (usd: number) => void; guard: () => void };
+		},
 		timeoutMs = 120_000,
 	): Promise<string> {
 		const provider = this.providers.get(input.provider);
 		if (!provider?.info().available)
 			throw new ChatError("That agent is not installed on this machine", 400);
+		if (input.roomChat && !provider.info().roomChat)
+			throw new ChatError("This agent needs a work thread", 400);
+		if (input.roomChat) await this.takeTurn();
 		let text = "";
 		let session: AgentSession | null = null;
-		session = await provider.start({
-			cwd: input.cwd,
-			...(input.model ? { model: input.model } : {}),
-			emit: (event) => {
-				if (event.type === "message") text += event.text;
-				else if (event.type === "approval") {
-					const deny = event.options.find((option) => option.kind === "deny");
-					session?.approve(event.id, deny?.id ?? null);
-				}
-			},
-			onResumeToken: () => {},
-		});
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
+			input.roomChat?.guard();
+			session = await provider.start({
+				...(input.roomChat ? { roomChat: true } : {}),
+				cwd: input.cwd,
+				...(input.model ? { model: input.model } : {}),
+				emit: (event) => {
+					if (event.type === "usage" && typeof event.costUsd === "number")
+						input.roomChat?.cost(event.costUsd);
+					else if (event.type === "message") text += event.text;
+					else if (event.type === "approval") {
+						const deny = event.options.find((option) => option.kind === "deny");
+						session?.approve(event.id, deny?.id ?? null);
+					}
+				},
+				onResumeToken: () => {},
+			});
 			const result = await Promise.race([
 				session.prompt(input.prompt),
 				new Promise<never>((_, reject) => {
@@ -582,12 +595,13 @@ export class ChatHub {
 					);
 				}),
 			]);
-			if (result.reason === "error")
+			if (result.reason !== "done")
 				throw new ChatError(result.error ?? "The agent could not answer", 502);
 			return text;
 		} finally {
 			clearTimeout(timer);
-			session.close();
+			if (input.roomChat) this.endTurn();
+			session?.close();
 		}
 	}
 

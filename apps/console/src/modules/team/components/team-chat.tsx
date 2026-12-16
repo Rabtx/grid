@@ -14,6 +14,9 @@ import {
 	CloseIcon,
 	EmptyState,
 	IconButton,
+	Menu,
+	MoreIcon,
+	iconButton,
 	Select,
 	Skeleton,
 	Text,
@@ -28,7 +31,7 @@ import { mayDo } from "@/modules/workspaces/lib/members";
 import type { Member } from "@/modules/workspaces/types/workspace.types";
 
 import { teamService } from "../services/team.service";
-import type { ChatAuthor, TeamMessage } from "../types/team.types";
+import type { ChatAuthor, TeamMessage, Participation } from "../types/team.types";
 import { TeamComposer } from "./team-composer";
 
 export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }): JSX.Element {
@@ -91,11 +94,7 @@ function Room(props: {
 	const profile = (id: string) =>
 		(props.scope ? remote() : props.profiles).find((p) => p.id === "agent:" + id);
 	const ideas = (query: string) =>
-		workspaceHref(
-			"/team/ideas?" +
-				query +
-				(props.machine ? "&machine=" + encodeURIComponent(props.machine) : ""),
-		);
+		"/team/ideas?" + query + (props.machine ? "&machine=" + encodeURIComponent(props.machine) : "");
 	const auth = useAuth();
 	const navigate = useNavigate();
 	const spaces = useWorkspaces();
@@ -111,6 +110,10 @@ function Room(props: {
 		const w = spaces.current();
 		return !!w && mayDo("startAgents", w.role, w.customRole, w.settings);
 	};
+	const [participation, setParticipation] = createSignal<Participation | null>(null);
+	const [saving, setSaving] = createSignal(false);
+	const [modeError, setModeError] = createSignal("");
+	const admin = () => ["owner", "admin"].includes(spaces.current()?.role ?? "");
 	const viewer = () => spaces.current()?.role === "viewer";
 	let list!: HTMLDivElement;
 	let busy = false;
@@ -147,6 +150,25 @@ function Room(props: {
 		requestAnimationFrame(() => {
 			if (!disposed) list.scrollTop = list.scrollHeight;
 		});
+	}
+
+	let sequence = 0;
+	async function participationStatus(change?: { mode: string } | { checkIn: true }) {
+		const token = auth.token();
+		if (!token || disposed || saving()) return;
+		const attempt = ++sequence;
+		if (change && "mode" in change) setSaving(true);
+		try {
+			const result = await teamService.participation(token, props.scope, change);
+			if (!disposed && attempt === sequence) {
+				setParticipation(result);
+				setModeError("");
+			}
+		} catch {
+			if (change && "mode" in change) setModeError("Could not change agent replies.");
+		} finally {
+			if (attempt === sequence) setSaving(false);
+		}
 	}
 
 	async function refresh() {
@@ -205,8 +227,19 @@ function Room(props: {
 				() => setError("Could not load profiles"),
 			);
 		void refresh();
+		let joined = false;
+		const status = () => {
+			if (document.hidden) return;
+			const checkIn = !joined && !!spaces.current() && !viewer() && canStart();
+			if (checkIn) joined = true;
+			void participationStatus(checkIn ? { checkIn: true } : undefined);
+		};
+		status();
 		const update = () => {
-			if (!document.hidden) void refresh();
+			if (!document.hidden) {
+				void refresh();
+				status();
+			}
 		};
 		const timer = setInterval(update, 3000);
 		document.addEventListener("visibilitychange", update);
@@ -219,6 +252,59 @@ function Room(props: {
 
 	return (
 		<>
+			<Show when={participation()}>
+				{(state) => (
+					<div class="flex shrink-0 items-center gap-2 border-b border-line py-2 text-caption text-fg-muted">
+						<output class="min-w-0 flex-1">
+							{state().typing ? state().typing + " is typing…" : "Agent replies"}
+						</output>
+						<Show
+							when={admin()}
+							fallback={
+								<span>
+									{{ automatic: "Automatic", direct: "When asked", quiet: "Off" }[state().mode]}
+								</span>
+							}
+						>
+							<div class="w-36 max-w-1/2">
+								<Select
+									label="Agent replies"
+									disabled={saving()}
+									value={state().mode}
+									onChange={(mode) => void participationStatus({ mode })}
+									groups={[
+										{
+											label: "For everyone on this machine",
+											options: [
+												{
+													value: "automatic",
+													label: "Automatic",
+													description:
+														"Agents can join in and open a quiet room once a day. Uses model credits.",
+												},
+												{
+													value: "direct",
+													label: "When asked",
+													description:
+														"Only reply to a mention, selection or direct reply. Uses model credits.",
+												},
+												{
+													value: "quiet",
+													label: "Off",
+													description: "Agents only work in explicit threads.",
+												},
+											],
+										},
+									]}
+								/>
+							</div>
+						</Show>
+					</div>
+				)}
+			</Show>
+			<Show when={modeError()}>
+				<Alert tone="danger" title={modeError()} />
+			</Show>
 			<Show when={error()}>
 				<Alert tone="danger" title={error()}>
 					<Button size="sm" onClick={() => void refresh()}>
@@ -243,7 +329,7 @@ function Room(props: {
 					<EmptyState
 						icon={<ChatIcon />}
 						title="Start the conversation"
-						description="Share a project update, plan the roadmap or ask a teammate to start work in a thread."
+						description="Share an update or ask a question. Start a thread when someone’s ready to work."
 					/>
 				</Show>
 				<Show when={older()}>
@@ -253,13 +339,13 @@ function Room(props: {
 						</Button>
 					</div>
 				</Show>
-				<div role="log" aria-label="Team messages" aria-live="polite" class="divide-y divide-line">
+				<div role="log" aria-label="Team messages" aria-live="polite" class="py-2">
 					<For each={rows()}>
 						{(row) => {
 							const author = row.author;
 							const date = new Date(row.createdAt);
 							return (
-								<article class="flex gap-3 py-4">
+								<article class="flex gap-3 py-3">
 									{"agent" in author ? (
 										<Portrait role={author.agent} card={profile(author.agent.id)} />
 									) : (
@@ -289,10 +375,41 @@ function Room(props: {
 													minute: "2-digit",
 												})}
 											</time>
+											<Show when={!viewer()}>
+												<div class="ml-auto -my-1">
+													<Menu
+														trigger={<MoreIcon size="sm" />}
+														triggerClass={iconButton({ size: "sm" })}
+														label="Message actions"
+														placement="bottom-end"
+														groups={[
+															{
+																items: [
+																	{ id: "reply", label: "Reply" },
+																	...(!row.idea ? [{ id: "idea", label: "Propose idea" }] : []),
+																	...(canStart()
+																		? [
+																				{
+																					id: "thread",
+																					label: "Start thread",
+																					description: "Give a teammate work in a project",
+																				},
+																			]
+																		: []),
+																],
+															},
+														]}
+														onSelect={(id) => {
+															if (id === "idea") navigate(ideas("from=" + row.id));
+															else select({ row, start: id === "thread" });
+														}}
+													/>
+												</div>
+											</Show>
 										</div>
 										<Show when={row.replyTo}>
 											{(quote) => (
-												<blockquote class="my-1 truncate border-l-2 border-line pl-2 text-caption text-fg-muted">
+												<blockquote class="my-1 max-h-36 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] border-l-2 border-line pl-2 text-caption text-fg-muted">
 													{name(quote().author)} · {quote().text}
 												</blockquote>
 											)}
@@ -303,8 +420,8 @@ function Room(props: {
 											</Show>
 											{row.text}
 										</p>
-										<div class="mt-1 flex flex-wrap items-center gap-x-4 text-caption">
-											<Show when={row.thread}>
+										<div class="flex flex-wrap items-center gap-x-4 text-caption">
+											<Show when={(!row.replyTo || row.target) && row.thread}>
 												{(link) => (
 													<a
 														class="focus-ring inline-flex min-h-11 max-w-full items-center gap-1 text-accent hover:underline md:min-h-7"
@@ -325,43 +442,13 @@ function Room(props: {
 													</a>
 												)}
 											</Show>
-											<Show
-												when={row.idea}
-												fallback={
-													<Show when={!viewer()}>
-														<a
-															class="focus-ring inline-flex min-h-11 items-center text-fg-muted hover:text-fg md:min-h-7"
-															href={ideas("from=" + row.id)}
-														>
-															Propose idea
-														</a>
-													</Show>
-												}
-											>
+											<Show when={row.idea}>
 												<a
 													class="focus-ring inline-flex min-h-11 items-center text-accent hover:underline md:min-h-7"
-													href={ideas("idea=" + row.idea)}
+													href={workspaceHref(ideas("idea=" + row.idea))}
 												>
 													View idea
 												</a>
-											</Show>
-											<Show when={!viewer()}>
-												<button
-													type="button"
-													class="focus-ring min-h-11 text-fg-muted hover:text-fg md:min-h-7"
-													onClick={() => select({ row, start: false })}
-												>
-													Reply
-												</button>
-												<Show when={canStart()}>
-													<button
-														type="button"
-														class="focus-ring min-h-11 text-fg-muted hover:text-fg md:min-h-7"
-														onClick={() => select({ row, start: true })}
-													>
-														Start thread
-													</button>
-												</Show>
 											</Show>
 										</div>
 									</div>
@@ -383,7 +470,7 @@ function Room(props: {
 				<Show when={selection()}>
 					{(context) => (
 						<div class="flex items-center gap-2 bg-fill px-3 py-2">
-							<p class="min-w-0 flex-1 truncate text-caption text-fg-muted">
+							<p class="min-w-0 flex-1 max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-caption text-fg-muted">
 								{context().start ? "Thread from" : "Reply to"} {name(context().row.author)} ·{" "}
 								{context().row.text}
 							</p>

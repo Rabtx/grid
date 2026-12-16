@@ -390,7 +390,24 @@ const threadTools = new ThreadTools(chat, {
 	whoFor: (session) => personOf(session.ownerId, session.workspaceId),
 });
 const roomStore = new RoomStore(config.chatDb);
-const teamRoom = new TeamRoom(roomStore, chat, roles, threadTools);
+const teamRoom = new TeamRoom(roomStore, chat, roles, threadTools, {
+	lessons: (role) =>
+		teammateStore
+			.lessons(role.workspaceId, role.id)
+			.filter((l) => l.state === "kept")
+			.map((l) => l.text),
+	cost: (tags, usd, source) => {
+		const billed = source
+			? {
+					...tags,
+					automationId: automations.store.automationOfSession(source),
+					keyId: agentKeys.keyOfThread(source),
+				}
+			: tags;
+		budgets.spent(billed, ledger.report(billed, usd));
+	},
+	forget: (id) => ledger.forget(id),
+});
 const planning = new Planning({
 	store: new PlanningStore(config.chatDb),
 	room: roomStore,

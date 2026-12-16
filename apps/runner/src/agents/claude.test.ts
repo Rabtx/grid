@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 
-import { claudeProvider } from "./claude";
+import { claudeArgs, claudeProvider } from "./claude";
 import type { ChatEvent } from "./events";
 import type { AgentContext, TurnResult } from "./provider";
 import type { JsonProcess, Spawn } from "./stdio";
@@ -308,4 +308,11 @@ describe("Claude Code and Grid's own tools", () => {
 		proc?.push({ type: "result", subtype: "success", is_error: false });
 		expect(await turn).toEqual({ reason: "done" });
 	});
+});
+
+it("runs room turns without Claude work tools or session persistence", () => {
+	const args = claudeArgs("claude", { roomChat: true });
+	expect(args[args.indexOf("--tools") + 1]).toBe("");
+	expect(args).toContain("--strict-mcp-config");
+	expect(args).toContain("--no-session-persistence");
 });

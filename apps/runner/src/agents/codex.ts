@@ -166,6 +166,7 @@ export function codexProvider(options: {
 	const info = (): ProviderInfo => ({
 		id: "codex",
 		name: "Codex",
+		roomChat: true,
 		available: options.available(),
 		capabilities: { steer: "native", resume: true, fork: true },
 		models: [],
@@ -355,7 +356,17 @@ async function startCodexSession(
 	let stderr: string[] = [];
 	let rpc: JsonRpc | null = null;
 
-	const proc = spawn([binary, ...codexMcpArgs(context.mcpServers), "app-server"], {
+	const config = context.roomChat
+		? [
+				"features.shell_tool=false",
+				"features.unified_exec=false",
+				"features.multi_agent=false",
+				'web_search="disabled"',
+				"mcp_servers={}",
+				"features.apps=false",
+			].flatMap((setting) => ["-c", setting])
+		: codexMcpArgs(context.mcpServers);
+	const proc = spawn([binary, ...config, "app-server"], {
 		cwd: context.cwd,
 		env: context.env,
 		sandbox: context.sandbox,
@@ -607,6 +618,7 @@ async function startCodexSession(
 			if (!resumed) started = null;
 		}
 		started ??= await rpc.request<Started>("thread/start", {
+			...(context.roomChat ? { ephemeral: true } : {}),
 			cwd: context.cwd,
 			model: model ?? null,
 			approvalPolicy: policy().approvalPolicy,

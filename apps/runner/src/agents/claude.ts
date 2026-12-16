@@ -295,6 +295,7 @@ export function claudeProvider(options: {
 	const info = (): ProviderInfo => ({
 		id: "claude",
 		name: "Claude Code",
+		roomChat: true,
 		available: options.available(),
 		capabilities: { steer: "native", resume: true, fork: true },
 		models: FALLBACK_MODELS,
@@ -307,6 +308,7 @@ export function claudeProvider(options: {
 		catalog: async (fresh) => ({ models: await models(fresh), modes: MODES }),
 		start: async (context) => {
 			const session = await startClaudeSession(options.binary, spawn, context);
+			if (context.roomChat) return session;
 			// Asked for beside the session, not before it: the thread opens at once and gains its
 			// list when the CLI answers. A CLI that lists none gets Grid's commands only.
 			void listClaudeCommands(options.binary, spawn, context.cwd, context.sandbox)
@@ -342,6 +344,7 @@ export function claudeArgs(
 		resume?: string;
 		/** Branch `resume` into a new session (`--fork-session`) rather than continue it. */
 		fork?: boolean;
+		roomChat?: boolean;
 		mcpServers?: AgentContext["mcpServers"];
 	},
 ): string[] {
@@ -360,6 +363,16 @@ export function claudeArgs(
 		// that ends before it read one is known to have more to do.
 		"--replay-user-messages",
 	];
+	if (input.roomChat)
+		args.push(
+			"--tools",
+			"",
+			"--strict-mcp-config",
+			"--disable-slash-commands",
+			"--no-session-persistence",
+			"--setting-sources",
+			"",
+		);
 	if (input.model && input.model !== "default") args.push("--model", input.model);
 	if (input.effort) args.push("--effort", input.effort);
 	if (input.mode) args.push("--permission-mode", input.mode);
@@ -798,7 +811,15 @@ async function startClaudeSession(
 		if (proc) return proc;
 		stderr = [];
 		const started = spawn(
-			claudeArgs(binary, { model, mode, effort, resume, fork, mcpServers: context.mcpServers }),
+			claudeArgs(binary, {
+				model,
+				mode,
+				effort,
+				resume,
+				fork,
+				mcpServers: context.mcpServers,
+				roomChat: context.roomChat,
+			}),
 			{
 				cwd: context.cwd,
 				env: context.env,

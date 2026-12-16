@@ -28,18 +28,25 @@ async function answered(store: RoomStore) {
 	}
 }
 
-function setup() {
+function setup(chat = false, answer = "Connected the list") {
 	const store = new RoomStore(":memory:");
 	const chats = new ChatStore(":memory:");
 	chats.setProjectFolder("acme", "demo", tmpdir());
 	const prompts: string[] = [];
 	const provider: Provider = {
-		info: () => ({ id: "agent", name: "Agent", models: [], available: true, modes: [] }),
+		info: () => ({
+			id: "agent",
+			name: "Agent",
+			roomChat: chat,
+			models: [],
+			available: true,
+			modes: [],
+		}),
 		start: async (ctx) => ({
 			prompt: async (text) => {
 				prompts.push(text);
 				if (text.includes("simulate failure")) return { reason: "error", error: "private error" };
-				ctx.emit({ type: "message", text: "Connected the list" });
+				ctx.emit({ type: "message", text: answer });
 				return { reason: "done" };
 			},
 			cancel: () => {},
@@ -77,10 +84,112 @@ function setup() {
 			url,
 			who,
 		);
-	return { store, hub, prompts, roles, front, back, room, post, key, mate, threads };
+	const status = (input?: Record<string, unknown>, who = me) => {
+		const endpoint = new URL(url.href + "?participation=1");
+		return room.request(
+			new Request(endpoint.href, input ? { method: "POST", body: JSON.stringify(input) } : {}),
+			endpoint,
+			who,
+		);
+	};
+	const idle = async () => {
+		for (let i = 0; i < 100; i++) {
+			const body = (await (await status()).json()) as { data: { typing: string | null } };
+			if (!body.data.typing) return;
+			await Bun.sleep(5);
+		}
+		throw Error("Room did not settle");
+	};
+	return { store, hub, prompts, roles, front, back, room, post, key, mate, threads, status, idle };
 }
 
 describe("Team chat", () => {
+	it("answers complete room messages, including targeted questions, without threads or repeated quotes", async () => {
+		const { post, store, prompts, front, hub, idle } = setup(true);
+		const text = "x".repeat(7500) + " Backend over here";
+		await post({ text, requestId: "retry" });
+		await post({ text, requestId: "retry" });
+		await idle();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]).toContain(text);
+		const rows = store.page("acme");
+		expect(rows[1].author).toMatchObject({ agent: { name: "Backend" } });
+		await post({ text: "How about the UI?", target: front.id, project: "demo", replyTo: 1 });
+		await idle();
+		const after = store.page("acme");
+		expect(after).toHaveLength(4);
+		expect(after[2].replyTo?.text).toBe(text);
+		expect(after[3].replyTo).toBeUndefined();
+		expect(after[3].author).toMatchObject({ agent: { name: "Frontend" } });
+		expect(after.every((row) => !row.thread)).toBe(true);
+		expect(hub.list("acme", "demo")).toEqual([]);
+		expect(store.pending()).toEqual([]);
+	});
+	it("lets one other teammate answer an agent without a feedback loop", async () => {
+		const { post, store, prompts, idle } = setup(true, "@Backend @Frontend how is the API?");
+		await post({ text: "Frontend, thoughts?" });
+		await idle();
+		expect(prompts).toHaveLength(2);
+		expect(store.page("acme").map((row) => row.author)).toMatchObject([
+			{ userId: "person" },
+			{ agent: { name: "Frontend" } },
+			{ agent: { name: "Backend" } },
+		]);
+	});
+	it("checks in once across tabs and obeys admin controls", async () => {
+		const { status, idle, post, prompts, store, front } = setup(true);
+		const admin = { ...me, role: "admin" as const };
+		expect((await status({ mode: "quiet" })).status).toBe(403);
+		expect((await status({ checkIn: true }, { ...me, role: "viewer" })).status).toBe(403);
+		await status();
+		expect(prompts).toHaveLength(0);
+		await Promise.all([status({ checkIn: true }), status({ checkIn: true })]);
+		await idle();
+		expect(prompts).toHaveLength(1);
+		expect(store.claimCheckIn(me.workspace, Date.now() + 86300000)).toBe(false);
+		await status({ mode: "direct" }, admin);
+		await post({ text: "just talking" });
+		await idle();
+		expect(prompts).toHaveLength(1);
+		await post({ text: "@Frontend what do you think?" });
+		await idle();
+		expect(prompts).toHaveLength(2);
+		await status({ mode: "quiet" }, admin);
+		await post({ text: "Are you there?", target: front.id });
+		await idle();
+		expect(prompts).toHaveLength(2);
+	});
+	it("honours access and budgets without preventing ordinary human conversations", async () => {
+		const { post, front, hub, prompts, idle } = setup(true);
+		const restricted = { ...me, settings: { agentAccess: { agent: "admins" as const } } };
+		expect((await post({ text: "hi" }, restricted)).status).toBe(201);
+		expect((await post({ text: "hey", target: front.id }, restricted)).status).toBe(403);
+		hub.setGate(() => "Budget reached");
+		expect((await post({ text: "hello" })).status).toBe(201);
+		expect((await post({ text: "hi", target: front.id })).status).toBe(402);
+		await idle();
+		expect(prompts).toHaveLength(0);
+	});
+	it("gives working agents full history and an in-room handoff without spawning work", async () => {
+		const { hub, key, front, back, store, idle } = setup(true);
+		const text = "details ".repeat(800) + "last detail";
+		store.add("acme", "old", { text, author: { userId: "me" } });
+		for (let n = 0; n < 20; n++)
+			store.add("acme", String(n), { text: "message", author: { userId: "me" } });
+		const start = hub.create(me, { provider: "agent", project: "demo", role: back });
+		const work = hub.prompt("acme", start.id, "handoff");
+		expect(await hub.callTool(key, start.id, "team_read", { before: 2 })).toContain(text);
+		const result = await hub.callTool(key, start.id, "team_post", {
+			text: "Ready",
+			target: front.id,
+			requestId: "update",
+		});
+		expect(result).not.toContain("thread");
+		await work;
+		await idle();
+		expect(store.page("acme").every((row) => !row.thread)).toBe(true);
+		expect(hub.list("acme", "demo")).toHaveLength(1);
+	});
 	it("keeps ordered history across restarts and isolates each workspace", () => {
 		const dir = mkdtempSync(join(tmpdir(), "team-"));
 		try {
@@ -144,13 +253,14 @@ describe("Team chat", () => {
 		expect(row.author).toEqual({ userId: me.userId });
 		const other = { ...me, workspace: "second" };
 		expect((await post({ text: "test", replyTo: row.id }, other)).status).toBe(404);
-		expect((await post({ text: "test", target: front.id, project: "demo" }, other)).status).toBe(
-			404,
-		);
+		expect(
+			(await post({ text: "test", target: front.id, startThread: true, project: "demo" }, other))
+				.status,
+		).toBe(404);
 		expect(
 			(
 				await post(
-					{ text: "ship", target: front.id, project: "demo" },
+					{ text: "ship", target: front.id, startThread: true, project: "demo" },
 					{ ...me, settings: { agentAccess: { agent: "admins" } } },
 				)
 			).status,
@@ -164,6 +274,7 @@ describe("Team chat", () => {
 			text: "Connect the UI",
 			replyTo: 1,
 			target: front.id,
+			startThread: true,
 			project: "demo",
 			requestId: "once",
 		};
@@ -185,7 +296,7 @@ describe("Team chat", () => {
 	});
 	it("reports failure without leaking provider errors", async () => {
 		const { post, store, front } = setup();
-		await post({ text: "simulate failure", target: front.id, project: "demo" });
+		await post({ text: "simulate failure", target: front.id, startThread: true, project: "demo" });
 		await answered(store);
 		const last = store.page("acme").at(-1);
 		expect(last?.author).toEqual({ system: true });
@@ -200,7 +311,12 @@ describe("Team chat", () => {
 			mode: "default",
 		});
 		const call = (args: Record<string, unknown>) => hub.callTool(key, start.id, "team_post", args);
-		const args = { text: "API ready, check GET /projects", requestId: "send", target: front.id };
+		const args = {
+			text: "API ready, check GET /projects",
+			requestId: "send",
+			startThread: true,
+			target: front.id,
+		};
 		await expect(call(args)).rejects.toThrow("during your turn");
 		const work = hub.prompt("acme", start.id, "Backend implementation");
 		expect(await hub.callTool(key, start.id, "team_read", {})).toContain(front.id);
