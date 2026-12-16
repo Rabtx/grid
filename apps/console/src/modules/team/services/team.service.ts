@@ -1,6 +1,13 @@
 import { runnerCall } from "@/lib/runner-client";
 
-import type { CardInput, TeammateLesson, TeammateRun, TeammateStats } from "../types/team.types";
+import type {
+	TeamMessage,
+	TeamPost,
+	CardInput,
+	TeammateLesson,
+	TeammateRun,
+	TeammateStats,
+} from "../types/team.types";
 
 const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
@@ -9,6 +16,16 @@ const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.
  * given to them and where each stands, their scorecards, and what they have learned.
  */
 export const teamService = {
+	messages: (token: string, scope: string, cursor?: { before: number } | { after: number }) => {
+		const query = cursor
+			? "before" in cursor
+				? "?before=" + cursor.before
+				: "?after=" + cursor.after
+			: "";
+		return runnerCall<TeamMessage[]>(scope + "/teammates/chat" + query, token);
+	},
+	post: (token: string, scope: string, input: TeamPost) =>
+		runnerCall<TeamMessage>(scope + "/teammates/chat", token, post(input)),
 	runs: (
 		token: string,
 		filter: { project?: string; task?: number; teammate?: string } = {},

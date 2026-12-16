@@ -61,9 +61,12 @@ function setup(outcome?: () => "done" | "error") {
 	const store = new TeammateStore(":memory:");
 	const inbox: InboxDraft[] = [];
 	const moves: string[] = [];
+	const updates: string[] = [];
 	const fake = fakeChat(outcome);
 	const work = new TeammateWork({
 		chat: fake.chat,
+		cardDone: (run, role, next) =>
+			updates.push([run.taskKey, role.name, next?.name ?? "review"].join("/")),
 		roles,
 		store,
 		inbox: { keep: (item) => inbox.push(item) },
@@ -73,7 +76,7 @@ function setup(outcome?: () => "done" | "error") {
 	});
 	const mate = (name: string, extra: Record<string, unknown> = {}) =>
 		roles.create("w1", { name, icon: "code", brief: "", provider: "claude", ...extra });
-	return { roles, store, inbox, moves, fake, work, mate };
+	return { roles, store, inbox, moves, updates, fake, work, mate };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -100,7 +103,7 @@ describe("a teammate on a card", () => {
 	});
 
 	it("goes straight to work without a plan, and hands a finished card to the next teammate", async () => {
-		const { work, mate, store, moves } = setup();
+		const { work, mate, store, moves, updates } = setup();
 		const sam = mate("Sam", { planFirst: false });
 		const riley = mate("Riley", { planFirst: false, handoffTo: sam?.id });
 		const run = work.start(who, riley?.id ?? "", "grid", card(3));
@@ -108,6 +111,8 @@ describe("a teammate on a card", () => {
 		expect(store.run(run.id)?.state).toBe("review");
 		const relay = store.runs("w1", { teammateId: sam?.id });
 		expect(relay).toHaveLength(1);
+		expect(updates).toEqual(["GRID-3/Riley/Sam", "GRID-3/Sam/review"]);
+		expect(relay[0]?.taskBody).toContain(store.run(run.id)?.sessionId ?? "missing thread");
 		expect(relay[0]?.fromRun).toBe(run.id);
 		expect(relay[0]?.taskBody).toContain(
 			`Riley finished this card on branch ${store.run(run.id)?.branch}`,

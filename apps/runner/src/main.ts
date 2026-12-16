@@ -92,6 +92,8 @@ import { startServer } from "./server";
 import { TerminalStore } from "./terminals";
 import { SkillStore } from "./skills/store";
 import { teammateBrief } from "./teammates/brief";
+import { TeamRoom } from "./teammates/room";
+import { RoomStore } from "./teammates/room-store";
 import { rememberTool } from "./teammates/routes";
 import { TeammateStore } from "./teammates/store";
 import { TeammateWork } from "./teammates/work";
@@ -163,6 +165,7 @@ const roles = new RoleStore(config.chatDb);
 // Teammates at work on board cards, and what they have learned.
 const teammateStore = new TeammateStore(config.chatDb);
 const teammateWork = new TeammateWork({
+	cardDone: (...args) => teamRoom.cardDone(...args),
 	chat,
 	roles,
 	store: teammateStore,
@@ -182,7 +185,7 @@ const teammateWork = new TeammateWork({
 			}
 		: undefined,
 });
-teammateWork.recover();
+
 // A teammate's thread starts with its whole brief: what it does, its skills and its lessons.
 chat.setRoleBrief(async (workspace, started) => {
 	const role = roles.get(workspace, started.id);
@@ -383,6 +386,8 @@ const threadTools = new ThreadTools(chat, {
 	rates,
 	whoFor: (session) => personOf(session.ownerId, session.workspaceId),
 });
+const teamRoom = new TeamRoom(new RoomStore(config.chatDb), chat, roles, threadTools);
+teammateWork.recover();
 // Agents outside Grid use the same tools over MCP, with a key their person made.
 const agentKeys = new AgentKeyStore(config.chatDb);
 const outside = new OutsideAgents(
@@ -639,7 +644,7 @@ const server = startServer(config, store, verify, chat, {
 		knownProvider: (id) => chat.knowsProvider(id),
 		onRemoved: (workspace, id) => teammateStore.forget(workspace, id),
 	},
-	teammates: { work: teammateWork, store: teammateStore, roles },
+	teammates: { room: teamRoom, work: teammateWork, store: teammateStore, roles },
 	crews,
 	autonomy: { goals, limits },
 	outside,
@@ -690,6 +695,7 @@ if (recovered.carried.length || recovered.held.length)
 		`[runner] after the restart: carried on ${recovered.carried.length} cut-off turns, left ${recovered.held.length} for their person`,
 	);
 // Automation runs follow their threads: those carried on keep running, the rest have failed.
+teamRoom.recover(recovered.carried);
 automations.recover(recovered.carried);
 crews.recover();
 if (pairing && pairing.peers().length === 0) {

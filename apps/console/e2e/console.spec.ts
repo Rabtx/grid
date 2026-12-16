@@ -420,3 +420,45 @@ test("lists what keys, guests, webhooks, automations and limits did in the audit
 	await expect(page.getByText("Made the agent key")).toHaveCount(0);
 	await expect(page.getByText("Asked in").first()).toBeVisible();
 });
+
+test("team chat keeps a discussion and starts a linked teammate thread", async () => {
+	const role = await call("/runner/roles", {
+		method: "POST",
+		body: { name: "Fran", specialty: "Frontend", provider: "claude", icon: "code" },
+	});
+	expect(role.status).toBe(201);
+	await page.goto("/acme/team");
+	await page.getByRole("link", { name: "Team chat" }).last().click();
+	const composer = page.getByRole("textbox", { name: "Team message" });
+	await composer.fill("The projects API is ready");
+	await page.getByRole("button", { name: "Send", exact: true }).click();
+	const log = page.getByRole("log", { name: "Team messages" });
+	await expect(log.getByText("The projects API is ready")).toBeVisible();
+	await log.getByRole("button", { name: "Reply" }).last().click();
+	await composer.fill("It includes the status field");
+	await composer.press("Enter");
+	await expect(log.locator("blockquote").last()).toContainText("projects API");
+	await page.reload();
+	await expect(log.getByText("It includes the status field")).toBeVisible();
+	await log.getByRole("button", { name: "Start thread" }).last().click();
+	await page.getByRole("button", { name: "Choose teammate" }).click();
+	await page.getByText("Fran", { exact: true }).last().click();
+	await composer.fill("Connect the list");
+	await page.getByRole("button", { name: "Start thread", exact: true }).last().click();
+	await expect(log.getByText("Agent", { exact: true }).last()).toBeVisible({ timeout: 15000 });
+	await expect(log.getByText("Fran", { exact: true })).toBeVisible();
+	await expect(log.getByText(/ok: Connect the list/)).toBeVisible();
+	for (const width of [320, 375, 768, 1280]) {
+		await page.setViewportSize({ width, height: 800 });
+		await expect(composer).toBeInViewport();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width,
+		);
+	}
+	await log
+		.getByRole("link", { name: /Open thread/ })
+		.last()
+		.click();
+	await expect(page).toHaveURL(/\/acme\/chat\/demo\/[\w-]+$/);
+	await expect(page.getByText(/The projects API is ready/).first()).toBeVisible();
+});
