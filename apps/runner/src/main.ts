@@ -92,6 +92,9 @@ import { startServer } from "./server";
 import { TerminalStore } from "./terminals";
 import { SkillStore } from "./skills/store";
 import { teammateBrief } from "./teammates/brief";
+import { Planning } from "./teammates/planning";
+import { PlanningStore } from "./teammates/planning-store";
+import { roadmapBoard } from "./teammates/roadmap";
 import { TeamRoom } from "./teammates/room";
 import { RoomStore } from "./teammates/room-store";
 import { rememberTool } from "./teammates/routes";
@@ -386,7 +389,19 @@ const threadTools = new ThreadTools(chat, {
 	rates,
 	whoFor: (session) => personOf(session.ownerId, session.workspaceId),
 });
-const teamRoom = new TeamRoom(new RoomStore(config.chatDb), chat, roles, threadTools);
+const roomStore = new RoomStore(config.chatDb);
+const teamRoom = new TeamRoom(roomStore, chat, roles, threadTools);
+const planning = new Planning({
+	store: new PlanningStore(config.chatDb),
+	room: roomStore,
+	roles,
+	board: roadmapBoard(boardApi, roles),
+	refusal: (who, project) =>
+		chat.refusal({ id: "", workspaceId: who.workspace, ownerId: who.userId, project }),
+	work: teammateWork,
+	linked: (workspace, slug) => Boolean(chat.projectFolders(workspace)[slug]),
+});
+chat.registerTool(planning.tool(chat, threadTools));
 teammateWork.recover();
 // Agents outside Grid use the same tools over MCP, with a key their person made.
 const agentKeys = new AgentKeyStore(config.chatDb);
@@ -644,7 +659,7 @@ const server = startServer(config, store, verify, chat, {
 		knownProvider: (id) => chat.knowsProvider(id),
 		onRemoved: (workspace, id) => teammateStore.forget(workspace, id),
 	},
-	teammates: { room: teamRoom, work: teammateWork, store: teammateStore, roles },
+	teammates: { planning, room: teamRoom, work: teammateWork, store: teammateStore, roles },
 	crews,
 	autonomy: { goals, limits },
 	outside,

@@ -61,6 +61,7 @@ export type TeamMessage = {
 	author: ChatAuthor;
 	text: string;
 	createdAt: string;
+	idea?: string;
 	replyTo?: { id: number; author: ChatAuthor; text: string };
 	target?: ChatProfile;
 	thread?: { project: string; id: string };

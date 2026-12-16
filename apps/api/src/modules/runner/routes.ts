@@ -13,6 +13,7 @@ import { body } from "../../http/validate";
 import { enrollMachineSchema, machineHeartbeatSchema } from "../machines/schema";
 import * as machines from "../machines/service";
 import { createTaskSchema, updateTaskSchema } from "../projects/schema";
+import { planningMembers, publishRoadmap, roadmapSchema } from "../projects/roadmap";
 import * as projects from "../projects/service";
 import * as s from "./schema";
 import * as service from "./service";
@@ -171,6 +172,24 @@ export function runnerRoutes(deps: { db: Database }): Hono<AppEnv> {
 		const found = await service.attachment(deps.db, id, c.req.param("attachment"));
 		if (!found) throw notFound("No such attachment");
 		return ok(c, found);
+	});
+
+	app.get("/roadmaps/:workspace/members", authenticate, async (c) => {
+		const workspaceId = c.req.param("workspace");
+		workspaceInScope(c, workspaceId);
+		return ok(
+			c,
+			await planningMembers(deps.db, await actingAs(deps.db, workspaceId, c.req.query("user"))),
+		);
+	});
+	app.post("/roadmaps/:workspace", authenticate, async (c) => {
+		const workspaceId = c.req.param("workspace");
+		workspaceInScope(c, workspaceId);
+		const input = await body(c.req, roadmapSchema);
+		return ok(
+			c,
+			await publishRoadmap(deps.db, await actingAs(deps.db, workspaceId, input.user), input),
+		);
 	});
 
 	// An agent's board tools, through its runner: it acts as the person whose thread it is, in that

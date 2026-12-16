@@ -9,6 +9,7 @@ export type Message = {
 	author: Author;
 	text: string;
 	createdAt: string;
+	idea?: string;
 	replyTo?: { id: number; author: Author; text: string };
 	target?: Profile;
 	thread?: { project: string; id: string };

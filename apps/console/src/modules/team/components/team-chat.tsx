@@ -1,4 +1,6 @@
-import { useNavigate } from "@solidjs/router";
+import { Portrait } from "./team-profile";
+import { planning, type ProfileCard } from "../lib/planning";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
@@ -12,7 +14,6 @@ import {
 	CloseIcon,
 	EmptyState,
 	IconButton,
-	RoleMark,
 	Select,
 	Skeleton,
 	Text,
@@ -30,8 +31,9 @@ import { teamService } from "../services/team.service";
 import type { ChatAuthor, TeamMessage } from "../types/team.types";
 import { TeamComposer } from "./team-composer";
 
-export function TeamChat(props: { members: Member[] }): JSX.Element {
-	const [machine, setMachine] = createSignal("");
+export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }): JSX.Element {
+	const [params] = useSearchParams<{ machine?: string }>();
+	const [machine, setMachine] = createSignal(params.machine ?? "");
 	const machines = () => ["", ...new Set(Object.values(placementsStore.placements()))];
 	return (
 		<section
@@ -66,13 +68,34 @@ export function TeamChat(props: { members: Member[] }): JSX.Element {
 				</Show>
 			</header>
 			<Show when={scopeFor(machine()) || "local"} keyed>
-				{(scope) => <Room scope={scope === "local" ? "" : scope} members={props.members} />}
+				{(scope) => (
+					<Room
+						machine={machine()}
+						profiles={props.profiles}
+						scope={scope === "local" ? "" : scope}
+						members={props.members}
+					/>
+				)}
 			</Show>
 		</section>
 	);
 }
 
-function Room(props: { scope: string; members: Member[] }): JSX.Element {
+function Room(props: {
+	scope: string;
+	members: Member[];
+	machine: string;
+	profiles: ProfileCard[];
+}): JSX.Element {
+	const [remote, setRemote] = createSignal<ProfileCard[]>([]);
+	const profile = (id: string) =>
+		(props.scope ? remote() : props.profiles).find((p) => p.id === "agent:" + id);
+	const ideas = (query: string) =>
+		workspaceHref(
+			"/team/ideas?" +
+				query +
+				(props.machine ? "&machine=" + encodeURIComponent(props.machine) : ""),
+		);
 	const auth = useAuth();
 	const navigate = useNavigate();
 	const spaces = useWorkspaces();
@@ -175,6 +198,12 @@ function Room(props: { scope: string; members: Member[] }): JSX.Element {
 	}
 
 	onSettled(() => {
+		const token = auth.token();
+		if (token && props.scope)
+			void planning.profiles(token, props.scope).then(
+				(result) => setRemote(result),
+				() => setError("Could not load profiles"),
+			);
 		void refresh();
 		const update = () => {
 			if (!document.hidden) void refresh();
@@ -232,7 +261,7 @@ function Room(props: { scope: string; members: Member[] }): JSX.Element {
 							return (
 								<article class="flex gap-3 py-4">
 									{"agent" in author ? (
-										<RoleMark icon={author.agent.icon} />
+										<Portrait role={author.agent} card={profile(author.agent.id)} />
 									) : (
 										<Avatar
 											size="lg"
@@ -295,6 +324,26 @@ function Room(props: { scope: string; members: Member[] }): JSX.Element {
 														</span>
 													</a>
 												)}
+											</Show>
+											<Show
+												when={row.idea}
+												fallback={
+													<Show when={!viewer()}>
+														<a
+															class="focus-ring inline-flex min-h-11 items-center text-fg-muted hover:text-fg md:min-h-7"
+															href={ideas("from=" + row.id)}
+														>
+															Propose idea
+														</a>
+													</Show>
+												}
+											>
+												<a
+													class="focus-ring inline-flex min-h-11 items-center text-accent hover:underline md:min-h-7"
+													href={ideas("idea=" + row.idea)}
+												>
+													View idea
+												</a>
 											</Show>
 											<Show when={!viewer()}>
 												<button
