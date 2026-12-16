@@ -167,10 +167,10 @@ test("shows a thread's context and plan usage in the composer, and compacts it",
 	await expect(meter).toBeVisible();
 	await meter.click();
 	const panel = page.locator("[popover]:popover-open");
-	await expect(panel.getByText("152k / 200k")).toBeVisible();
-	await expect(panel.getByText("42% used")).toBeVisible();
+	await expect(panel).toContainText("152k of 200k tokens");
+	await expect(panel.getByText("58% left")).toBeVisible();
 	await expect(panel.getByText(/^Resets in /).first()).toBeVisible();
-	await panel.getByRole("button", { name: "Compact" }).click();
+	await panel.getByRole("button", { name: "Compact now" }).click();
 	await expect(page.getByText("ok: /compact")).toBeVisible();
 });
 
