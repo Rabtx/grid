@@ -554,10 +554,20 @@ test("turns a chat idea into an agreed project with real board cards", async () 
 	await page.getByRole("button", { name: "Save profile" }).click();
 	await expect(page.getByText("Check the empty state first.")).toBeVisible();
 	await page.goto("/acme/team/chat");
-	await expect(
-		page.getByRole("log", { name: "Team messages" }).locator('img[src^="data:image/jpeg"]').first(),
-	).toBeVisible();
+	const log = page.getByRole("log", { name: "Team messages" });
 	const composer = page.getByRole("textbox", { name: "Team message" });
+	const franReplies = log
+		.getByRole("article")
+		.filter({ hasText: /Fran/ })
+		.filter({ hasText: /No projects yet/ });
+	const before = await franReplies.count();
+	// Assert on a fresh reply, not an older portrait that may be outside the visible room window.
+	await page.getByRole("button", { name: "Choose teammate" }).click();
+	await page.locator("[popover]:popover-open").getByText("Fran", { exact: true }).click();
+	await composer.fill("What would you put in this empty state?");
+	await composer.press("Enter");
+	await expect(franReplies).toHaveCount(before + 1, { timeout: 15_000 });
+	await expect(franReplies.last().locator('img[src^="data:image/jpeg"]')).toBeVisible();
 	await composer.fill("Let teachers follow up on missed classes");
 	await composer.press("Enter");
 	const message = page.getByRole("article").filter({ hasText: "Let teachers follow up" });
