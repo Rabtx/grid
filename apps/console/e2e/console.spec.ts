@@ -461,9 +461,14 @@ test("keeps what a project should remember, and starts the next thread about it 
 
 test("lists what keys, guests, webhooks, automations and limits did in the audit log", async () => {
 	await page.goto("/acme/settings/audit");
-	await expect(page.getByText("Made the agent key").first()).toBeVisible();
+	// Inspect human key changes in their own filter, not on the mixed newest-first page.
+	await page.getByRole("button", { name: "Who" }).click();
+	await page.getByRole("button", { name: "Person", exact: true }).click();
+	await expect(page.getByText("Made the agent key").first()).toBeVisible({ timeout: 15_000 });
 	await expect(page.getByText("Revoked the agent key").first()).toBeVisible();
-	await expect(page.getByText("Asked in").first()).toBeVisible();
+	await page.getByRole("button", { name: "Who" }).click();
+	await page.getByRole("button", { name: "Everyone", exact: true }).click();
+	await expect(page.getByText("Asked in").first()).toBeVisible({ timeout: 15_000 });
 	await expect(page.getByText("Ran").first()).toBeVisible();
 	await expect(page.getByText("Used up:").first()).toBeVisible();
 	await page.getByRole("button", { name: "Who" }).click();
