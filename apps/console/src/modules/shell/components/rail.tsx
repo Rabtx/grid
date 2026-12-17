@@ -31,7 +31,7 @@ import { useShell } from "../context/shell-context";
 
 import { AccountMenu } from "./account-menu";
 
-type Destination = {
+export type Destination = {
 	label: string;
 	icon: () => JSX.Element;
 	/** Where it opens, from the project you are in. */

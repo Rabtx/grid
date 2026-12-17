@@ -9,11 +9,13 @@ import { BrandMark } from "./brand";
  * itself never scrolls; screens scroll inside `main`.
  */
 export function AppFrame(props: {
-	/** The desktop icon rail (the Figma Grid/Sidebar/Rail); phones reach it in the drawer. */
+	/** The desktop icon rail (the Figma Grid/Sidebar/Rail); phones have a dock and a drawer. */
 	rail?: JSX.Element;
 	/** The desktop panel beside the rail; folded away when the person hides it. */
 	sidebar?: JSX.Element;
 	header: JSX.Element;
+	/** Navigation lives outside the scrolling page and never overlaps the composer. */
+	footer?: JSX.Element;
 	/** Screens that fill the frame and scroll inside themselves (a chat, a terminal). */
 	bleed?: boolean;
 	/** Dialogs, drawers and palettes that belong to the app. */
@@ -93,6 +95,7 @@ export function AppFrame(props: {
 				<div class="flex min-w-0 flex-1 flex-col">
 					{props.header}
 					{main}
+					{props.footer}
 				</div>
 				{props.overlays}
 			</div>

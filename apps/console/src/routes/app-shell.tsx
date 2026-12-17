@@ -20,6 +20,7 @@ import {
 	FloatingSidebar,
 	FloatingTopBar,
 	NavDrawer,
+	PhoneDock,
 	OfflineBanner,
 	Rail,
 	SettingsCorner,
@@ -150,6 +151,11 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 					<Show when={shell.floating()} fallback={<TitleBar />}>
 						<FloatingTopBar />
 					</Show>
+				</Show>
+			}
+			footer={
+				<Show when={!shell.desktop()}>
+					<PhoneDock />
 				</Show>
 			}
 			corners={

@@ -653,6 +653,17 @@ export function Composer(props: {
 		<>
 			<div class="relative">
 				<PromptBox
+					class={props.roomy ? "first-prompt" : undefined}
+					compact={
+						props.roomy &&
+						!props.disabled &&
+						!draft() &&
+						!files().length &&
+						!projectFiles().length &&
+						!sending() &&
+						!fileError() &&
+						!dictating()
+					}
 					working={props.running}
 					onDragOver={(event) => {
 						if (event.dataTransfer?.types.includes("Files")) event.preventDefault();
@@ -756,7 +767,7 @@ export function Composer(props: {
 						</>
 					}
 					field={
-						<div class="relative">
+						<div class="prompt-field relative">
 							<PromptHighlights
 								parts={highlights()}
 								scroller={(follow) => {
@@ -886,7 +897,7 @@ export function Composer(props: {
 					}
 					options={
 						<>
-							{props.controls}
+							<div class="prompt-controls contents">{props.controls}</div>
 							<MicButton target={() => (textarea ? voiceTarget : null)} class={MIC_BUTTON} />
 						</>
 					}

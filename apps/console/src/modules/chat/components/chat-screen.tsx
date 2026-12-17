@@ -8,6 +8,7 @@ import { now } from "@/lib/clock";
 import { shortcutHint, useCommand } from "@/lib/keybindings";
 
 import { useAuth } from "@/modules/auth";
+import { greeting } from "@/modules/home/lib/today";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { notesStore, ProjectIcon, useWorkspace } from "@/modules/projects";
 import { NewThreadButton, ShellSlot, useShell } from "@/modules/shell";
@@ -15,6 +16,7 @@ import { useWorkspaces } from "@/modules/workspaces";
 import { isAdmin } from "@/modules/workspaces/lib/members";
 import {
 	AgentLogo,
+	JOINED_BUTTON,
 	Joined,
 	CloseIcon,
 	Alert,
@@ -399,6 +401,7 @@ export function ChatScreen(): JSX.Element {
 					pinned={tabState().pinned}
 					activeId={activeId()}
 					compact={!shell.desktop()}
+					projectName={projectName()}
 					hrefFor={chatUrl}
 					onClose={closeTab}
 					onMenuAt={(id, point) => {
@@ -834,6 +837,14 @@ function NewChat(props: {
 	}
 
 	const ready = () => Boolean(chosen() && props.project && props.folder);
+	const hello = () => {
+		const name = auth.user()?.username;
+		return (
+			greeting(new Date(now())) + (name ? `, ${name.charAt(0).toUpperCase()}${name.slice(1)}` : "")
+		);
+	};
+	const suggest = (label: string) =>
+		composer?.fill(SUGGESTIONS.find((item) => item.label.trim() === label)?.label ?? label);
 
 	const shell = useShell();
 	/** The model's window and the plan's limits: on the composer's shelf, or the phone header. */
@@ -856,49 +867,77 @@ function NewChat(props: {
 	);
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col justify-end overflow-y-auto px-gutter pb-3 md:justify-center md:pt-12 md:pb-24">
-			{/* Phones: the context and a new thread, joined in the header. */}
+		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-2 lg:justify-center lg:px-gutter lg:pt-12 lg:pb-24">
+			{/* Keep the starter prompts in reach without filling the empty phone screen. */}
 			<Show when={!shell.desktop()}>
 				<ShellSlot name="trailing">
 					<Joined label="Thread">
 						{contextMeter(true)}
-						<NewThreadButton joined />
+						<Show when={ready()} fallback={<NewThreadButton joined />}>
+							<Menu
+								label="Suggestions"
+								trigger={<IdeaIcon />}
+								triggerClass={JOINED_BUTTON}
+								groups={[
+									{
+										items: SUGGESTIONS.map((item) => ({
+											id: item.label.trim(),
+											label: item.label.trim(),
+											icon: item.icon(),
+										})),
+									},
+								]}
+								onSelect={suggest}
+							/>
+						</Show>
 					</Joined>
 				</ShellSlot>
 			</Show>
-			<Stack gap={4} class="mx-auto w-full max-w-160">
-				{/* The project the thread starts in (Figma "First thread"): its tile, where it lives and
-				    how many threads it has, and its name. */}
+			<Stack gap={4} class="mx-auto w-full max-w-160 flex-1 lg:flex-none">
 				<Show
-					when={project()}
+					when={ready() && !shell.desktop()}
 					fallback={
-						<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
-							What should we work on?
-						</Text>
+						<>
+							{/* The project the thread starts in (Figma "First thread"): its tile, where it lives and
+									  how many threads it has, and its name. */}
+							<Show
+								when={project()}
+								fallback={
+									<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
+										What should we work on?
+									</Text>
+								}
+							>
+								{(current) => (
+									<div class="flex items-center gap-3 px-1">
+										<ProjectTile>
+											<ProjectIcon project={current()} class="size-5" />
+										</ProjectTile>
+										<div class="flex min-w-0 flex-col">
+											<Text size="caption" tone="subtle" truncate>
+												{[
+													threadsStore.total(current().slug)
+														? `${threadsStore.total(current().slug)} threads`
+														: "No threads yet",
+													props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
+												]
+													.filter(Boolean)
+													.join(" · ")}
+											</Text>
+											<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
+												{current().name}
+											</Text>
+										</div>
+									</div>
+								)}
+							</Show>
+						</>
 					}
 				>
-					{(current) => (
-						<div class="flex items-center gap-3 px-1">
-							<ProjectTile>
-								<ProjectIcon project={current()} class="size-5" />
-							</ProjectTile>
-							<div class="flex min-w-0 flex-col">
-								<Text size="caption" tone="subtle" truncate>
-									{[
-										threadsStore.total(current().slug)
-											? `${threadsStore.total(current().slug)} threads`
-											: "No threads yet",
-										props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
-									]
-										.filter(Boolean)
-										.join(" · ")}
-								</Text>
-								<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
-									{current().name}
-								</Text>
-							</div>
-						</div>
-					)}
+					<div class="flex flex-1 flex-col justify-center py-4 text-center text-title">
+						<h1 class="break-words text-fg">{hello()}</h1>
+						<p class="text-fg-muted">What should we build?</p>
+					</div>
 				</Show>
 				<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 				<Show when={!props.folder && props.project}>
@@ -914,16 +953,12 @@ function NewChat(props: {
 						A project is a folder: its threads work inside it.
 					</Alert>
 				</Show>
-				{/* Suggestions sit above the composer as chips: a row to scroll on phones, wrapped on desktop. */}
+				{/* Phones keep the same prompts in the header menu. */}
 				<Stack gap={3}>
-					<Show when={ready()}>
+					<Show when={ready() && shell.desktop()}>
 						<Suggestions
 							items={SUGGESTIONS.map((item) => ({ icon: item.icon(), label: item.label.trim() }))}
-							onPick={(label) =>
-								composer?.fill(
-									SUGGESTIONS.find((item) => item.label.trim() === label)?.label ?? label,
-								)
-							}
+							onPick={suggest}
 						/>
 					</Show>
 					<Show
@@ -946,7 +981,11 @@ function NewChat(props: {
 							}}
 							running={false}
 							placeholder={
-								role() ? `Describe a task for your ${role()?.name.toLowerCase()}…` : undefined
+								role()
+									? `Describe a task for your ${role()?.name.toLowerCase()}…`
+									: shell.desktop()
+										? undefined
+										: "Ask Grid"
 							}
 							disabled={!chosen() || !props.project || !props.folder}
 							onSend={(text, files) => (asCrew() ? startCrew(text, files) : start(text, files))}

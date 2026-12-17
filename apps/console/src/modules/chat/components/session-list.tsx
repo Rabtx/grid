@@ -39,6 +39,7 @@ export function SessionTabs(props: {
 	pinned: readonly string[];
 	activeId: string | null;
 	compact: boolean;
+	projectName?: string;
 	hrefFor: (id: string) => string;
 	onClose: (id: string) => void;
 	onMenuAt: (id: string, point: MenuPoint) => void;
@@ -64,7 +65,7 @@ export function SessionTabs(props: {
 						<>
 							<Text as="span" tone="strong" weight="medium" truncate>
 								<Shimmer active={threadsStore.isRunning(active()?.id ?? "")}>
-									{active()?.title ?? "New thread"}
+									{active()?.title ?? (props.projectName || "New thread")}
 								</Shimmer>
 							</Text>
 							<Show when={props.tabs.length > 1 || elsewhere()}>

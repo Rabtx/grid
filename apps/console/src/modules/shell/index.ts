@@ -1,4 +1,5 @@
 export { CommandPalette } from "./components/command-palette";
+export { PhoneDock } from "./components/phone-dock";
 export { NavDrawer } from "./components/nav-drawer";
 export { OfflineBanner } from "./components/offline-banner";
 export { ShortcutsHelp } from "./components/shortcuts-help";
