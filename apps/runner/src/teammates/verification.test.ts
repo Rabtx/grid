@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Check, PullDetail, PullSummary } from "../github/pulls";
+import { readCheck, type Check, type PullDetail, type PullSummary } from "../github/pulls";
 import { verificationPolicy, verifyRevision } from "./verification";
 
 const head = "a".repeat(40);
@@ -46,10 +46,25 @@ describe("authoritative teammate verification", () => {
 			).status,
 		).toBe("blocked");
 	});
-	it("does not pass missing, pending, skipped, neutral or duplicate checks", async () => {
+	it("pins missing or incomplete jobs, even if another required job failed", async () => {
+		for (const checkList of [[], [check("pending")]]) {
+			expect(await verifyRevision(run, ["test"], input({ checkList }))).toEqual({
+				status: "pending",
+				head,
+				pull: 7,
+			});
+		}
+		const checkList = [check("failure"), { ...check("pending"), name: "lint" }];
+		expect((await verifyRevision(run, ["test", "lint"], input({ checkList }))).status).toBe(
+			"pending",
+		);
+	});
+
+	it("blocks skipped, neutral, cancelled, timed out and ambiguous checks without repair", async () => {
 		for (const checkList of [
-			[],
-			[check("pending")],
+			[readCheck({ name: "test", status: "COMPLETED", conclusion: "CANCELLED" })],
+			[readCheck({ name: "test", status: "COMPLETED", conclusion: "TIMED_OUT" })],
+			[readCheck({ context: "test", state: "ERROR" })],
 			[check("skipped")],
 			[check("neutral")],
 			[check("success"), check("success")],
@@ -57,6 +72,15 @@ describe("authoritative teammate verification", () => {
 			expect((await verifyRevision(run, ["test"], input({ checkList }))).status).toBe("blocked");
 		}
 	});
+	it("blocks a swapped pull, a changed repository or a dirty worktree after GitHub answers", async () => {
+		for (const changed of [{ number: 8 }, { url: "https://github.com/other/project/pull/7" }]) {
+			expect((await verifyRevision(run, ["test"], input(changed))).status).toBe("blocked");
+		}
+		let reads = 0;
+		const moved = { ...input(), revision: async () => (++reads === 1 ? head : null) };
+		expect((await verifyRevision(run, ["test"], moved)).status).toBe("blocked");
+	});
+
 	it("distinguishes an observed failure from missing evidence", async () => {
 		expect(await verifyRevision(run, ["test"], input({ checkList: [check("failure")] }))).toEqual({
 			status: "failed",

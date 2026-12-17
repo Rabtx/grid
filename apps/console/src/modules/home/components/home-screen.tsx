@@ -59,7 +59,7 @@ const reasonOf = (cause: unknown, fallback: string) =>
 	cause instanceof Error && cause.message ? cause.message : fallback;
 
 /**
- * The first screen of the day: what needs you (the newest unread inbox items), the work in
+ * The first screen of the day: what needs you (pending decisions and unread activity), the work in
  * flight across every project and who has it, and the automations that run next. Each row opens
  * the thing itself; each part links to its full list.
  */
@@ -120,7 +120,8 @@ export function HomeScreen(): JSX.Element {
 
 	const waiting = createMemo(() => needsYou(inboxStore.items()));
 	const away = createMemo(() => recentlyDone(inboxStore.items(), clockNow()));
-	const needCount = () => (inboxStore.loaded() && !inboxStore.error() ? inboxStore.unread() : null);
+	const needCount = () =>
+		inboxStore.loaded() && !inboxStore.error() ? inboxStore.needCount() : null;
 
 	function openItem(item: InboxItem): void {
 		const token = auth.token();

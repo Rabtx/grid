@@ -92,6 +92,14 @@ type RunRow = {
 	ended_at: string | null;
 };
 
+export type PendingChecks = {
+	id: string;
+	head: string;
+	pull: number;
+	url: string | null;
+	since: number;
+};
+
 /** Lessons one teammate keeps at most: a short memory it reads every time, not a wiki. */
 export const MAX_LESSONS = 60;
 
@@ -169,6 +177,18 @@ export class TeammateStore {
 				verified_head TEXT,
 				pull_number INTEGER
 			);
+			CREATE TABLE IF NOT EXISTS teammate_pending_checks (
+				run_id TEXT PRIMARY KEY REFERENCES teammate_runs(id),
+				head TEXT NOT NULL,
+				pull INTEGER NOT NULL,
+				url TEXT,
+				since INTEGER NOT NULL,
+				checked_at INTEGER NOT NULL
+			);
+			CREATE TRIGGER IF NOT EXISTS clear_pending_checks AFTER UPDATE OF state ON teammate_runs
+				WHEN NEW.state <> 'working' BEGIN
+					DELETE FROM teammate_pending_checks WHERE run_id = NEW.id;
+				END;
 			CREATE INDEX IF NOT EXISTS runs_by_workspace ON teammate_runs (workspace_id, created_at);
 			CREATE INDEX IF NOT EXISTS runs_by_task ON teammate_runs (workspace_id, project, task_number);
 		`);
@@ -321,21 +341,62 @@ export class TeammateStore {
 
 	/** Verification checkpoint is durable before external checks or an automatic repair. */
 	beginVerification(id: string): void {
-		this.db.query("INSERT OR IGNORE INTO teammate_verification (run_id) VALUES (?)").run(id);
+		this.db
+			.query(`INSERT INTO teammate_verification (run_id) VALUES (?)
+			ON CONFLICT (run_id) DO UPDATE SET verified_head = NULL, pull_number = NULL
+			WHERE verified_head IS NOT NULL`)
+			.run(id);
 	}
 
 	isVerifying(id: string): boolean {
 		return Boolean(this.db.query("SELECT 1 FROM teammate_verification WHERE run_id = ?").get(id));
 	}
 
-	claimVerificationRepair(id: string): boolean {
-		return (
+	/** Waiting for CI is not a running agent turn. Only these explicit pins survive restart. */
+	waitForChecks(id: string, target: { head: string; pull: number; url?: string }): void {
+		const now = Date.now();
+		this.db
+			.query(`INSERT OR IGNORE INTO teammate_pending_checks (run_id, head, pull, url, since, checked_at)
+			VALUES (?, ?, ?, ?, ?, ?)`)
+			.run(id, target.head, target.pull, target.url ?? null, now, now);
+	}
+
+	pendingChecks(): PendingChecks[] {
+		return this.db
+			.query<PendingChecks, []>(`SELECT p.run_id AS id, p.head, p.pull, p.url, p.since
+			FROM teammate_pending_checks p JOIN teammate_runs r ON r.id = p.run_id
+			WHERE r.state = 'working' ORDER BY p.checked_at, p.run_id`)
+			.all();
+	}
+
+	/** A chat watch of the same PR in the builder thread must not start a second repair. */
+	ownsCheckWatch(sessionId: string, url: string): boolean {
+		return Boolean(
 			this.db
-				.query(
-					"UPDATE teammate_verification SET repair_started = 1 WHERE run_id = ? AND repair_started = 0",
-				)
-				.run(id).changes === 1
+				.query(`SELECT 1 FROM teammate_pending_checks p
+			JOIN teammate_runs r ON r.id = p.run_id
+			WHERE r.session_id = ? AND p.url = ? COLLATE NOCASE AND r.state = 'working'`)
+				.get(sessionId, url),
 		);
+	}
+
+	checked(id: string): void {
+		this.db
+			.query("UPDATE teammate_pending_checks SET checked_at = ? WHERE run_id = ?")
+			.run(Date.now(), id);
+	}
+
+	claimVerificationRepair(id: string): boolean {
+		return this.db.transaction(() => {
+			const claimed =
+				this.db
+					.query(
+						"UPDATE teammate_verification SET repair_started = 1 WHERE run_id = ? AND repair_started = 0",
+					)
+					.run(id).changes === 1;
+			if (claimed) this.db.query("DELETE FROM teammate_pending_checks WHERE run_id = ?").run(id);
+			return claimed;
+		})();
 	}
 
 	recordVerification(id: string, head: string, pull: number): void {
@@ -373,6 +434,15 @@ export class TeammateStore {
 		return next;
 	}
 
+	waitingPlans(workspaceId: string): TeammateRun[] {
+		return this.db
+			.query<RunRow, [string]>(
+				"SELECT * FROM teammate_runs WHERE workspace_id = ? AND state = 'plan_ready'",
+			)
+			.all(workspaceId)
+			.map(toRun);
+	}
+
 	/** A workspace's runs, newest first; for one teammate, one project or one card when asked. */
 	runs(
 		workspaceId: string,
@@ -405,7 +475,8 @@ export class TeammateStore {
 	interrupted(): TeammateRun[] {
 		return this.db
 			.query<RunRow, []>(
-				"SELECT * FROM teammate_runs WHERE state IN ('planning', 'working') ORDER BY created_at",
+				`SELECT * FROM teammate_runs WHERE state IN ('planning', 'working')
+				 AND id NOT IN (SELECT run_id FROM teammate_pending_checks) ORDER BY created_at`,
 			)
 			.all()
 			.map(toRun);

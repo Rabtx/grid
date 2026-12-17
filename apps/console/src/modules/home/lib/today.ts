@@ -1,5 +1,5 @@
 import type { Automation } from "@/modules/automations/services/automations.service";
-import type { InboxItem } from "@/modules/inbox";
+import { needsAttention, type InboxItem } from "@/modules/inbox";
 import type { Task, TaskStatus } from "@/modules/projects";
 
 /** A task with the project it belongs to, so a row across projects can say where it lives. */
@@ -42,11 +42,15 @@ export function summary(needs: number | null, moving: number): string {
 	return parts.filter(Boolean).join(" · ");
 }
 
-/** The unread inbox items, newest first, at most `LIMITS.needs`. */
+/** Prioritize live decisions over recent activity on the short Home list. */
 export function needsYou(items: readonly InboxItem[]): InboxItem[] {
 	return items
-		.filter((item) => item.readAt === null)
-		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+		.filter(needsAttention)
+		.sort(
+			(a, b) =>
+				Number(Boolean(b.pending)) - Number(Boolean(a.pending)) ||
+				b.createdAt.localeCompare(a.createdAt),
+		)
 		.slice(0, LIMITS.needs);
 }
 
@@ -95,7 +99,7 @@ export function shortDay(date: Date): string {
 export function recentlyDone(items: readonly InboxItem[], now: number): InboxItem[] {
 	const since = now - 24 * 60 * 60 * 1000;
 	return items
-		.filter((item) => Date.parse(item.createdAt) >= since && item.readAt !== null)
+		.filter((item) => Date.parse(item.createdAt) >= since && !needsAttention(item))
 		.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 		.slice(0, 5);
 }

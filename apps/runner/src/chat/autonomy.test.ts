@@ -389,6 +389,51 @@ describe("pull request watches (J)", () => {
 		expect(newsOf(merged, before, snapshotOf(merged, "me"), "me")).toMatchObject({ ended: true });
 	});
 
+	it("polls verification even without a chat watch and does not wake a thread", async () => {
+		const fake = agent();
+		const { hub, autonomy } = setup(fake);
+		let polls = 0;
+		const watches = new PullWatches(hub, autonomy, fakeGh().gh, {
+			recheck: () => {
+				polls++;
+			},
+		});
+		await watches.tick();
+		expect(polls).toBe(1);
+		expect(fake.prompts).toHaveLength(0);
+	});
+
+	it("keeps a builder's existing PR watch from echoing the CI result into another turn", async () => {
+		const fake = agent();
+		const { hub, autonomy, thread } = setup(fake);
+		const github = fakeGh();
+		hub.setGridTools(() => "http://runner");
+		const key = (hub as unknown as { tools: { key: string } }).tools.key;
+		let checking = true;
+		const pulls = new PullWatches(hub, autonomy, github.gh, {
+			remoteOf: () => "git@github.com:o/r.git",
+			checksManaged: (session, url) =>
+				checking && session === thread.id && url === "https://github.com/o/r/pull/7",
+			recheck: () => {
+				checking = false;
+			},
+		});
+		void hub.prompt("me", thread.id, "Watch it");
+		await hub.callTool(key, thread.id, "watch_pull_request", { number: 7 });
+		await until(() => !hub.isRunning(thread.id));
+		github.set({
+			statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "SUCCESS" }],
+		});
+		await pulls.tick();
+		await pulls.tick();
+		expect(fake.prompts).toHaveLength(1);
+		expect(autonomy.pullWatches(thread.id)[0]?.snapshot?.passed).toBe(true);
+		github.set({ comments: [{ id: "c1", author: { login: "ana" }, body: "A real review" }] });
+		await pulls.tick();
+		await until(() => fake.prompts.length === 2);
+		expect(fake.prompts[1]).toContain("A real review");
+	});
+
 	it("wake the agent with news, end on merge, and keep quiet otherwise", async () => {
 		const fake = agent();
 		const { store, hub, autonomy, thread } = setup(fake);

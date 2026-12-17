@@ -3,7 +3,7 @@ import { costSoFar, runOutcome } from "../automations/outcome";
 import type { ChatHub } from "../chat/hub";
 import type { InboxDraft } from "../inbox/store";
 import type { Role, RoleStore } from "../roles/store";
-import { OPEN_STATES, type TeammateRun, type TeammateStore } from "./store";
+import { OPEN_STATES, type PendingChecks, type TeammateRun, type TeammateStore } from "./store";
 import type { Verification } from "./verification";
 
 /** A card as the board has it, to give a teammate. */
@@ -32,7 +32,7 @@ export type TeammateWorkDeps = {
 		check: (run: TeammateRun) => Promise<Verification>;
 		record?: (
 			run: TeammateRun,
-			result: "blocked" | "repair" | "passed" | "failed",
+			result: "pending" | "blocked" | "repair" | "passed" | "failed",
 			detail: string,
 		) => void;
 	};
@@ -66,6 +66,11 @@ export class TeammateError extends Error {
 		super(message);
 	}
 }
+
+// Limit GitHub work per PR-watch tick. A misnamed or missing job must not wait forever.
+const POLL_SLOTS = 4;
+const CHECK_TIMEOUT_MS = 6 * 60 * 60 * 1000;
+const PLAN_READY = "Its plan is ready for you to approve";
 
 const describe = (run: Pick<TeammateRun, "taskKey" | "taskTitle">) =>
 	`${run.taskKey}: ${run.taskTitle}`;
@@ -132,6 +137,7 @@ export class TeammateWork {
 	private readonly busy = new Set<string>();
 	private readonly launching = new Set<string>();
 	private readonly prompting = new Set<string>();
+	private readonly polling = new Set<string>();
 
 	constructor(private readonly deps: TeammateWorkDeps) {}
 
@@ -142,6 +148,25 @@ export class TeammateWork {
 				state: "needs_you",
 				error: "Grid restarted while this was under way: retry to carry on",
 			});
+	}
+
+	/** Only revisit explicit CI waits. Duplicate ticks, stopped runs and manual blockers stay inert. */
+	recheckPending(): void {
+		for (const pin of this.deps.store.pendingChecks()) {
+			if (this.polling.size >= POLL_SLOTS) break;
+			const run = this.deps.store.run(pin.id);
+			if (!run || run.state !== "working" || this.busy.has(pin.id) || this.polling.has(pin.id))
+				continue;
+			this.deps.store.checked(pin.id);
+			this.polling.add(pin.id);
+			void this.turn(run, undefined, pin).finally(() => this.polling.delete(pin.id));
+		}
+	}
+
+	pendingPlans(workspace: string): InboxDraft[] {
+		return this.deps.store
+			.waitingPlans(workspace)
+			.map((run) => this.notice(run, "plan", PLAN_READY));
 	}
 
 	/** Gives a card to a teammate: it starts now, or waits its turn behind the teammate's others. */
@@ -329,7 +354,7 @@ export class TeammateWork {
 	}
 
 	/** One turn of a run: the message, then what its end means for the card. */
-	private async turn(run: TeammateRun, text?: string): Promise<void> {
+	private async turn(run: TeammateRun, text?: string, pending?: PendingChecks): Promise<void> {
 		if (!run.sessionId || this.deps.store.run(run.id)?.state !== run.state) return;
 		if (this.busy.has(run.id)) return;
 		this.busy.add(run.id);
@@ -346,11 +371,11 @@ export class TeammateWork {
 			}
 			if (now.state === "planning") {
 				this.deps.store.updateRun(run.id, { state: "plan_ready" });
-				this.tell(now, "plan", "Its plan is ready for you to approve");
+				this.tell(now, "plan", PLAN_READY);
 				return;
 			}
 			if (this.deps.verification?.enabled(now) || this.deps.store.isVerifying(now.id)) {
-				await this.verify(now);
+				await this.verify(now, pending);
 			} else {
 				this.finished(now);
 			}
@@ -374,7 +399,7 @@ export class TeammateWork {
 	}
 
 	/** At most one automatic repair per run, including across runner restarts. */
-	private async verify(run: TeammateRun): Promise<void> {
+	private async verify(run: TeammateRun, pending?: PendingChecks): Promise<void> {
 		const policy = this.deps.verification;
 		if (!policy?.enabled(run)) {
 			this.stuck(
@@ -384,9 +409,34 @@ export class TeammateWork {
 			return;
 		}
 		this.deps.store.beginVerification(run.id);
+		let repair: { pull: number; url?: string } | undefined;
 		while (this.deps.store.run(run.id)?.state === "working") {
-			const proof = await policy.check(run);
+			const expired = pending && Date.now() - pending.since >= CHECK_TIMEOUT_MS;
+			let proof: Verification = expired
+				? { status: "blocked", reason: "Timed out waiting for required GitHub checks." }
+				: await policy.check(run);
 			if (this.deps.store.run(run.id)?.state !== "working") return;
+			if (pending && proof.status === "blocked" && proof.temporary) return;
+			if (
+				proof.status !== "blocked" &&
+				((pending &&
+					(proof.head !== pending.head ||
+						proof.pull !== pending.pull ||
+						(proof.url ?? null) !== pending.url)) ||
+					(repair && (proof.pull !== repair.pull || proof.url !== repair.url)))
+			) {
+				proof = {
+					status: "blocked",
+					reason: "The pull request or commit changed while waiting for checks.",
+				};
+			}
+			if (proof.status === "pending") {
+				if (!pending) {
+					this.deps.store.waitForChecks(run.id, proof);
+					policy.record?.(run, "pending", `PR #${proof.pull}, commit ${proof.head}`);
+				}
+				return;
+			}
 			if (proof.status === "passed") {
 				this.deps.store.recordVerification(run.id, proof.head, proof.pull);
 				policy.record?.(run, "passed", `PR #${proof.pull}, commit ${proof.head}`);
@@ -409,6 +459,10 @@ export class TeammateWork {
 				);
 				return;
 			}
+			// A repair may push a new commit to the same PR. Do not occupy a poll slot during the turn.
+			this.polling.delete(run.id);
+			repair = proof;
+			pending = undefined;
 			policy.record?.(run, "repair", `PR #${proof.pull}, commit ${proof.head}`);
 			if (this.deps.store.run(run.id)?.state !== "working") return;
 			await this.prompt(
@@ -479,8 +533,12 @@ export class TeammateWork {
 
 	/** Puts the card in the Inbox of the person who gave it. */
 	private tell(run: TeammateRun, what: "plan" | "done" | "stuck", body: string): void {
+		this.deps.inbox.keep(this.notice(run, what, body));
+	}
+
+	private notice(run: TeammateRun, what: "plan" | "done" | "stuck", body: string): InboxDraft {
 		const name = this.deps.roles.get(run.workspaceId, run.teammateId)?.name ?? "A teammate";
-		this.deps.inbox.keep({
+		return {
 			id: `teammate:${run.id}:${what}`,
 			workspaceId: run.workspaceId,
 			ownerId: run.ownerId,
@@ -489,7 +547,7 @@ export class TeammateWork {
 			title: `${name} · ${describe(run)}`,
 			body,
 			url: `/board/${run.project}/tasks/${run.taskNumber}`,
-			createdAt: new Date().toISOString(),
-		});
+			createdAt: what === "plan" ? run.updatedAt : new Date().toISOString(),
+		};
 	}
 }

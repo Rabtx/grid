@@ -979,35 +979,47 @@ export class ChatHub {
 			.map((row) => ({ id: row.id, project: row.project, waiting: this.waitsOnPerson(row.id) }));
 	}
 
-	/**
-	 * What is waiting on a person across the workspace: each running thread's approvals that nobody
-	 * has answered yet, for the console's notifications.
-	 */
-	waiting(workspace: string): Waiting[] {
-		const found: Waiting[] = [];
-		for (const { id } of this.running(workspace)) {
-			const row = this.store.get(id);
-			if (!row) continue;
-			const open = new Map<string, Extract<ChatEvent, { type: "approval" }>>();
-			// An approval is open from when it is asked until it is answered or its turn ends.
+	/** Live requests only: a resolved item, a finished turn or a stopped thread is not pending. */
+	pendingRequests(workspace: string) {
+		type Request = Extract<ChatEvent, { type: "approval" | "question" }>;
+		const found: { session: ChatSessionRow; event: Request }[] = [];
+		const threads = new Set([...this.asks.values()].map((ask) => ask.thread));
+		for (const [id, live] of this.live) if (live.running) threads.add(id);
+		for (const id of threads) {
+			const session = this.store.get(id);
+			if (!session || session.workspaceId !== workspace) continue;
+			const open = new Map<string, Request>();
 			for (const event of this.store.eventsFromLast(id, "turn_end")) {
-				if (event.type === "approval") open.set(event.id, event);
-				else if (event.type === "approval_resolved") open.delete(event.id);
+				if (event.type === "approval" || event.type === "question") open.set(event.id, event);
+				else if (event.type === "approval_resolved" || event.type === "question_answered")
+					open.delete(event.id);
 				else if (event.type === "turn_end") open.clear();
 			}
-			for (const approval of open.values())
-				found.push({
-					sessionId: id,
-					project: row.project,
-					thread: row.title,
-					provider: row.provider,
-					approval: {
-						id: approval.id,
-						title: approval.title,
-						detail: approval.detail ?? null,
-						options: approval.options,
-					},
-				});
+			for (const event of open.values()) {
+				if (this.isRunning(id) || this.asks.get(event.id)?.thread === id)
+					found.push({ session, event });
+			}
+		}
+		return found;
+	}
+
+	/** The console's approval notifications, excluding free-form questions. */
+	waiting(workspace: string): Waiting[] {
+		const found: Waiting[] = [];
+		for (const { session, event } of this.pendingRequests(workspace)) {
+			if (event.type !== "approval") continue;
+			found.push({
+				sessionId: session.id,
+				project: session.project,
+				thread: session.title,
+				provider: session.provider,
+				approval: {
+					id: event.id,
+					title: event.title,
+					detail: event.detail ?? null,
+					options: event.options,
+				},
+			});
 		}
 		return found;
 	}

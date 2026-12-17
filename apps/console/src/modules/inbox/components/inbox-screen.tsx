@@ -37,6 +37,7 @@ import { relativeTime } from "@/modules/projects/lib/relative-time";
 import { ShellSlot, useShell } from "@/modules/shell";
 
 import { inboxStore } from "../stores/inbox";
+import { needsAttention } from "../lib/state";
 import { KINDS } from "../lib/kinds";
 import type { InboxItem } from "../types/inbox.types";
 
@@ -49,8 +50,8 @@ const VIEWS: { value: View; label: string; icon: () => JSX.Element }[] = [
 ];
 
 function inView(item: InboxItem, view: View): boolean {
-	if (view === "needs") return item.readAt === null;
-	if (view === "done") return item.readAt !== null;
+	if (view === "needs") return needsAttention(item);
+	if (view === "done") return !needsAttention(item);
 	return true;
 }
 
@@ -125,11 +126,14 @@ export function InboxScreen(): JSX.Element {
 			.items()
 			.filter((item) => inView(item, view()) && (!project() || item.project === project())),
 	);
+	const selectable = createMemo(() => shown().filter((item) => !item.pending));
+	const readLabel = () =>
+		inboxStore.items().some((item) => item.pending) ? "Mark all read" : "Mark all done";
 	const countIn = (v: View) => inboxStore.items().filter((item) => inView(item, v)).length;
 	const projects = createMemo(() => {
 		const counts = new Map<string, number>();
 		for (const item of inboxStore.items()) {
-			if (item.readAt === null) counts.set(item.project, (counts.get(item.project) ?? 0) + 1);
+			if (needsAttention(item)) counts.set(item.project, (counts.get(item.project) ?? 0) + 1);
 			else if (!counts.has(item.project)) counts.set(item.project, 0);
 		}
 		return [...counts.entries()].map(([slug, unread]) => ({ slug, unread }));
@@ -163,6 +167,7 @@ export function InboxScreen(): JSX.Element {
 	const days = createMemo(() => GROUPS.filter((label) => byDay().has(label)));
 
 	function markDone(item: InboxItem): void {
+		if (item.pending) return;
 		// In Needs you the item leaves the list: the one after it (or before, at the end) is next.
 		if (view() === "needs") {
 			const list = shown();
@@ -207,11 +212,11 @@ export function InboxScreen(): JSX.Element {
 			</ShellSlot>
 			<ShellSlot name="subtitle">
 				{project()
-					? `${project()} · ${needLabel(inboxStore.unread())}`
-					: needLabel(inboxStore.unread())}
+					? `${project()} · ${needLabel(inboxStore.needCount())}`
+					: needLabel(inboxStore.needCount())}
 			</ShellSlot>
 			<ShellSlot name="actions">
-				<Show when={!selecting() && shown().length > 0}>
+				<Show when={!selecting() && selectable().length > 0}>
 					<Button size="sm" variant="ghost" onClick={() => setSelecting(true)}>
 						Select
 					</Button>
@@ -243,7 +248,7 @@ export function InboxScreen(): JSX.Element {
 							if (token) void inboxStore.readAll(token);
 						}}
 					>
-						Mark all done
+						{readLabel()}
 					</Button>
 				</Show>
 			</ShellSlot>
@@ -304,7 +309,7 @@ export function InboxScreen(): JSX.Element {
 							options={VIEWS.map((v) => ({
 								value: v.value,
 								label: v.value === "all" ? "All" : v.label,
-								count: v.value === "needs" ? inboxStore.unread() : undefined,
+								count: v.value === "needs" ? inboxStore.needCount() : undefined,
 								countTone: "quiet" as const,
 							}))}
 						/>
@@ -322,7 +327,7 @@ export function InboxScreen(): JSX.Element {
 								)}
 							</Show>
 							<span class="flex-1" />
-							<Show when={!selecting() && shown().length > 0}>
+							<Show when={!selecting() && selectable().length > 0}>
 								<Button size="sm" variant="ghost" onClick={() => setSelecting(true)}>
 									Select
 								</Button>
@@ -336,7 +341,7 @@ export function InboxScreen(): JSX.Element {
 										if (token) void inboxStore.readAll(token);
 									}}
 								>
-									Mark all done
+									{readLabel()}
 								</Button>
 							</Show>
 							<IconButton
@@ -363,13 +368,13 @@ export function InboxScreen(): JSX.Element {
 								variant="ghost"
 								onClick={() =>
 									setPicked(
-										picked().size === shown().length
+										picked().size === selectable().length
 											? new Set<string>()
-											: new Set(shown().map((item) => item.id)),
+											: new Set(selectable().map((item) => item.id)),
 									)
 								}
 							>
-								{picked().size === shown().length ? "None" : "All"}
+								{picked().size === selectable().length ? "None" : "All"}
 							</Button>
 							<Button
 								size="sm"
@@ -451,37 +456,39 @@ export function InboxScreen(): JSX.Element {
 													tone={KINDS[item.kind].tone}
 													icon={KINDS[item.kind].icon()}
 													title={item.title}
-													meta={item.project}
+													meta={item.pending ? `${item.project} · Awaiting response` : item.project}
 													body={item.body}
 													time={relativeTime(item.createdAt)}
 													unread={item.readAt === null}
 													id={item.id}
 													current={!selecting() && shell.desktop() && selected()?.id === item.id}
-													selecting={selecting()}
+													selecting={selecting() && !item.pending}
 													selected={picked().has(item.id)}
 													onClick={() =>
-														selecting()
+														selecting() && !item.pending
 															? pick(item.id)
 															: shell.desktop()
 																? setSelectedId(item.id)
 																: open(item)
 													}
 													onLongPress={() => {
-														if (selecting()) return;
+														if (selecting() || item.pending) return;
 														setSelecting(true);
 														setPicked(new Set([item.id]));
 													}}
 													action={
-														<IconButton
-															label="Delete"
-															size="sm"
-															onClick={(event) => {
-																event.stopPropagation();
-																remove([item.id]);
-															}}
-														>
-															<TrashIcon size="sm" />
-														</IconButton>
+														!item.pending && (
+															<IconButton
+																label="Delete"
+																size="sm"
+																onClick={(event) => {
+																	event.stopPropagation();
+																	remove([item.id]);
+																}}
+															>
+																<TrashIcon size="sm" />
+															</IconButton>
+														)
 													}
 												/>
 											)}
@@ -551,7 +558,7 @@ function InboxDetail(props: {
 						{props.project}
 					</Text>
 				</div>
-				<Show when={props.item.readAt === null}>
+				<Show when={!props.item.pending && props.item.readAt === null}>
 					<IconButton
 						label="Mark done"
 						shortcut="E"
@@ -562,16 +569,18 @@ function InboxDetail(props: {
 						<CheckIcon />
 					</IconButton>
 				</Show>
-				<IconButton label="Delete" size="sm" onClick={props.onDelete}>
-					<TrashIcon />
-				</IconButton>
+				<Show when={!props.item.pending}>
+					<IconButton label="Delete" size="sm" onClick={props.onDelete}>
+						<TrashIcon />
+					</IconButton>
+				</Show>
 				<Button size="sm" icon={<ExternalIcon size="sm" />} onClick={props.onOpen}>
 					{kind().open}
 				</Button>
 			</header>
 
 			<InfoStrip
-				trailing={`${props.item.readAt === null ? "Waiting" : "Done"} · ${relativeTime(props.item.createdAt)}`}
+				trailing={`${needsAttention(props.item) ? "Waiting" : "Done"} · ${relativeTime(props.item.createdAt)}`}
 			>
 				{kind().state}
 			</InfoStrip>
