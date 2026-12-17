@@ -2,7 +2,9 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Loading, Show } from "solid-js";
 
-import { EditIcon, IconButton, JOINED_BUTTON, Row, SidebarIcon, Text } from "@/kit";
+import { BellIcon, Count, EditIcon, IconButton, JOINED_BUTTON, MenuIcon, Row, Text } from "@/kit";
+import { workspaceHref } from "@/lib/active-workspace";
+import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
 
 import { useShell } from "../context/shell-context";
@@ -125,8 +127,8 @@ export function TopBar(): JSX.Element {
 	const location = useLocation();
 
 	return (
-		<header class="z-30 shrink-0 bg-surface pt-safe">
-			<Row gap={2} class="h-16 px-gutter">
+		<header class="phone-top z-30 shrink-0 pt-safe">
+			<Row gap={2} class="h-16 px-4">
 				<Show
 					when={shell.leading()}
 					fallback={
@@ -138,7 +140,7 @@ export function TopBar(): JSX.Element {
 							size="lg"
 							onClick={() => shell.setDrawerOpen(true)}
 						>
-							<SidebarIcon />
+							<MenuIcon />
 						</IconButton>
 					}
 				>
@@ -189,6 +191,18 @@ export function TopBar(): JSX.Element {
 						</Show>
 					</Show>
 				</div>
+				<Show when={inboxStore.unread() > 0 && location.pathname !== "/inbox"}>
+					<a
+						class="phone-tool relative"
+						href={workspaceHref("/inbox")}
+						aria-label={`Inbox, ${inboxStore.unread()} unread`}
+					>
+						<BellIcon size="lg" />
+						<span class="absolute -right-1 -top-1">
+							<Count>{inboxStore.unread() > 99 ? "99+" : inboxStore.unread()}</Count>
+						</span>
+					</a>
+				</Show>
 				<Show when={shell.trailing()} fallback={<NewThreadButton />}>
 					{(trailing) => <>{trailing()()}</>}
 				</Show>

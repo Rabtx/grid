@@ -1,43 +1,232 @@
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, Show } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
 
-import { Dialog } from "@/kit";
+import {
+	BackIcon,
+	button,
+	Button,
+	ChevronRightIcon,
+	CloseIcon,
+	Count,
+	Dialog,
+	EditIcon,
+	IconButton,
+	InboxIcon,
+	SearchIcon,
+	SettingsIcon,
+	Skeleton,
+} from "@/kit";
+import { workspaceHref } from "@/lib/active-workspace";
+import { now } from "@/lib/clock";
+import { useAuth } from "@/modules/auth";
+import { snoozed } from "@/modules/chat/lib/snooze";
+import { threadsStore } from "@/modules/chat/stores/threads";
+import { placementsStore } from "@/modules/environments";
+import { inboxStore } from "@/modules/inbox";
+import { useWorkspace } from "@/modules/projects";
 
 import { useShell } from "../context/shell-context";
 
-import { Rail } from "./rail";
-import { Sidebar } from "./sidebar";
+import { AccountMenu } from "./account-menu";
+import { PHONE_LINKS } from "./phone-dock";
+import { sectionTitle, Sidebar } from "./sidebar";
 
-/**
- * Phone navigation (the Figma Drawer): the rail and the panel side by side in a drawer from the
- * left that closes itself after navigating. A section with a panel of its own (settings) passes
- * it as `content`.
- */
-export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
-	const shell = useShell();
-	const location = useLocation();
-	const close = () => shell.setDrawerOpen(false);
-
+/** The active project's latest conversations. Never ask the local runner for a remote project's threads. */
+function RecentThreads(props: { onOpen: () => void }): JSX.Element {
+	const workspace = useWorkspace();
+	const auth = useAuth();
+	const slug = () => workspace.currentSlug() ?? "";
+	const threads = () =>
+		threadsStore
+			.threads(slug())
+			.filter((thread) => !snoozed(thread, now()))
+			.slice(0, 6);
+	const load = async () => {
+		const token = auth.token();
+		const project = slug();
+		if (!project || !token) return;
+		await placementsStore.load(token);
+		if (untrack(auth.token) === token && untrack(slug) === project)
+			await threadsStore.load(token, project);
+	};
 	createEffect(
-		() => location.pathname + location.search,
+		() => [slug(), auth.token()] as const,
 		() => {
-			close();
+			void load();
 		},
 	);
 
 	return (
+		<Show
+			when={slug()}
+			fallback={<p class="text-fg-muted text-ui">Open a project to start a thread.</p>}
+		>
+			<Show when={threadsStore.error(slug())}>
+				<div class="flex items-center justify-between gap-2 text-ui-sm text-fg-muted">
+					<span>Couldn’t refresh threads.</span>
+					<Button size="sm" onClick={() => void load()}>
+						Retry
+					</Button>
+				</div>
+			</Show>
+			<For
+				each={threads()}
+				fallback={
+					<Show when={!threadsStore.error(slug())}>
+						<Show when={threadsStore.loaded(slug())} fallback={<Skeleton class="h-10" />}>
+							<p class="text-fg-muted text-ui">No recent threads yet.</p>
+						</Show>
+					</Show>
+				}
+			>
+				{(thread) => (
+					<a
+						class="phone-pill focus-ring -mx-2 flex min-h-12 items-center px-2 text-ui-lg hover:bg-fill-strong active:bg-selection"
+						href={workspaceHref(`/chat/${slug()}/${thread.id}`)}
+						onClick={props.onOpen}
+					>
+						<span class="truncate">{thread.title}</span>
+					</a>
+				)}
+			</For>
+		</Show>
+	);
+}
+
+/** Global links first; a screen's full panel and the project tree are still a tap away. */
+export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
+	const shell = useShell();
+	const workspace = useWorkspace();
+	const location = useLocation();
+	const [page, setPage] = createSignal<"navigation" | "projects" | "panel">("navigation");
+	const close = () => {
+		shell.setDrawerOpen(false);
+		setPage("navigation");
+	};
+	createEffect(() => [location.pathname, location.search, shell.desktop()] as const, close);
+
+	return (
 		<Dialog open={shell.drawerOpen()} onClose={close} title="Navigation" kind="sidebar" bare>
-			{/* Phones only, so the sidebar never draws twice. */}
-			<Show when={!shell.desktop()}>
-				<div class="flex h-full min-h-0">
-					{/* One surface: the rail and the list share the drawer's colour, with no line between. */}
-					<div class="w-14 shrink-0">
-						<Rail />
-					</div>
-					<div class="min-w-0 flex-1">
-						{props.content ? props.content() : <Sidebar onClose={close} />}
-					</div>
+			<Show when={shell.drawerOpen() && !shell.desktop()}>
+				<div class="flex h-full min-h-0 flex-col">
+					<header class="flex h-16 shrink-0 items-center justify-between px-4">
+						<Show
+							when={page() === "navigation"}
+							fallback={
+								<Button
+									icon={<BackIcon />}
+									variant="ghost"
+									size="xl"
+									onClick={() => setPage("navigation")}
+								>
+									Navigation
+								</Button>
+							}
+						>
+							<AccountMenu avatar />
+						</Show>
+						<button type="button" class="phone-tool" aria-label="Close navigation" onClick={close}>
+							<CloseIcon size="lg" />
+						</button>
+					</header>
+					<Show
+						when={page() === "navigation"}
+						fallback={
+							<div class="min-h-0 flex-1">
+								<Show
+									when={page() === "panel" && props.content}
+									fallback={<Sidebar projectsOnly={page() === "projects"} />}
+								>
+									{(content) => <>{content()()}</>}
+								</Show>
+							</div>
+						}
+					>
+						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-4">
+							<nav aria-label="Destinations" class="phone-links flex flex-col">
+								<For
+									each={[
+										...PHONE_LINKS,
+										{ label: "Inbox", path: "/inbox", icon: () => <InboxIcon class="size-6" /> },
+									]}
+								>
+									{(item) => (
+										<a
+											href={workspaceHref(item.path)}
+											onClick={close}
+											aria-current={location.pathname === item.path ? "page" : undefined}
+											class="phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2 text-title hover:bg-fill-strong active:bg-selection"
+										>
+											{item.icon()}
+											{item.label}
+											<Show when={item.path === "/inbox" && inboxStore.unread()}>
+												<Count>
+													{inboxStore.unread()}
+													<span class="sr-only"> unread</span>
+												</Count>
+											</Show>
+										</a>
+									)}
+								</For>
+							</nav>
+							<Show when={props.content || shell.panel()}>
+								<button
+									type="button"
+									class="phone-pill focus-ring -mx-2 flex min-h-11 items-center gap-2 px-2 text-fg-muted text-ui-lg hover:bg-fill-strong"
+									onClick={() => setPage("panel")}
+								>
+									{sectionTitle(location.pathname)} menu <ChevronRightIcon />
+								</button>
+							</Show>
+							<div class="mt-5 mb-1 flex min-w-0 items-center justify-between gap-2">
+								<h2 class="min-w-0 truncate text-ui font-medium">Recent threads</h2>
+								<Button variant="ghost" size="xl" onClick={() => setPage("projects")}>
+									Projects <ChevronRightIcon />
+								</Button>
+							</div>
+							<Loading fallback={<Skeleton class="h-10" />}>
+								<RecentThreads onOpen={close} />
+							</Loading>
+						</div>
+						<footer class="flex shrink-0 items-center justify-between gap-2 p-4">
+							<a
+								href={workspaceHref(
+									workspace.currentSlug() ? `/chat/${workspace.currentSlug()}` : "/chat",
+								)}
+								class={button({
+									variant: "accent",
+									size: "xl",
+									class: "phone-pill min-h-12 gap-2.5 text-ui-lg",
+								})}
+								aria-label="New thread"
+								onClick={close}
+							>
+								<EditIcon size="lg" /> New
+							</a>
+							<div class="phone-plate phone-pill flex items-center p-0.5">
+								<IconButton
+									variant="bare"
+									label="Search"
+									size="lg"
+									onClick={() => {
+										close();
+										shell.setPaletteOpen(true);
+									}}
+								>
+									<SearchIcon />
+								</IconButton>
+								<a
+									href={workspaceHref("/settings")}
+									onClick={close}
+									aria-label="Settings"
+									class="phone-pill focus-ring grid size-11 place-items-center hover:bg-fill-strong"
+								>
+									<SettingsIcon size="lg" />
+								</a>
+							</div>
+						</footer>
+					</Show>
 				</div>
 			</Show>
 		</Dialog>

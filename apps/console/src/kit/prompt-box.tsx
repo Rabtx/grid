@@ -17,6 +17,8 @@ import { PopoverAnchor } from "./popover";
  */
 export function PromptBox(props: {
 	field: JSX.Element;
+	/** Empty, unfocused first prompt: the phone input contracts into one row. */
+	compact?: boolean;
 	attachments?: JSX.Element;
 	onDragOver?: (event: DragEvent) => void;
 	onDrop?: (event: DragEvent) => void;
@@ -65,7 +67,10 @@ export function PromptBox(props: {
 	const banners = createMemo(() => props.banners);
 	return (
 		<PopoverAnchor value={() => card}>
-			<div class={`relative flex flex-col ${props.class ?? ""}`}>
+			<div
+				data-compact={props.compact ? "" : undefined}
+				class={`relative flex flex-col ${props.class ?? ""}`}
+			>
 				<Show when={banners()}>
 					<ComposerBanners>{banners()}</ComposerBanners>
 				</Show>
@@ -93,12 +98,12 @@ export function PromptBox(props: {
 							<div class="flex flex-wrap gap-2 px-3 pt-3">{attachments()}</div>
 						</Show>
 						{props.field}
-						<div class="flex items-center gap-1.5 px-2.5 pb-2.5">
+						<div class="prompt-toolbar flex items-center gap-1.5 px-2.5 pb-2.5">
 							<div
 								ref={(el) => {
 									tools = el;
 								}}
-								class="edge-fade flex min-w-8 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pointer-coarse:min-w-10"
+								class="prompt-tools edge-fade flex min-w-8 flex-1 items-center gap-1.5 overflow-x-auto [scrollbar-width:none] pointer-coarse:min-w-10"
 							>
 								{props.tools}
 								<Show when={props.tray}>
@@ -108,7 +113,7 @@ export function PromptBox(props: {
 								</Show>
 							</div>
 							{/* The model and the mic give way before + does: a long model name scrolls here. */}
-							<div class="flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
+							<div class="prompt-options flex min-w-0 items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
 								{props.options}
 							</div>
 							{props.send}
@@ -116,7 +121,7 @@ export function PromptBox(props: {
 					</div>
 				</form>
 				<Show when={dock()}>
-					<div class="flex flex-col gap-1.5 px-1 pt-1.5">{dock()}</div>
+					<div class="prompt-dock flex flex-col gap-1.5 px-1 pt-1.5">{dock()}</div>
 				</Show>
 			</div>
 		</PopoverAnchor>
