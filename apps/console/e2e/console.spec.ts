@@ -560,6 +560,7 @@ test("turns a chat idea into an agreed project with real board cards", async () 
 		.getByRole("article")
 		.filter({ hasText: /Fran/ })
 		.filter({ hasText: /No projects yet/ });
+	await expect(log.getByText("It includes the status field").first()).toBeVisible();
 	const before = await franReplies.count();
 	// Assert on a fresh reply, not an older portrait that may be outside the visible room window.
 	await page.getByRole("button", { name: "Choose teammate" }).click();
