@@ -133,7 +133,7 @@ export function ProfileDetails(props: {
 					</>
 				}
 			>
-				<div class="flex min-w-0 flex-col gap-3 surface-card p-3">
+				<div class="flex min-w-0 flex-col gap-3 lg:surface-card p-3 max-lg:phone-card">
 					<Show
 						when={agent()}
 						fallback={

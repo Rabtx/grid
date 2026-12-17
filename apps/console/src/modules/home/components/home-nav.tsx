@@ -41,16 +41,17 @@ export function HomeNav(props: {
 				/>
 			</ShellSlot>
 			<Show when={!shell.desktop()}>
-				<Segmented<"today" | "pulse">
-					label="Home"
-					block
-					value={props.current}
-					onChange={(page) => navigate(page === "pulse" ? "/home/pulse" : "/home")}
-					options={[
-						{ value: "today", label: "Today" },
-						{ value: "pulse", label: "Pulse" },
-					]}
-				/>
+				<div class="self-start phone-pill bg-fill-strong [&_fieldset]:phone-pill [&_button]:min-h-11 [&_button]:phone-pill [&_button]:px-5">
+					<Segmented<"today" | "pulse">
+						label="Home"
+						value={props.current}
+						onChange={(page) => navigate(page === "pulse" ? "/home/pulse" : "/home")}
+						options={[
+							{ value: "today", label: "Today" },
+							{ value: "pulse", label: "Pulse" },
+						]}
+					/>
+				</div>
 			</Show>
 		</>
 	);

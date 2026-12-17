@@ -177,7 +177,10 @@ export function AutomationCard(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	return (
-		<section aria-label={props.label} class="surface-card flex min-w-0 flex-col gap-3 p-4 md:p-6">
+		<section
+			aria-label={props.label}
+			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4 md:p-6"
+		>
 			<div class="flex min-w-0 items-start justify-between gap-3">
 				<div class="flex min-w-0 flex-col">
 					<h2 class="font-normal text-caption text-fg-subtle">{props.label}</h2>
@@ -248,7 +251,7 @@ export function GuardrailCard(props: {
 	unset?: boolean;
 }): JSX.Element {
 	return (
-		<div class="surface-card flex min-w-0 flex-col gap-1.5 px-4 py-3">
+		<div class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-1.5 px-4 py-3">
 			<span class="flex items-center gap-1.5 text-caption text-fg-subtle [&_svg]:size-3.5">
 				{props.icon}
 				{props.label}
@@ -295,7 +298,10 @@ export function RunMarkGlyph(props: { mark: RunMark }): JSX.Element {
 /** The runs, as a table: when, what came of it, how long. */
 export function RunsTable(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<section aria-label="Runs" class="surface-card flex min-w-0 flex-col overflow-hidden">
+		<section
+			aria-label="Runs"
+			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col overflow-hidden"
+		>
 			<div class="grid grid-cols-[minmax(0,1.1fr)_minmax(0,1.6fr)_4.5rem_1rem] items-center gap-3 border-line border-b px-4 py-2.5 text-caption text-fg-subtle max-sm:hidden">
 				<span>Run</span>
 				<span>Result</span>
@@ -360,7 +366,10 @@ export function LastRunCard(props: {
 	footer?: JSX.Element;
 }): JSX.Element {
 	return (
-		<section aria-label={props.title} class="surface-card flex min-w-0 flex-col p-4">
+		<section
+			aria-label={props.title}
+			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col p-4"
+		>
 			<div class="flex min-w-0 items-start justify-between gap-3 pb-3">
 				<div class="flex min-w-0 flex-col">
 					<h2 class="font-medium text-body-lg text-fg">{props.title}</h2>
@@ -488,7 +497,10 @@ export function RunBars(props: { marks: readonly RunMark[]; label: string }): JS
 /** What runs next, on the phone (Figma Up next). */
 export function UpNextCard(props: { note?: string; children: JSX.Element }): JSX.Element {
 	return (
-		<section aria-label="Up next" class="surface-card flex min-w-0 flex-col gap-3 p-4">
+		<section
+			aria-label="Up next"
+			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4"
+		>
 			<div class="flex items-center justify-between gap-2 text-caption text-fg-subtle [&_svg]:size-3.5">
 				<span class="flex items-center gap-1.5">
 					<CalendarIcon />

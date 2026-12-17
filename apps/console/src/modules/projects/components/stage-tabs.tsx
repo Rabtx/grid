@@ -21,8 +21,8 @@ export function StageTabs(props: {
 	createEffect(
 		() => props.active,
 		(active) => {
-			strip
-				?.querySelector(`[aria-controls="${boardLaneId(active)}"]`)
+			Array.from(strip?.querySelectorAll<HTMLButtonElement>("button[aria-controls]") ?? [])
+				.find((button) => button.getAttribute("aria-controls") === boardLaneId(active))
 				?.scrollIntoView({ block: "nearest", inline: "nearest" });
 		},
 	);
@@ -33,7 +33,7 @@ export function StageTabs(props: {
 				strip = el;
 			}}
 			aria-label="Board lanes"
-			class="edge-fade -mx-gutter mb-2 flex shrink-0 items-center gap-1 overflow-x-auto px-gutter [scrollbar-width:none] md:hidden"
+			class="board-stage-tabs edge-fade -mx-gutter mb-3 flex shrink-0 items-center gap-1 overflow-x-auto px-gutter [scrollbar-width:none] md:hidden"
 		>
 			{/* Its own width, so the row scrolls rather than squeezing the tabs under the +. */}
 			<div class="shrink-0">

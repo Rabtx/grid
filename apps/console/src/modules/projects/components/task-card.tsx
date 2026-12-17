@@ -33,7 +33,7 @@ import { StatusIcon } from "./status-icon";
  *
  * The card is a link to the task's own URL, so the panel opens over the board, the URL can be
  * shared, and a reload lands on the same task. Its menu (run with an agent, move to a stage) is a
- * ⋯ on hover for pointers and a long press on touch screens.
+ * visible ⋯ on touch, hover/focus for pointers; a long press also works.
  */
 export function TaskCard(props: {
 	task: Task;
@@ -117,7 +117,7 @@ export function TaskCard(props: {
 					groups={groups()}
 					onSelect={handleSelect}
 					placement="bottom-end"
-					pointerOnly
+					title={`Actions for ${props.task.key}`}
 					control={(control) => {
 						menu = control;
 					}}

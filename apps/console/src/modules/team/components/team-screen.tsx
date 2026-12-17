@@ -95,8 +95,12 @@ function Heading(props: { children: JSX.Element; trailing?: JSX.Element }): JSX.
 
 /** Rows in one quiet frame, divided by hairlines. */
 function Rows(props: { children: JSX.Element }): JSX.Element {
-	// Framed from md; on phones the rows run edge to edge like the Inbox's.
-	return <div class="flex flex-col divide-y divide-line md:surface-card">{props.children}</div>;
+	// The same grouped plate as Inbox on phones; the existing desktop frame beyond the shell breakpoint.
+	return (
+		<div class="flex min-w-0 flex-col divide-y divide-line max-lg:phone-card max-lg:px-3 lg:surface-card">
+			{props.children}
+		</div>
+	);
 }
 
 /**
@@ -412,7 +416,7 @@ function Everyone(props: {
 }): JSX.Element {
 	return (
 		<>
-			<header class="flex flex-wrap items-center gap-3">
+			<header class="flex flex-col gap-3 lg:flex-row lg:items-center">
 				<div class="flex min-w-0 flex-1 flex-col">
 					<Text as="h1" size="headline" tone="strong" weight="medium">
 						Team
@@ -422,15 +426,19 @@ function Everyone(props: {
 						{plural(props.team.length, "teammate")}
 					</Text>
 				</div>
-				<ButtonLink size="sm" href={workspaceHref("/team/ideas")}>
-					<IdeaIcon size="sm" /> Ideas
-				</ButtonLink>
-				<ButtonLink size="sm" variant="primary" href={workspaceHref("/team/chat")}>
-					<ChatIcon size="sm" /> Team chat
-				</ButtonLink>
-				<Button class="hidden md:inline-flex" size="sm" icon={<PlusIcon />} onClick={props.onNew}>
-					New teammate
-				</Button>
+				<div class="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center">
+					<ButtonLink size="sm" href={workspaceHref("/team/ideas")}>
+						<IdeaIcon size="sm" /> Ideas
+					</ButtonLink>
+					<ButtonLink size="sm" variant="primary" href={workspaceHref("/team/chat")}>
+						<ChatIcon size="sm" /> Team chat
+					</ButtonLink>
+					<div class="hidden lg:block">
+						<Button size="sm" icon={<PlusIcon />} onClick={props.onNew}>
+							New teammate
+						</Button>
+					</div>
+				</div>
 			</header>
 
 			<Show when={props.waiting.length + props.proposed.length > 0}>
@@ -458,12 +466,7 @@ function Everyone(props: {
 									</div>
 									<Show when={threadHref(run)}>
 										{(href) => (
-											<ButtonLink
-												href={href()}
-												size="sm"
-												variant="ghost"
-												class="hidden sm:inline-flex"
-											>
+											<ButtonLink href={href()} size="sm" variant="ghost" class="shrink-0">
 												{run.state === "plan_ready" ? "Read" : "Open"}
 											</ButtonLink>
 										)}
@@ -666,7 +669,7 @@ function TeammatePage(props: {
 		<>
 			{/* Phones: who it is, wrapped rather than cut, then its two actions side by side at full
 			    width. From md the actions sit at the end of the same line. */}
-			<header class="flex flex-col gap-4 md:flex-row md:items-center md:gap-3">
+			<header class="flex flex-col gap-4 max-lg:phone-card max-lg:p-4 md:flex-row md:items-center md:gap-3">
 				<div class="flex min-w-0 items-center gap-3 md:flex-1">
 					<Portrait role={props.role} card={props.card} size="lg" />
 					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -790,12 +793,7 @@ function RunList(props: {
 								</div>
 								<Show when={threadHref(run)}>
 									{(href) => (
-										<ButtonLink
-											href={href()}
-											size="sm"
-											variant="ghost"
-											class="hidden sm:inline-flex"
-										>
+										<ButtonLink href={href()} size="sm" variant="ghost" class="shrink-0">
 											Thread
 										</ButtonLink>
 									)}

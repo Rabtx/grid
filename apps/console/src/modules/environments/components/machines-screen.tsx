@@ -329,19 +329,18 @@ export function MachinesScreen(): JSX.Element {
 								onChange={(keepAwake) => void change({ keepAwake })}
 							/>
 						</SettingsRow>
-						<Show when={shell.desktop()}>
-							<SettingsRow
-								inline
-								leading={<ListIcon />}
-								label="Agents at the same time"
-								description="More agents use more memory; the rest wait their turn"
-							>
+						<SettingsRow
+							leading={<ListIcon />}
+							label="Agents at the same time"
+							description="More agents use more memory; the rest wait their turn"
+						>
+							<Show when={admin()} fallback={<Text>{current().prefs.concurrency}</Text>}>
 								<Segmented<string>
 									label="Agents at the same time"
 									size="sm"
 									value={String(current().prefs.concurrency)}
 									onChange={(value) => {
-										if (admin()) void change({ concurrency: Number(value) });
+										void change({ concurrency: Number(value) });
 									}}
 									options={[
 										{ value: "1", label: "1" },
@@ -349,8 +348,8 @@ export function MachinesScreen(): JSX.Element {
 										{ value: "4", label: "4" },
 									]}
 								/>
-							</SettingsRow>
-						</Show>
+							</Show>
+						</SettingsRow>
 						<SettingsRow
 							inline
 							leading={<ShieldIcon />}

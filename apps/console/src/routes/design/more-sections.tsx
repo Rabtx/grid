@@ -51,6 +51,7 @@ import {
 	Slider,
 	SortIcon,
 	Spinner,
+	Specimen,
 	SplitLayout,
 	StatusDot,
 	Stepper,
@@ -71,21 +72,12 @@ import {
 import { type ChatProvider, type Choice, ModelPicker } from "@/modules/chat";
 import { TOUR_SLIDES } from "@/modules/tour/content";
 
-function Specimen(props: { label: string; children: JSX.Element; class?: string }): JSX.Element {
-	return (
-		<Card class={`flex flex-col gap-3 p-4 ${props.class ?? ""}`}>
-			<p class="text-caption text-fg-subtle">{props.label}</p>
-			{props.children}
-		</Card>
-	);
-}
-
 /* ── Agent turns ──────────────────────────────────────────────────────────────────────────── */
 
 /** The pieces a turn's work adds (queue, subagents, questions, visuals, Undo, forks), as the tour shows them. */
 export function AgentTurnsSection(): JSX.Element {
 	return (
-		<div class="grid gap-4 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<For each={TOUR_SLIDES}>
 				{(slide) => <Specimen label={slide.title}>{slide.preview()}</Specimen>}
 			</For>
@@ -98,7 +90,7 @@ export function AgentTurnsSection(): JSX.Element {
 export function FeedbackSection(): JSX.Element {
 	const [confirm, setConfirm] = createSignal(false);
 	return (
-		<div class="grid gap-4 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<Specimen label="Alerts">
 				<Alert tone="accent" title="A new version of Grid is ready">
 					Reload to get it. Your chats keep running.
@@ -297,7 +289,7 @@ export function FormsSection(): JSX.Element {
 	const [dial, setDial] = createSignal("medium");
 	const [small, setSmall] = createSignal("medium");
 	return (
-		<div class="grid gap-4 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<Specimen label="Flagship arrival">
 				<Stack gap={3}>
 					<div>
@@ -458,7 +450,7 @@ export function FormsSection(): JSX.Element {
 					]}
 				/>
 			</Specimen>
-			<div class="flex flex-col gap-6 md:col-span-2">
+			<div class="flex min-w-0 flex-col gap-6 md:col-span-2">
 				<SettingsGroup
 					title="Workspace"
 					description="How Acme Labs looks and who can join."
@@ -569,7 +561,7 @@ export function WorkSection(): JSX.Element {
 	const [filters, setFilters] = createSignal(["Status", "Owner"]);
 	const [file, setFile] = createSignal("src/auth/redirect.ts");
 	return (
-		<div class="grid gap-4 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<Specimen label="Toolbar, filters, pagination" class="md:col-span-2">
 				<Toolbar
 					actions={
@@ -770,7 +762,7 @@ export function ModelPickerSection(): JSX.Element {
 	const [effort, setEffort] = createSignal("medium");
 	const efforts = () => models().find((choice) => choice.id === model())?.efforts ?? [];
 	return (
-		<div class="grid gap-4 md:grid-cols-2">
+		<div class="grid grid-cols-1 gap-4 md:grid-cols-2">
 			<Specimen label="A new thread: the agent can still change">
 				<div data-specimen="model-picker">
 					<ModelPicker

@@ -18,13 +18,13 @@ function useTouchMenu(open: (() => ((point: MenuPoint) => void) | undefined) | u
 }
 
 /**
- * A message's actions under it (copy, note, regenerate): shown on hover. On touch they take no
- * room and cannot be tapped, but stay mounted so a long press can open the message's menu.
+ * Show quiet, thumb-sized inline actions on touch. Long-press is a shortcut, never the only
+ * way to expand a long message or reach its actions. Pointers keep the existing hover bar.
  */
 function ActionBar(props: { children: JSX.Element; align: "start" | "end" }): JSX.Element {
 	return (
 		<div
-			class={`flex h-7 items-center gap-0.5 px-1 pt-1 opacity-0 transition-opacity duration-fast group-hover/message:opacity-100 group-focus-within/message:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:absolute pointer-coarse:size-0 pointer-coarse:overflow-hidden pointer-coarse:p-0 pointer-coarse:opacity-0 ${props.align === "end" ? "justify-end" : ""}`}
+			class={`flex min-w-0 max-w-full flex-wrap items-center gap-0.5 px-1 pt-1 pointer-coarse:[&_button]:min-h-11 pointer-coarse:[&_button]:min-w-11 pointer-fine:h-7 pointer-fine:opacity-0 pointer-fine:transition-opacity pointer-fine:duration-fast pointer-fine:group-hover/message:opacity-100 pointer-fine:group-focus-within/message:opacity-100 ${props.align === "end" ? "justify-end" : ""}`}
 		>
 			{props.children}
 		</div>
@@ -57,7 +57,7 @@ export function UserMessage(props: {
 					<For each={props.attachments}>{(name) => <Attachment name={name} />}</For>
 				</div>
 			</Show>
-			<div class="max-w-xl rounded-kit-2xl bg-selection px-4 py-2.5 text-body-lg text-fg">
+			<div class="min-w-0 max-w-[min(88%,36rem)] rounded-kit-2xl bg-selection px-4 py-2.5 text-body-lg text-fg [overflow-wrap:anywhere] lg:max-w-xl">
 				<div
 					class={`whitespace-pre-wrap break-words ${props.clamp && !open() ? "line-clamp-4" : ""}`}
 				>
@@ -72,6 +72,7 @@ export function UserMessage(props: {
 					<Show when={props.clamp}>
 						<button
 							type="button"
+							aria-expanded={open() ? "true" : "false"}
 							onClick={() => setOpen(!open())}
 							class="focus-ring h-6 rounded-control-sm px-1.5 text-caption text-fg-subtle hover:bg-fill hover:text-fg"
 						>

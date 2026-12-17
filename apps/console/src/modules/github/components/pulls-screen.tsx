@@ -181,18 +181,20 @@ export function PullsScreen(): JSX.Element {
 		</For>
 	);
 	const listRows = (list: readonly PullSummary[], waitingOnYou: boolean, closed?: string) => (
-		<For each={list} keyed={(pull) => pull.number}>
-			{(pull) => (
-				<PullListRow
-					href={href(pull().number)}
-					title={pull().title}
-					line={`#${pull().number} · ${madeBy(pull())} · ${relativeTime(pull().updatedAt)}`}
-					tone={pullTone(pull(), waitingOnYou, closed)}
-					who={who(pull())}
-					checks={pull().checks}
-				/>
-			)}
-		</For>
+		<div class="project-pull-list">
+			<For each={list} keyed={(pull) => pull.number}>
+				{(pull) => (
+					<PullListRow
+						href={href(pull().number)}
+						title={pull().title}
+						line={`#${pull().number} · ${madeBy(pull())} · ${relativeTime(pull().updatedAt)}`}
+						tone={pullTone(pull(), waitingOnYou, closed)}
+						who={who(pull())}
+						checks={pull().checks}
+					/>
+				)}
+			</For>
+		</div>
 	);
 
 	/** Why there is nothing to list: GitHub to connect, a folder to choose, or something else. */
@@ -379,7 +381,7 @@ export function PullsScreen(): JSX.Element {
 						}
 					>
 						{/* Phones: Open, Merged and Closed, what waits on you first. */}
-						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
+						<div class="project-pulls project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
 							<Segmented<PullState>
 								block
 								label="Which pull requests"

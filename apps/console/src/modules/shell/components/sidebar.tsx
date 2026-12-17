@@ -28,6 +28,7 @@ const SECTIONS: [prefix: string, title: string][] = [
 	["/board", "Board"],
 	["/files", "Files"],
 	["/notes", "Notes"],
+	["/memory", "Memory"],
 	["/terminal", "Terminals"],
 	["/pulls", "Pull requests"],
 	["/ship", "Ship"],

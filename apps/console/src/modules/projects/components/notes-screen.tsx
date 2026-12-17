@@ -473,7 +473,7 @@ function NotesHome(props: {
 	}
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="project-notes project-record flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
 					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
@@ -554,7 +554,7 @@ function NotesHome(props: {
 						>
 							<Show when={props.pinned.length}>
 								<NoteGroupLabel phone>Pinned</NoteGroupLabel>
-								<div class="grid grid-cols-2 gap-2 px-4 pt-1 pb-2 sm:grid-cols-3">
+								<div class="project-pins grid grid-cols-2 gap-3 px-4 pt-1 pb-2 sm:grid-cols-3 lg:gap-2">
 									<For each={props.pinned}>
 										{(note) => (
 											<NoteCard
@@ -569,7 +569,7 @@ function NotesHome(props: {
 							</Show>
 							<Show when={props.recent.length}>
 								<NoteGroupLabel phone>Recent</NoteGroupLabel>
-								<ul>
+								<ul class="project-note-list">
 									<For each={props.recent}>
 										{(note) => (
 											<NoteListRow
@@ -1143,7 +1143,7 @@ function NoteView(props: {
 	);
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="project-notes project-record flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="crumb">{titleDraft().trim() || "Untitled note"}</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={note()}>

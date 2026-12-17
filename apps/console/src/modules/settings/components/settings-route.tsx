@@ -1,8 +1,17 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
-import { Avatar, SettingsGroup, SettingsLinkRow, StatusDot } from "@/kit";
+import {
+	Avatar,
+	Button,
+	EmptyState,
+	SearchIcon,
+	SearchInput,
+	SettingsGroup,
+	SettingsLinkRow,
+	StatusDot,
+} from "@/kit";
 import { runnerUp } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
 import { ShellSlot, useShell } from "@/modules/shell";
@@ -57,6 +66,17 @@ function PhoneSettings(): JSX.Element {
 		);
 	});
 	const name = () => me()?.name || auth.user()?.username || "Your account";
+	const [query, setQuery] = createSignal("");
+	const terms = () => query().toLowerCase().trim().split(/\s+/).filter(Boolean);
+	const matches = createMemo(() =>
+		SETTINGS_SECTIONS.map((section) => ({
+			label: section.label,
+			pages: section.pages.filter((page) => {
+				const text = `${section.label} ${page.label} ${page.description}`.toLowerCase();
+				return terms().every((term) => text.includes(term));
+			}),
+		})).filter((section) => section.pages.length),
+	);
 	// The router adds the workspace itself: a path given with it would carry it twice.
 	const open = (href: SettingsHref) => navigate(href);
 	const value = (href: SettingsHref): JSX.Element =>
@@ -72,16 +92,33 @@ function PhoneSettings(): JSX.Element {
 		) : undefined;
 
 	return (
-		<div class="flex flex-col gap-6">
-			<SettingsGroup title="Account">
-				<SettingsLinkRow
-					label={name()}
-					description={auth.user()?.email}
-					mark={<Avatar name={name()} src={me()?.photo ?? null} size="lg" />}
-					onClick={() => open("/settings/profile")}
+		<div class="mx-auto flex w-full max-w-180 flex-col gap-5">
+			<SearchInput
+				aria-label="Search settings"
+				placeholder="Search settings"
+				icon={<SearchIcon size="sm" />}
+				value={query()}
+				onInput={(event) => setQuery(event.currentTarget.value)}
+				class="[&_input]:phone-plate [&_input]:phone-pill [&_input]:h-12"
+			/>
+			<Show when={!terms().length}>
+				<SettingsGroup title="Account">
+					<SettingsLinkRow
+						label={name()}
+						description={auth.user()?.email}
+						mark={<Avatar name={name()} src={me()?.photo ?? null} size="lg" />}
+						onClick={() => open("/settings/profile")}
+					/>
+				</SettingsGroup>
+			</Show>
+			<Show when={!matches().length}>
+				<EmptyState
+					title="No matching settings"
+					description="Try a page name or what it controls."
+					action={<Button onClick={() => setQuery("")}>Clear search</Button>}
 				/>
-			</SettingsGroup>
-			<For each={SETTINGS_SECTIONS}>
+			</Show>
+			<For each={matches()}>
 				{(section) => (
 					<SettingsGroup title={section.label}>
 						<For each={section.pages}>

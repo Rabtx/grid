@@ -3,10 +3,13 @@ import { createContext, createSignal, onSettled, useContext } from "solid-js";
 
 import { appearance } from "@/lib/appearance";
 
+import { createPhonePins } from "./phone-pins";
+
 /** Something a screen renders into the shell's chrome, drawn wherever the layout puts it. */
 type Slot = () => JSX.Element;
 
 type ShellState = {
+	phonePins: ReturnType<typeof createPhonePins>;
 	/** The screen's tabs for the title bar, or null to show the section's name. */
 	tabs: () => Slot | null;
 	/** The breadcrumb's last step after the section ("Inbox / Needs you"). */
@@ -103,6 +106,7 @@ export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 	});
 
 	const state: ShellState = {
+		phonePins: createPhonePins(),
 		tabs,
 		crumb,
 		actions,

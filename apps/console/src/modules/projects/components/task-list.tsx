@@ -35,7 +35,7 @@ export function TaskList(props: {
 	};
 
 	return (
-		<div class="-mx-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8">
+		<div class="board-task-list -mx-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8">
 			<For each={props.states}>
 				{(state) => (
 					<section aria-label={state.name}>

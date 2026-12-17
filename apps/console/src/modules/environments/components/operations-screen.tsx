@@ -21,6 +21,7 @@ import {
 	ProgressBar,
 	Section,
 	SectionCard,
+	Select,
 	Skeleton,
 	Stack,
 	TerminalIcon,
@@ -271,7 +272,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 					</NavSection>
 				</Show>
 			</ShellSlot>
-			<Page width="lg">
+			<OperationsPage>
 				<PageHeader
 					title={props.kind === "machines" ? (machine()?.info.hostname ?? title()) : title()}
 					description={
@@ -292,6 +293,45 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						</ButtonLink>
 					}
 				/>
+				<div class="lg:hidden">
+					<Select
+						label={props.kind === "machines" ? "Choose machine" : "Filter by agent"}
+						look="pill"
+						value={
+							props.kind === "machines"
+								? (machineId() ?? "")
+								: (agentsRoute()?.params.provider ?? "")
+						}
+						onChange={(id) => navigate(`/${props.kind}${id ? "/" + encodeURIComponent(id) : ""}`)}
+						groups={[
+							{
+								options:
+									props.kind === "machines"
+										? [
+												{ value: "", label: "This machine", icon: <LaptopIcon /> },
+												...environmentsStore.environments().map((env) => ({
+													value: env.id,
+													label: env.label,
+													icon: <LaptopIcon />,
+												})),
+												...machinesStore.machines().map((machine) => ({
+													value: machinePlacement(machine.id),
+													label: machine.name,
+													icon: <LaptopIcon />,
+												})),
+											]
+										: [
+												{ value: "", label: "All agents" },
+												...providerIds().map((id) => ({
+													value: id,
+													label: agentName(id),
+													icon: <AgentLogo id={id} name={agentName(id)} />,
+												})),
+											],
+							},
+						]}
+					/>
+				</div>
 				<For each={[...new Set(errors())]}>{(error) => <Alert tone="danger" title={error} />}</For>
 				<Show
 					when={!loading()}
@@ -515,7 +555,15 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						</SectionCard>
 					</Show>
 				</Show>
-			</Page>
+			</OperationsPage>
 		</>
+	);
+}
+
+function OperationsPage(props: { children: JSX.Element }): JSX.Element {
+	return (
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col max-lg:[&_.surface-card]:phone-card">
+			<Page width="lg">{props.children}</Page>
+		</div>
 	);
 }

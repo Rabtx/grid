@@ -5,6 +5,7 @@ import { createSignal, Match, onSettled, Show, Switch } from "solid-js";
 import {
 	Alert,
 	AuthCard,
+	button,
 	Button,
 	Field,
 	Heading as Title,
@@ -55,35 +56,43 @@ export function InviteScreen(): JSX.Element {
 
 	return (
 		<AuthCard>
-			<Switch
-				fallback={
-					<Stack gap={3}>
-						<Skeleton class="h-7 w-2/3" />
-						<Skeleton class="h-4 w-full" />
-						<Skeleton class="h-kit-control w-full" />
-					</Stack>
-				}
-			>
-				<Match when={invalid()}>
-					{(reason) => (
-						<Stack gap={2}>
-							<Title level={1}>This invite can't be used</Title>
-							<Text tone="subtle">{reason()}</Text>
-							<Text tone="subtle">Ask whoever sent it for a new link.</Text>
+			<div class="project-invitation">
+				<Switch
+					fallback={
+						<Stack gap={3}>
+							<Skeleton class="h-7 w-2/3" />
+							<Skeleton class="h-4 w-full" />
+							<Skeleton class="h-kit-control w-full" />
 						</Stack>
-					)}
-				</Match>
-				<Match when={invite() && auth.ready() ? invite() : null}>
-					{(current) => (
-						<Show
-							when={auth.token()}
-							fallback={<JoinSignedOut invite={current()} token={params.token} />}
-						>
-							<JoinSignedIn invite={current()} token={params.token} />
-						</Show>
-					)}
-				</Match>
-			</Switch>
+					}
+				>
+					<Match when={invalid()}>
+						{(reason) => (
+							<Stack gap={2}>
+								<Title level={1}>This invite can't be used</Title>
+								<Text tone="subtle">{reason()}</Text>
+								<Text tone="subtle">Ask whoever sent it for a new link.</Text>
+								<a
+									href={auth.token() ? "/" : "/login"}
+									class={button({ variant: "secondary", size: "xl", class: "mt-3 w-full" })}
+								>
+									{auth.token() ? "Back to Grid" : "Go to sign in"}
+								</a>
+							</Stack>
+						)}
+					</Match>
+					<Match when={invite() && auth.ready() ? invite() : null}>
+						{(current) => (
+							<Show
+								when={auth.token()}
+								fallback={<JoinSignedOut invite={current()} token={params.token} />}
+							>
+								<JoinSignedIn invite={current()} token={params.token} />
+							</Show>
+						)}
+					</Match>
+				</Switch>
+			</div>
 		</AuthCard>
 	);
 }

@@ -1,0 +1,42 @@
+@reference "../styles/global.css";
+
+/* Reuse the shell's material and corner preferences. Component selectors keep the
+ * phone treatment out of desktop, the rest of the kit, and unrelated dialogs. */
+@media (width < 64rem) {
+	.board-search input {
+		@apply phone-plate phone-pill h-11 pl-11 text-base shadow-none;
+	}
+	.board-search > span { @apply left-4; }
+}
+@media (width < 48rem) {
+	.board-stage-tabs fieldset { @apply gap-1.5 bg-transparent p-0; }
+	.board-stage-tabs button { @apply phone-pill min-h-11 min-w-11 px-3; }
+	.board-stage-tabs [aria-pressed="true"] { @apply phone-plate text-fg shadow-none; }
+	.board-lane header { @apply h-11 px-1; }
+	.board-lane header h2 { @apply min-w-0 truncate; }
+	.board-lane header button, .board-card-actions > button, .board-task-list header button,
+	.board-task-list li > button { @apply phone-pill min-h-11 min-w-11; }
+	.board-lane .board-card, .board-task-list li { @apply phone-card shadow-none; }
+	.board-task-list { @apply mx-0; }
+	.board-task-list ul { @apply flex flex-col gap-2 py-2; }
+	.board-task-list li { @apply min-h-13 px-2; }
+	.board-task-list header { @apply min-h-12 border-0 bg-surface-sunken px-1; }
+	.board-lane .board-card:has(+ .board-card-actions) article { @apply pr-14; }
+	.board-lane .board-card article { @apply min-h-23; }
+	.board-lane .board-card article p { @apply text-base; }
+	dialog:has(#new-task-form) footer { @apply flex-row flex-wrap items-center justify-between; }
+	dialog:has(#new-task-form) footer > button[type="submit"] { @apply min-h-11 px-5; }
+	#new-task-form :is(input:not([type="checkbox"]),textarea), .board-status-form input,
+	.board-task-detail :is(input,textarea) { @apply text-base; }
+	#new-task-form [aria-label="Task title"] { @apply text-headline; }
+	#new-task-form fieldset button, .board-status-form fieldset button,
+	.board-task-detail header button, .board-task-detail button[aria-haspopup],
+	.board-task-detail form button[type="submit"] { @apply min-h-11 min-w-11; }
+	#new-task-form fieldset button, .board-status-form fieldset button { @apply phone-pill; }
+	.board-task-detail { @apply bg-surface-sunken; }
+	.board-task-detail [data-thread-details-card], .board-task-detail section[aria-label="Teammate work"] { @apply phone-card shadow-none; }
+	.board-task-detail > header { @apply gap-1 border-none py-1; }
+	.board-task-detail > form { @apply phone-card mx-3 mb-2 flex-wrap border-0 px-2 py-1.5; }
+	.board-task-detail > form > input { @apply min-w-0 flex-1 basis-32 bg-transparent shadow-none; }
+	.board-task-detail > form > button[type="submit"] { @apply phone-pill; }
+}

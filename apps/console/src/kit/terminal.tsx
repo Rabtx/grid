@@ -127,7 +127,7 @@ export function TouchScrollbar(props: {
  * a modifier, while armed (`aria-pressed`). `page` is the quieter key that flips the bar's page.
  */
 export const terminalKey = variants({
-	base: "grid min-h-11 min-w-11 shrink-0 select-none place-items-center rounded-control-md px-2.5 font-mono text-body text-fg-muted transition-colors duration-fast ease-out-grid active:bg-fill-strong aria-pressed:bg-inverse aria-pressed:text-inverse-fg",
+	base: "max-lg:phone-pill grid min-h-11 min-w-11 shrink-0 select-none place-items-center rounded-control-md px-2.5 font-mono text-body text-fg-muted transition-colors duration-fast ease-out-grid active:bg-fill-strong aria-pressed:bg-inverse aria-pressed:text-inverse-fg",
 	variants: {
 		kind: {
 			key: "",
@@ -360,14 +360,14 @@ export function TerminalSessionCard(props: {
 		<a
 			href={props.href}
 			aria-label={props.detail ? `${props.title}, ${props.detail}` : props.title}
-			class="focus-ring block overflow-hidden rounded-kit-xl bg-terminal font-mono text-caption"
+			class="focus-ring block min-w-0 overflow-hidden rounded-kit-xl bg-terminal font-mono text-caption max-lg:phone-card"
 		>
-			<span class="flex items-center gap-2 border-terminal-dim/20 border-b px-3 py-2.5">
+			<span class="flex min-h-12 min-w-0 items-center gap-2 border-terminal-dim/20 border-b bg-terminal px-3 py-2.5">
 				<span
 					aria-hidden="true"
 					class={`size-1.5 shrink-0 rounded-full ${STATE_DOT[props.state]}`}
 				/>
-				<span class="font-medium text-terminal-fg">{props.title}</span>
+				<span class="min-w-0 flex-1 truncate font-medium text-terminal-fg">{props.title}</span>
 				<Show when={props.detail}>
 					<span
 						class={`min-w-0 truncate ${props.state === "serving" ? "text-terminal-blue" : props.state === "failed" ? "text-danger" : props.state === "running" ? "text-warning" : "text-terminal-dim"}`}
@@ -376,7 +376,7 @@ export function TerminalSessionCard(props: {
 					</span>
 				</Show>
 			</span>
-			<span class="flex flex-col px-3 py-2.5 text-terminal-fg leading-5">
+			<span class="flex flex-col bg-terminal px-3 py-2.5 text-terminal-fg leading-5">
 				<Show
 					when={props.lines.length}
 					fallback={<span class="text-terminal-dim">Nothing printed yet</span>}

@@ -2,7 +2,7 @@ import { Portrait } from "./team-profile";
 import { planning, type ProfileCard } from "../lib/planning";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, onSettled, Show } from "solid-js";
+import { createSignal, createUniqueId, For, onSettled, Show } from "solid-js";
 
 import {
 	Alert,
@@ -18,6 +18,7 @@ import {
 	MoreIcon,
 	iconButton,
 	Select,
+	SettingsIcon,
 	Skeleton,
 	Text,
 } from "@/kit";
@@ -37,13 +38,16 @@ import { TeamComposer } from "./team-composer";
 export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }): JSX.Element {
 	const [params] = useSearchParams<{ machine?: string }>();
 	const [machine, setMachine] = createSignal(params.machine ?? "");
+	const [showOptions, setShowOptions] = createSignal(false);
+	const participationId = createUniqueId();
+	const machineId = createUniqueId();
 	const machines = () => ["", ...new Set(Object.values(placementsStore.placements()))];
 	return (
 		<section
 			aria-label="Team chat"
-			class="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-gutter"
+			class="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-4 lg:px-gutter"
 		>
-			<header class="flex items-center justify-between gap-2 border-b border-line py-3">
+			<header class="flex shrink-0 flex-wrap items-center justify-between gap-2 py-2 lg:flex-nowrap lg:border-b lg:border-line lg:py-3">
 				<div class="min-w-0">
 					<Text as="h1" size="headline" tone="strong" weight="medium">
 						Team chat
@@ -52,8 +56,26 @@ export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }):
 						Visible to everyone in this workspace
 					</Text>
 				</div>
+				<button
+					type="button"
+					class="phone-tool lg:hidden"
+					aria-label="Room settings"
+					aria-expanded={showOptions() ? "true" : "false"}
+					aria-controls={
+						machines().length > 1 ? machineId + " " + participationId : participationId
+					}
+					onClick={() => setShowOptions(!showOptions())}
+				>
+					<SettingsIcon />
+				</button>
 				<Show when={machines().length > 1}>
-					<div class="w-1/2 max-w-52">
+					<div
+						id={machineId}
+						class={[
+							"min-w-0 max-lg:w-full lg:w-1/2 lg:max-w-52",
+							{ "max-lg:hidden": !showOptions() },
+						]}
+					>
 						<Select
 							label="Chat on machine"
 							value={machine()}
@@ -74,6 +96,8 @@ export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }):
 				{(scope) => (
 					<Room
 						machine={machine()}
+						optionsOpen={showOptions()}
+						participationId={participationId}
 						profiles={props.profiles}
 						scope={scope === "local" ? "" : scope}
 						members={props.members}
@@ -86,6 +110,8 @@ export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }):
 
 function Room(props: {
 	scope: string;
+	optionsOpen: boolean;
+	participationId: string;
 	members: Member[];
 	machine: string;
 	profiles: ProfileCard[];
@@ -165,7 +191,12 @@ function Room(props: {
 				setModeError("");
 			}
 		} catch {
-			if (change && "mode" in change) setModeError("Could not change agent replies.");
+			if (!disposed && attempt === sequence)
+				setModeError(
+					change && "mode" in change
+						? "Could not change agent replies."
+						: "Could not read agent reply settings.",
+				);
 		} finally {
 			if (attempt === sequence) setSaving(false);
 		}
@@ -252,58 +283,76 @@ function Room(props: {
 
 	return (
 		<>
-			<Show when={participation()}>
-				{(state) => (
-					<div class="flex shrink-0 items-center gap-2 border-b border-line py-2 text-caption text-fg-muted">
-						<output class="min-w-0 flex-1">
-							{state().typing ? state().typing + " is typing…" : "Agent replies"}
-						</output>
-						<Show
-							when={admin()}
-							fallback={
-								<span>
-									{{ automatic: "Automatic", direct: "When asked", quiet: "Off" }[state().mode]}
-								</span>
-							}
-						>
-							<div class="w-36 max-w-1/2">
-								<Select
-									label="Agent replies"
-									disabled={saving()}
-									value={state().mode}
-									onChange={(mode) => void participationStatus({ mode })}
-									groups={[
-										{
-											label: "For everyone on this machine",
-											options: [
-												{
-													value: "automatic",
-													label: "Automatic",
-													description:
-														"Agents can join in and open a quiet room once a day. Uses model credits.",
-												},
-												{
-													value: "direct",
-													label: "When asked",
-													description:
-														"Only reply to a mention, selection or direct reply. Uses model credits.",
-												},
-												{
-													value: "quiet",
-													label: "Off",
-													description: "Agents only work in explicit threads.",
-												},
-											],
-										},
-									]}
-								/>
-							</div>
+			<div id={props.participationId} class={["shrink-0", { "max-lg:hidden": !props.optionsOpen }]}>
+				<Show
+					when={participation()}
+					fallback={
+						<Show when={!modeError()}>
+							<p class="py-2 text-caption text-fg-muted lg:hidden">Reading room settings…</p>
 						</Show>
-					</div>
-				)}
-			</Show>
-			<Show when={modeError()}>
-				<Alert tone="danger" title={modeError()} />
+					}
+				>
+					{(state) => (
+						<div class="flex shrink-0 items-center gap-2 py-2 text-caption text-fg-muted lg:border-b lg:border-line">
+							<output class="min-w-0 flex-1">
+								{state().typing ? state().typing + " is typing…" : "Agent replies"}
+							</output>
+							<Show
+								when={admin()}
+								fallback={
+									<span>
+										{{ automatic: "Automatic", direct: "When asked", quiet: "Off" }[state().mode]}
+									</span>
+								}
+							>
+								<div class="w-36 max-w-1/2">
+									<Select
+										label="Agent replies"
+										disabled={saving()}
+										value={state().mode}
+										onChange={(mode) => void participationStatus({ mode })}
+										groups={[
+											{
+												label: "For everyone on this machine",
+												options: [
+													{
+														value: "automatic",
+														label: "Automatic",
+														description:
+															"Agents can join in and open a quiet room once a day. Uses model credits.",
+													},
+													{
+														value: "direct",
+														label: "When asked",
+														description:
+															"Only reply to a mention, selection or direct reply. Uses model credits.",
+													},
+													{
+														value: "quiet",
+														label: "Off",
+														description: "Agents only work in explicit threads.",
+													},
+												],
+											},
+										]}
+									/>
+								</div>
+							</Show>
+						</div>
+					)}
+				</Show>
+				<Show when={modeError()}>
+					<Alert tone="danger" title={modeError()}>
+						<Button size="sm" onClick={() => void participationStatus()}>
+							Refresh settings
+						</Button>
+					</Alert>
+				</Show>
+			</div>
+			<Show when={!props.optionsOpen && participation()?.typing}>
+				<output class="shrink-0 px-1 py-1 text-caption text-fg-muted lg:hidden">
+					{participation()?.typing} is typing…
+				</output>
 			</Show>
 			<Show when={error()}>
 				<Alert tone="danger" title={error()}>
@@ -313,7 +362,7 @@ function Room(props: {
 				</Alert>
 			</Show>
 			<div
-				class="min-h-0 flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
+				class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none]"
 				ref={(el) => {
 					list = el;
 				}}
@@ -325,12 +374,14 @@ function Room(props: {
 				<Show when={!ready() && !error()}>
 					<Skeleton class="my-4 h-20" />
 				</Show>
-				<Show when={ready() && !rows().length}>
-					<EmptyState
-						icon={<ChatIcon />}
-						title="Start the conversation"
-						description="Share an update or ask a question. Start a thread when someone’s ready to work."
-					/>
+				<Show when={ready() && !error() && !rows().length}>
+					<div class="max-lg:my-auto">
+						<EmptyState
+							icon={<ChatIcon />}
+							title="Start the conversation"
+							description="Share an update or ask a question. Start a thread when someone’s ready to work."
+						/>
+					</div>
 				</Show>
 				<Show when={older()}>
 					<div class="flex justify-center py-2">
@@ -339,24 +390,32 @@ function Room(props: {
 						</Button>
 					</div>
 				</Show>
-				<div role="log" aria-label="Team messages" aria-live="polite" class="py-2">
+				<div role="log" aria-label="Team messages" aria-live="polite" class="shrink-0 py-2">
 					<For each={rows()}>
 						{(row) => {
 							const author = row.author;
 							const date = new Date(row.createdAt);
+							const mine = () => "userId" in author && author.userId === auth.user()?.id;
 							return (
-								<article class="flex gap-3 py-3">
-									{"agent" in author ? (
-										<Portrait role={author.agent} card={profile(author.agent.id)} />
-									) : (
-										<Avatar
-											size="lg"
-											name={name(author)}
-											src={"userId" in author ? person(author.userId)?.avatarUrl : null}
-										/>
-									)}
-									<div class="min-w-0 flex-1">
-										<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<article class="flex gap-2.5 py-2 lg:gap-3 lg:py-3">
+									<div class={["shrink-0", { "max-lg:hidden": mine() }]}>
+										{"agent" in author ? (
+											<Portrait role={author.agent} card={profile(author.agent.id)} />
+										) : (
+											<Avatar
+												size="lg"
+												name={name(author)}
+												src={"userId" in author ? person(author.userId)?.avatarUrl : null}
+											/>
+										)}
+									</div>
+									<div class={["min-w-0 flex-1", { "max-lg:ml-8": mine() }]}>
+										<div
+											class={[
+												"flex flex-wrap items-center gap-x-2 gap-y-1",
+												{ "max-lg:justify-end": mine() },
+											]}
+										>
 											<Text weight="medium" tone="strong" truncate>
 												{name(author)}
 											</Text>
@@ -376,7 +435,7 @@ function Room(props: {
 												})}
 											</time>
 											<Show when={!viewer()}>
-												<div class="ml-auto -my-1">
+												<div class={["-my-1", { "ml-auto": !mine(), "lg:ml-auto": mine() }]}>
 													<Menu
 														trigger={<MoreIcon size="sm" />}
 														triggerClass={iconButton({ size: "sm" })}
@@ -414,7 +473,15 @@ function Room(props: {
 												</blockquote>
 											)}
 										</Show>
-										<p class="mt-1 text-body whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
+										<p
+											class={[
+												"mt-1 select-text whitespace-pre-wrap text-fg [overflow-wrap:anywhere] max-lg:text-ui-input lg:text-body",
+												{
+													"max-lg:phone-card max-lg:ml-auto max-lg:w-fit max-lg:max-w-full max-lg:px-3.5 max-lg:py-2":
+														mine(),
+												},
+											]}
+										>
 											<Show when={row.target}>
 												{(target) => <span class="font-medium text-accent">@{target().name} </span>}
 											</Show>
@@ -469,7 +536,7 @@ function Room(props: {
 			>
 				<Show when={selection()}>
 					{(context) => (
-						<div class="flex items-center gap-2 bg-fill px-3 py-2">
+						<div class="max-lg:phone-card flex shrink-0 items-center gap-2 bg-fill px-3 py-2">
 							<p class="min-w-0 flex-1 max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-caption text-fg-muted">
 								{context().start ? "Thread from" : "Reply to"} {name(context().row.author)} ·{" "}
 								{context().row.text}

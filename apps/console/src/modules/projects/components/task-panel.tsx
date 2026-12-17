@@ -440,7 +440,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 		/>
 	);
 	return (
-		<div class="flex h-full min-h-0 flex-col">
+		<div class="board-task-detail flex h-full min-h-0 flex-col">
 			<PanelBar
 				actions={
 					<>

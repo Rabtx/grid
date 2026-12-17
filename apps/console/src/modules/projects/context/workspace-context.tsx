@@ -130,6 +130,7 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 	const boardMatch = useMatch(() => "/board/:slug");
 	const taskMatch = useMatch(() => "/board/:slug/tasks/:number");
 	const filesMatch = useMatch(() => "/files/:slug");
+	const memoryMatch = useMatch(() => "/memory/:slug");
 	const notesMatch = useMatch(() => "/notes/:slug/*");
 	const pullsMatch = useMatch(() => "/pulls/:slug/*");
 	const shipMatch = useMatch(() => "/ship/:slug/*");
@@ -230,6 +231,7 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 			known(activeSlug()) ??
 			known(filesMatch()?.params.slug) ??
 			known(notesMatch()?.params.slug) ??
+			known(memoryMatch()?.params.slug) ??
 			known(pullsMatch()?.params.slug) ??
 			known(shipMatch()?.params.slug) ??
 			known(operateMatch()?.params.slug) ??

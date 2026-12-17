@@ -261,7 +261,7 @@ export function ShipScreen(): JSX.Element {
 								</Text>
 							</div>
 						</ShellSlot>
-						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+						<div class="project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
 							{problem()}
 							<Show when={overview()} fallback={<Show when={!error()}>{loading()}</Show>}>
 								{(ship) => (

@@ -62,7 +62,7 @@ export function CreateWorkspaceSheet(): JSX.Element {
 			}
 		>
 			<form id={form} onSubmit={submit}>
-				<Stack gap={4}>
+				<Stack gap={4} class="project-sheet">
 					<Field label="Name">
 						{(id) => (
 							<Input

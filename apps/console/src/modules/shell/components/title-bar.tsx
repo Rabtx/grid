@@ -146,7 +146,7 @@ export function TopBar(): JSX.Element {
 				>
 					{(leading) => <>{leading()()}</>}
 				</Show>
-				<div class="flex min-w-0 flex-1 items-center justify-center overflow-x-auto [scrollbar-width:none]">
+				<div class="flex min-w-0 flex-1 items-center justify-center-safe overflow-x-auto [scrollbar-width:none]">
 					<Show when={!shell.heading()} fallback={<>{shell.heading()?.()}</>}>
 						<Show
 							when={shell.tabs()}
@@ -154,13 +154,20 @@ export function TopBar(): JSX.Element {
 								<Show
 									when={PROJECT_PAGE.test(location.pathname)}
 									fallback={
-										<div class="flex min-w-0 flex-col items-center">
-											<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
+										<div class="flex w-full min-w-0 flex-col items-center">
+											<Text
+												as="h1"
+												tone="strong"
+												weight="medium"
+												size="body-lg"
+												class="max-w-full"
+												truncate
+											>
 												{sectionTitle(location.pathname)}
 											</Text>
 											<Show when={shell.subtitle()}>
 												{(subtitle) => (
-													<Text size="caption" tone="subtle" truncate>
+													<Text size="caption" tone="subtle" class="max-w-full" truncate>
 														{subtitle()()}
 													</Text>
 												)}
@@ -169,7 +176,7 @@ export function TopBar(): JSX.Element {
 									}
 								>
 									<Loading fallback={<span />}>
-										<h1 class="min-w-0">
+										<h1 class="min-w-0 max-w-full">
 											<ProjectSwitcher />
 										</h1>
 									</Loading>
@@ -177,11 +184,11 @@ export function TopBar(): JSX.Element {
 							}
 						>
 							{(tabs) => (
-								<div class="flex min-w-0 flex-col items-center">
+								<div class="flex w-full min-w-0 flex-col items-center">
 									{tabs()()}
 									<Show when={shell.subtitle()}>
 										{(subtitle) => (
-											<Text size="caption" tone="subtle" truncate>
+											<Text size="caption" tone="subtle" class="max-w-full" truncate>
 												{subtitle()()}
 											</Text>
 										)}

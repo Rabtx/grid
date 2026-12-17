@@ -68,6 +68,7 @@ export function MemoryScreen(): JSX.Element {
 	const [query, setQuery] = createSignal("");
 	const [filter, setFilter] = createSignal<Filter>("all");
 	const [error, setError] = createSignal<string | null>(null);
+	const [draftError, setDraftError] = createSignal<string | null>(null);
 	const [draft, setDraft] = createSignal<Draft | null>(null);
 	const [removing, setRemoving] = createSignal<MemoryEntry | null>(null);
 	const [busy, setBusy] = createSignal(false);
@@ -114,7 +115,8 @@ export function MemoryScreen(): JSX.Element {
 	async function save(): Promise<void> {
 		const token = auth.token();
 		const current = draft();
-		if (!token || !current?.text.trim()) return;
+		if (!token || !current?.text.trim() || busy()) return;
+		setDraftError(null);
 		setBusy(true);
 		try {
 			const input = { kind: current.kind, text: current.text.trim() };
@@ -123,7 +125,7 @@ export function MemoryScreen(): JSX.Element {
 			setDraft(null);
 			await load();
 		} catch (cause) {
-			setError(message(cause, "Could not keep that"));
+			setDraftError(message(cause, "Could not keep that"));
 		} finally {
 			setBusy(false);
 		}
@@ -146,44 +148,56 @@ export function MemoryScreen(): JSX.Element {
 		}
 	}
 
+	function openDraft(value: Draft): void {
+		setDraftError(null);
+		setDraft(value);
+	}
+
 	const add = () => (
 		<Button
 			size="sm"
 			icon={<PlusIcon />}
-			onClick={() => setDraft({ id: null, kind: "decision", text: "" })}
+			onClick={() => openDraft({ id: null, kind: "decision", text: "" })}
 		>
 			Add
 		</Button>
 	);
 
 	return (
-		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+		<div class="project-record min-h-0 flex-1 overflow-y-auto overscroll-contain">
 			<ShipPage>
 				<ShipHeading
 					title="Memory"
 					meta="What this project's threads and people kept for later work. A new thread starts with what its first message is about."
 					actions={add()}
 				/>
-				<div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
-					<div class="min-w-0 flex-1">
+				<div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-nowrap">
+					<div class="project-tools flex min-w-0 flex-1 items-center gap-2">
 						<SearchInput
+							class="min-w-0 flex-1"
 							icon={<SearchIcon size="sm" />}
 							aria-label="Search memory"
 							placeholder="Search memory"
 							value={query()}
 							onInput={(event) => setQuery(event.currentTarget.value)}
 						/>
+						<span class="shrink-0 md:hidden">{add()}</span>
 					</div>
-					<Segmented<Filter>
-						label="Which kind"
-						size="sm"
-						value={filter()}
-						onChange={setFilter}
-						options={[
-							{ value: "all", label: "All" },
-							...MEMORY_KINDS.map((kind) => ({ value: kind.value, label: `${kind.label}s` })),
-						]}
-					/>
+					<div class="project-scroll-filters min-w-0 max-w-full overflow-x-auto">
+						<Segmented<Filter>
+							label="Which kind"
+							size="sm"
+							value={filter()}
+							onChange={setFilter}
+							options={[
+								{ value: "all", label: "All" },
+								...MEMORY_KINDS.map((kind) => ({
+									value: kind.value,
+									label: kind.value === "fix" ? "Fixes" : `${kind.label}s`,
+								})),
+							]}
+						/>
+					</div>
 				</div>
 				<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
 				<Show
@@ -249,7 +263,7 @@ export function MemoryScreen(): JSX.Element {
 												size="sm"
 												variant="ghost"
 												onClick={() =>
-													setDraft({ id: entry.id, kind: entry.kind, text: entry.text })
+													openDraft({ id: entry.id, kind: entry.kind, text: entry.text })
 												}
 											>
 												Edit
@@ -285,7 +299,8 @@ export function MemoryScreen(): JSX.Element {
 			>
 				<Show when={draft()}>
 					{(form) => (
-						<Stack gap={3}>
+						<Stack gap={3} class="project-sheet">
+							<Show when={draftError()}>{(why) => <Alert tone="danger" title={why()} />}</Show>
 							<Field
 								label="Kind"
 								hint={MEMORY_KINDS.find((kind) => kind.value === form().kind)?.hint}

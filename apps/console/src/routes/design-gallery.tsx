@@ -43,6 +43,7 @@ import {
 	Card,
 	ChatIcon,
 	Checkbox,
+	ListIcon,
 	CheckIcon,
 	Checklist,
 	ChoicePrompt,
@@ -110,6 +111,28 @@ function demo(name: string) {
 	};
 }
 
+const GALLERY_SECTIONS: readonly { title: string; note?: string; view: () => JSX.Element }[] = [
+	{
+		title: "App",
+		note: "A working miniature, built only from the kit: switch views, open threads, send a message and answer the agent.",
+		view: () => <AppPrototype />,
+	},
+	{ title: "Foundations", view: () => <Foundations /> },
+	{ title: "Actions", view: () => <Actions /> },
+	{ title: "Inputs", view: () => <Inputs /> },
+	{ title: "Navigation", view: () => <Navigation /> },
+	{ title: "Menus and overlays", view: () => <Overlays /> },
+	{ title: "Content", view: () => <Content /> },
+	{ title: "Agent work", view: () => <AgentWork /> },
+	{ title: "Agent turns", view: () => <AgentTurnsSection /> },
+	{ title: "Feedback", view: () => <FeedbackSection /> },
+	{ title: "Model picker", view: () => <ModelPickerSection /> },
+	{ title: "Forms and settings", view: () => <FormsSection /> },
+	{ title: "Work surfaces", view: () => <WorkSection /> },
+];
+
+const sectionId = (title: string) => `gallery-${title.toLowerCase().replaceAll(" ", "-")}`;
+
 /**
  * Grid's design system on one page: an app preview composed only of kit pieces, then every piece
  * in its states. Theme, hue and saturation at the top apply to the whole page, as they do in the
@@ -120,48 +143,13 @@ export function DesignGallery(): JSX.Element {
 		<div class="min-h-dvh bg-surface-sunken font-kit text-fg">
 			<Toolbar />
 			<main class="mx-auto flex max-w-6xl flex-col gap-10 px-4 pt-6 pb-24 md:px-8">
-				<Section
-					title="App"
-					note="A working miniature, built only from the kit: switch views, open threads, send a message and answer the agent."
-				>
-					<AppPrototype />
-				</Section>
-				<Section title="Foundations">
-					<Foundations />
-				</Section>
-				<Section title="Actions">
-					<Actions />
-				</Section>
-				<Section title="Inputs">
-					<Inputs />
-				</Section>
-				<Section title="Navigation">
-					<Navigation />
-				</Section>
-				<Section title="Menus and overlays">
-					<Overlays />
-				</Section>
-				<Section title="Content">
-					<Content />
-				</Section>
-				<Section title="Agent work">
-					<AgentWork />
-				</Section>
-				<Section title="Agent turns">
-					<AgentTurnsSection />
-				</Section>
-				<Section title="Feedback">
-					<FeedbackSection />
-				</Section>
-				<Section title="Model picker">
-					<ModelPickerSection />
-				</Section>
-				<Section title="Forms and settings">
-					<FormsSection />
-				</Section>
-				<Section title="Work surfaces">
-					<WorkSection />
-				</Section>
+				<For each={GALLERY_SECTIONS}>
+					{(section) => (
+						<Section title={section.title} note={section.note}>
+							{section.view()}
+						</Section>
+					)}
+				</For>
 			</main>
 			<Toasts />
 		</div>
@@ -188,6 +176,27 @@ function Toolbar(): JSX.Element {
 					onChange={(theme) => updateAppearance({ theme })}
 				/>
 				<TweakPanel />
+				<label class="flex min-h-11 w-full items-center gap-3 border-t border-line pt-1 text-fg-muted md:hidden">
+					<ListIcon />
+					<select
+						aria-label="Jump to a design section"
+						class="focus-ring min-h-11 min-w-0 flex-1 bg-transparent text-ui-input text-fg"
+						onChange={(event) => {
+							const field = event.currentTarget;
+							const heading = document.getElementById(field.value);
+							if (heading) {
+								heading.focus({ preventScroll: true });
+								heading.scrollIntoView({ block: "start" });
+							}
+							field.value = "";
+						}}
+					>
+						<option value="">Jump to section…</option>
+						<For each={GALLERY_SECTIONS}>
+							{(section) => <option value={sectionId(section.title)}>{section.title}</option>}
+						</For>
+					</select>
+				</label>
 			</div>
 		</header>
 	);
@@ -286,7 +295,13 @@ function Section(props: { title: string; note?: string; children: JSX.Element })
 	return (
 		<section class="flex flex-col gap-4">
 			<div>
-				<h2 class="font-medium text-headline">{props.title}</h2>
+				<h2
+					id={sectionId(props.title)}
+					tabindex={-1}
+					class="scroll-mt-44 font-medium text-headline md:scroll-mt-24"
+				>
+					{props.title}
+				</h2>
 				{props.note ? <p class="text-body text-fg-subtle">{props.note}</p> : null}
 			</div>
 			{props.children}

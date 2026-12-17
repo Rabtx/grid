@@ -111,7 +111,11 @@ export function NewTaskDialog(): JSX.Element {
 						onChange={setAnother}
 						class="md:mr-auto"
 					/>
-					<Button variant="ghost" onClick={() => workspace.setNewTaskOpen(false)}>
+					<Button
+						variant="ghost"
+						class="hidden md:inline-flex"
+						onClick={() => workspace.setNewTaskOpen(false)}
+					>
 						Cancel
 					</Button>
 					<Button

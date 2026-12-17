@@ -1,11 +1,14 @@
+import "./team-room.css";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, onSettled, Show } from "solid-js";
 
-import { Alert, Button, RoleMark, Select } from "@/kit";
+import { Alert, AtIcon, Button, ChatIcon, RoleMark, Select, SendIcon } from "@/kit";
 import { useAuth } from "@/modules/auth";
 import { rolesStore } from "@/modules/chat/stores/roles";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { useWorkspace } from "@/modules/projects";
+import { useShell } from "@/modules/shell";
+import { dictation, insertIntoField, MicButton, registerDictationTarget } from "@/modules/voice";
 
 import { requestId } from "../lib/planning";
 import { teamService } from "../services/team.service";
@@ -19,26 +22,58 @@ export function TeamComposer(props: {
 }): JSX.Element {
 	const auth = useAuth();
 	const workspace = useWorkspace();
+	const shell = useShell();
+	const voiceOwner = {};
+	const speaking = () => dictation.owner() === voiceOwner;
 	const projects = () =>
 		workspace
 			.projects()
 			.filter((item) => scopeFor(placementsStore.environmentOf(item.slug)) === props.scope);
 	const team = () => rolesStore.roles(props.scope);
 	const [text, setText] = createSignal("");
+	const [writing, setWriting] = createSignal(false);
 	const [target, setTarget] = createSignal("");
 	const [project, setProject] = createSignal("");
 	const [sending, setSending] = createSignal(false);
 	const [error, setError] = createSignal("");
-	const starting = () => props.canStart && props.selection?.start;
+	const starting = () => props.selection?.start === true;
 	const slug = () =>
 		projects().find((p) => p.slug === (project() || workspace.currentSlug()))?.slug ??
 		projects()[0]?.slug;
 	const allowed = () =>
 		!sending() &&
+		!speaking() &&
 		!!text().trim() &&
-		(!starting() || (!!slug() && team().some((role) => role.id === target())));
+		(!target() || (props.canStart && team().some((role) => role.id === target()))) &&
+		(!starting() || (props.canStart && !!slug() && !!target()));
 	let editor!: HTMLTextAreaElement;
 	let attempt: { payload: string; id: string } | undefined;
+	// On phones the existing Grid dictation control is part of the pill, not a floating
+	// button covering Send. Desktop keeps the ordinary focused-field voice control.
+	const voiceTarget = {
+		label: "Team message",
+		owner: voiceOwner,
+		floatingMic: false,
+		insert: (words: string) => {
+			if (editor.isConnected && !editor.readOnly) insertIntoField(editor, words);
+		},
+		focus: () => editor.focus(),
+	};
+	onSettled(() => {
+		const unregister = registerDictationTarget(editor, {
+			...voiceTarget,
+			get floatingMic() {
+				return shell.desktop();
+			},
+			get owner() {
+				return shell.desktop() ? undefined : voiceOwner;
+			},
+		});
+		return () => {
+			unregister();
+			if (speaking()) dictation.cancel();
+		};
+	});
 
 	createEffect(
 		() => [auth.token(), props.scope] as const,
@@ -83,20 +118,44 @@ export function TeamComposer(props: {
 	}
 
 	return (
-		<div class="flex shrink-0 flex-col gap-2 pt-2 pb-4">
+		<div class="flex shrink-0 flex-col gap-2 pt-2 pb-2 lg:pb-4">
 			<Show when={error()}>
 				<Alert title={error()} tone="danger" />
 			</Show>
 			<Show when={starting()}>
 				<p class="text-caption text-fg-muted">
-					{!team().length
-						? "Add a teammate from Team to start a thread."
-						: !slug()
-							? "Create a project on this machine first."
-							: "Starts an agent in this project. Its first reply will be shared here."}
+					{!props.canStart
+						? "You do not have permission to start a thread."
+						: !team().length
+							? "Add a teammate from Team to start a thread."
+							: !slug()
+								? "Create a project on this machine first."
+								: "Starts an agent in this project. Its first reply will be shared here."}
 				</p>
 			</Show>
-			<div class="surface-card flex flex-col gap-2 p-2 focus-within:ring-1 focus-within:ring-accent">
+			<form
+				aria-label="Post to team chat"
+				data-writing={writing() ? "" : undefined}
+				onFocusOut={(event) => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setWriting(false);
+				}}
+				data-compact={!text() && !target() && !props.selection && !speaking() ? "" : undefined}
+				class="team-room-compose surface-card max-lg:phone-card flex min-w-0 flex-col gap-2 p-2 focus-within:ring-1 focus-within:ring-accent"
+				onSubmit={(event) => {
+					event.preventDefault();
+					void send();
+				}}
+			>
+				<Show when={speaking()}>
+					<output
+						aria-live="polite"
+						class="max-h-12 overflow-y-auto px-2 text-caption text-fg-muted"
+					>
+						{dictation.status() === "transcribing"
+							? "Transcribing…"
+							: dictation.interim() || "Listening…"}
+					</output>
+				</Show>
 				<textarea
 					ref={(el) => {
 						editor = el;
@@ -107,7 +166,8 @@ export function TeamComposer(props: {
 					readonly={sending()}
 					aria-label="Team message"
 					placeholder={starting() ? "What should the agent work on?" : "Message the team…"}
-					class="max-h-40 min-h-12 w-full resize-y bg-transparent pl-2 pr-14 xl:pr-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle md:text-body"
+					class="min-w-0 max-h-40 min-h-11 w-full resize-none bg-transparent px-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle lg:min-h-12 lg:resize-y lg:pr-14 lg:text-body xl:pr-2"
+					onFocus={() => setWriting(true)}
 					onInput={(event) => setText(event.currentTarget.value)}
 					onKeyDown={(event) => {
 						if (
@@ -121,9 +181,20 @@ export function TeamComposer(props: {
 						}
 					}}
 				/>
-				<div class="flex flex-wrap items-center gap-2 pr-14 xl:pr-0">
+				<div class="team-room-tools flex min-w-0 flex-wrap items-center gap-2 lg:pr-14 xl:pr-0">
+					<Show when={!(props.canStart && team().length)}>
+						<span aria-hidden="true" class="team-room-no-recipient hidden">
+							<ChatIcon />
+						</span>
+					</Show>
 					<Show when={props.canStart && team().length}>
-						<div class="min-w-0 flex-1 basis-32 md:max-w-52">
+						<div class="team-room-target min-w-0 flex-1 basis-28 lg:max-w-52">
+							<span
+								aria-hidden="true"
+								class="team-room-at pointer-events-none absolute inset-0 hidden place-items-center"
+							>
+								<AtIcon class="size-5" />
+							</span>
 							<Select
 								label="Choose teammate"
 								value={target()}
@@ -144,7 +215,7 @@ export function TeamComposer(props: {
 							/>
 						</div>
 						<Show when={starting() && slug()}>
-							<div class="min-w-0 flex-1 basis-28 md:max-w-48">
+							<div class="min-w-0 flex-1 basis-24 lg:max-w-48">
 								<Select
 									label="Project"
 									value={slug() ?? ""}
@@ -155,16 +226,34 @@ export function TeamComposer(props: {
 							</div>
 						</Show>
 					</Show>
-					<Button
-						variant="primary"
-						class="ml-auto min-h-11 md:min-h-8"
-						disabled={!allowed()}
-						onClick={() => void send()}
-					>
-						{sending() ? "Sending…" : starting() ? "Start thread" : "Send"}
-					</Button>
+					<div class="team-room-end ml-auto flex shrink-0 items-center gap-1">
+						<Show when={!sending()}>
+							<span class={{ "lg:hidden": !speaking() }}>
+								<MicButton
+									class="phone-pill phone-glyph focus-ring grid size-11 place-items-center text-fg aria-pressed:text-danger"
+									target={() => voiceTarget}
+								/>
+							</span>
+						</Show>
+						<Button
+							type="submit"
+							variant="primary"
+							aria-label={sending() ? "Sending…" : starting() ? "Start thread" : "Send"}
+							class={`min-h-11 max-lg:phone-pill max-lg:min-w-11 max-lg:px-3 lg:min-h-8 ${!text() && !starting() && !sending() ? "max-lg:hidden" : ""}`}
+							disabled={!allowed()}
+						>
+							<Show when={!starting() && !sending()}>
+								<span class="lg:hidden">
+									<SendIcon />
+								</span>
+							</Show>
+							<span class={{ "max-lg:sr-only": !starting() && !sending() }}>
+								{sending() ? "Sending…" : starting() ? "Start thread" : "Send"}
+							</span>
+						</Button>
+					</div>
 				</div>
-			</div>
+			</form>
 		</div>
 	);
 }
