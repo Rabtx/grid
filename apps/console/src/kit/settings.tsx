@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, omit, Show } from "solid-js";
+import { createSignal, For, omit, onCleanup, Show } from "solid-js";
 
 import { type FeedTone, ToneTile } from "./feed";
 import { CheckIcon, ChevronRightIcon, CopyIcon } from "./icons";
@@ -17,11 +17,11 @@ export function SettingsGroup(props: {
 		<section class="flex flex-col gap-2 md:gap-3">
 			<div class="flex items-end justify-between gap-3">
 				<div class="min-w-0">
-					<h2 class="font-medium text-body-lg text-fg max-md:px-1 max-md:font-normal max-md:text-caption max-md:text-fg-subtle">
+					<h2 class="font-medium text-body-lg text-fg max-lg:px-1 max-lg:text-body max-lg:text-fg-muted">
 						{props.title}
 					</h2>
 					<Show when={props.description}>
-						<p class="text-caption text-fg-subtle max-md:hidden">{props.description}</p>
+						<p class="text-caption text-fg-subtle max-lg:px-1">{props.description}</p>
 					</Show>
 				</div>
 				{props.action}
@@ -29,7 +29,7 @@ export function SettingsGroup(props: {
 			<Show
 				when={props.plain}
 				fallback={
-					<div class="divide-y divide-line rounded-kit-lg bg-surface ring-line">
+					<div class="divide-y divide-line rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none">
 						{props.children}
 					</div>
 				}
@@ -60,7 +60,7 @@ export function SettingsRow(props: {
 }): JSX.Element {
 	return (
 		<div
-			class={`relative flex min-h-12 gap-3 px-4 py-2.5 md:min-h-16 md:py-3 ${props.inline ? "items-center" : "flex-col md:flex-row md:items-center"} ${props.href ? "transition-colors duration-fast hover:bg-fill/40" : ""}`}
+			class={`relative flex min-h-12 gap-3 px-4 py-2.5 max-lg:py-3 md:min-h-16 md:py-3 ${props.inline ? "items-center" : "flex-col md:flex-row md:items-center"} ${props.href ? "transition-colors duration-fast hover:bg-fill/40" : ""}`}
 		>
 			<div class="flex min-w-0 flex-1 items-center gap-3">
 				<Show when={props.mark}>
@@ -73,7 +73,7 @@ export function SettingsRow(props: {
 						{props.leading}
 					</span>
 				</Show>
-				<div class="min-w-0 flex-1">
+				<div class="min-w-0 flex-1 max-lg:[overflow-wrap:anywhere]">
 					<p class={`text-body-lg md:text-body ${props.danger ? "text-danger" : "text-fg"}`}>
 						<Show when={props.href} fallback={props.label}>
 							{(href) => (
@@ -92,7 +92,9 @@ export function SettingsRow(props: {
 				</div>
 			</div>
 			<Show when={props.children}>
-				<div class="relative z-10 flex shrink-0 items-center gap-2">{props.children}</div>
+				<div class="relative z-10 flex min-w-0 flex-wrap items-center gap-2 md:shrink-0">
+					{props.children}
+				</div>
 			</Show>
 		</div>
 	);
@@ -115,7 +117,7 @@ export function SettingsLinkRow(props: {
 		<button
 			type="button"
 			onClick={() => props.onClick()}
-			class="focus-ring flex min-h-12 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left active:bg-fill"
+			class="focus-ring flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left first:rounded-t-kit-xl last:rounded-b-kit-xl active:bg-fill"
 		>
 			<Show when={props.leading}>
 				<span class="grid size-8 shrink-0 place-items-center rounded-control bg-fill text-fg-muted [&_svg]:size-4">
@@ -128,7 +130,7 @@ export function SettingsLinkRow(props: {
 			<span class="min-w-0 flex-1">
 				<span class="block truncate text-body-lg text-fg">{props.label}</span>
 				<Show when={props.description}>
-					<span class="block truncate text-caption text-fg-subtle">{props.description}</span>
+					<span class="block text-caption text-fg-muted">{props.description}</span>
 				</Show>
 			</span>
 			<Show when={props.value}>
@@ -152,7 +154,10 @@ export function InviteCard(props: {
 	footer?: JSX.Element;
 }): JSX.Element {
 	return (
-		<section aria-label="Invite people" class="overflow-hidden rounded-kit-lg bg-surface ring-line">
+		<section
+			aria-label="Invite people"
+			class="overflow-hidden rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none"
+		>
 			<div class="flex flex-col gap-2 p-3 md:flex-row md:items-center">
 				<div class="min-w-0 flex-1 [&_label]:md:w-full">{props.field}</div>
 				<div class="flex items-center gap-2 [&>*:last-child]:max-md:flex-1">
@@ -161,7 +166,7 @@ export function InviteCard(props: {
 				</div>
 			</div>
 			<Show when={props.footer}>
-				<div class="flex items-center justify-between gap-3 border-line border-t px-4 py-2.5 text-caption text-fg-subtle max-md:hidden">
+				<div class="flex flex-wrap items-center justify-between gap-3 border-line border-t px-4 py-2.5 text-caption text-fg-subtle">
 					{props.footer}
 				</div>
 			</Show>
@@ -177,9 +182,9 @@ export function SettingsColumn(props: {
 }): JSX.Element {
 	return (
 		<div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="mx-auto flex w-full max-w-180 flex-col gap-4 px-gutter pt-2 pb-12 md:gap-8 md:pt-12">
-				<header class="flex flex-col gap-1 max-md:hidden">
-					<h1 class="font-medium text-title text-fg">{props.title}</h1>
+			<div class="mx-auto flex w-full max-w-180 flex-col gap-5 px-gutter pt-2 pb-12 lg:gap-8 lg:pt-12">
+				<header class={`flex flex-col gap-1 ${props.description ? "" : "max-lg:hidden"}`}>
+					<h1 class="font-medium text-title text-fg max-lg:hidden">{props.title}</h1>
 					<Show when={props.description}>
 						<p class="text-body text-fg-muted">{props.description}</p>
 					</Show>
@@ -198,7 +203,7 @@ export function IdentityCard(props: {
 	action?: JSX.Element;
 }): JSX.Element {
 	return (
-		<div class="flex min-w-0 items-center gap-3 rounded-kit-lg bg-surface p-3.5 ring-line md:p-4">
+		<div class="flex min-w-0 flex-wrap items-center gap-3 rounded-kit-lg bg-surface p-3.5 ring-line max-lg:phone-card max-lg:shadow-none md:flex-nowrap md:p-4">
 			<span class="shrink-0">{props.mark}</span>
 			<div class="min-w-0 flex-1">
 				<p class="truncate text-body-lg text-fg">{props.name}</p>
@@ -240,7 +245,7 @@ export function ChannelTable(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	return (
-		<div class="overflow-hidden rounded-kit-lg bg-surface ring-line">
+		<div class="overflow-hidden rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none">
 			<div class="flex items-center gap-3 border-line border-b px-4 py-2.5 text-caption text-fg-subtle">
 				<span class="flex-1">Event</span>
 				<For each={props.columns}>
@@ -286,8 +291,14 @@ export function PermissionMatrix(props: {
 	columns: readonly string[];
 	children: JSX.Element;
 }): JSX.Element {
+	// Sideways-scrolling content must also be reachable with just a keyboard.
+	/* oxlint-disable jsx-a11y/no-noninteractive-tabindex */
 	return (
-		<div class="overflow-x-auto rounded-kit-lg bg-surface ring-line">
+		<section
+			aria-label="Permissions by role"
+			tabindex={0}
+			class="focus-ring overflow-x-auto rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none"
+		>
 			<div class="min-w-max">
 				<div class="flex h-9 items-center border-line border-b px-4 text-caption text-fg-subtle">
 					<span class="min-w-40 flex-1">Permission</span>
@@ -297,8 +308,9 @@ export function PermissionMatrix(props: {
 				</div>
 				<div class="divide-y divide-line">{props.children}</div>
 			</div>
-		</div>
+		</section>
 	);
+	/* oxlint-enable jsx-a11y/no-noninteractive-tabindex */
 }
 
 /** One permission across the roles. */
@@ -344,7 +356,7 @@ export function PermissionCell(props: {
 					aria-label={props.label}
 					data-tooltip={props.label}
 					onClick={() => props.onToggle?.()}
-					class="focus-ring grid size-7 place-items-center rounded-tile transition-colors duration-fast hover:bg-fill-strong"
+					class="focus-ring grid size-7 place-items-center rounded-tile transition-colors max-lg:size-11 duration-fast hover:bg-fill-strong"
 				>
 					{mark()}
 				</button>
@@ -428,7 +440,7 @@ export function SettingsProfileLink(props: {
 	return (
 		<a
 			href={props.href}
-			class="focus-ring flex min-w-0 items-center gap-3 rounded-kit-lg bg-surface p-3.5 ring-line"
+			class="focus-ring flex min-w-0 items-center gap-3 rounded-kit-lg bg-surface p-3.5 ring-line max-lg:phone-card max-lg:shadow-none"
 		>
 			<span class="shrink-0">{props.mark}</span>
 			<span class="flex min-w-0 flex-1 flex-col">
@@ -445,7 +457,7 @@ export function SettingsLinkGroup(props: { label: string; children: JSX.Element 
 	return (
 		<section class="flex flex-col gap-2">
 			<h2 class="px-1 font-normal text-caption text-fg-subtle">{props.label}</h2>
-			<div class="divide-y divide-line overflow-hidden rounded-kit-lg bg-surface ring-line">
+			<div class="divide-y divide-line overflow-hidden rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none">
 				{props.children}
 			</div>
 		</section>
@@ -485,12 +497,31 @@ export function CopyField(props: {
 	mono?: boolean;
 }): JSX.Element {
 	const [copied, setCopied] = createSignal(false);
+	let input: HTMLInputElement | undefined;
+	let reset: ReturnType<typeof setTimeout> | undefined;
+	onCleanup(() => clearTimeout(reset));
+	async function copy() {
+		const value = props.value;
+		try {
+			await navigator.clipboard.writeText(value);
+		} catch {
+			// The phone may refuse clipboard access. Select the value for native copy instead.
+			input?.focus();
+			input?.select();
+			return;
+		}
+		if (value !== props.value) return;
+		setCopied(true);
+		clearTimeout(reset);
+		reset = setTimeout(() => setCopied(false), 1400);
+	}
 	return (
 		<div class="flex h-kit-control min-w-0 items-center gap-2 rounded-control bg-fill pr-1 pl-3 ring-line">
 			<Show when={props.icon}>
 				<span class="shrink-0 text-fg-subtle">{props.icon}</span>
 			</Show>
 			<input
+				ref={(node) => (input = node)}
 				readonly
 				aria-label={props.label}
 				value={props.value}
@@ -500,11 +531,7 @@ export function CopyField(props: {
 			<button
 				type="button"
 				aria-label={copied() ? "Copied" : `Copy ${props.label}`}
-				onClick={() => {
-					void navigator.clipboard?.writeText(props.value);
-					setCopied(true);
-					setTimeout(() => setCopied(false), 1400);
-				}}
+				onClick={() => void copy()}
 				class="focus-ring grid size-kit-control-sm shrink-0 place-items-center rounded-tile text-fg-subtle hover:bg-fill-strong hover:text-fg"
 			>
 				<Show when={copied()} fallback={<CopyIcon class="size-4" />}>

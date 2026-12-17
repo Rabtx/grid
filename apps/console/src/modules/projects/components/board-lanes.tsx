@@ -1,3 +1,4 @@
+import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -52,7 +53,7 @@ const NO_TASKS: Task[] = [];
 type PendingMove = { number: number; status: TaskStatus; landed?: boolean };
 
 export function boardLaneId(id: string): string {
-	return `lane-${id}`;
+	return `lane-${encodeURIComponent(id)}`;
 }
 
 /**
@@ -62,6 +63,7 @@ export function boardLaneId(id: string): string {
  */
 export function BoardLanes(props: {
 	lanes: BoardLane[];
+	hideEmptyOnPhone?: boolean;
 	onActiveChange: (laneId: string) => void;
 	/** Ask for a new status (the "Add status" column) or a new name for one. */
 	onAddStatus?: () => void;
@@ -69,6 +71,7 @@ export function BoardLanes(props: {
 }): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
+	const location = useLocation();
 	// Read once, in one place: a fine pointer drags, everything else uses the card's menu.
 	const canDrag = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 	// Moves that are on their way to the API, laid over the workspace tasks so the board answers
@@ -130,7 +133,12 @@ export function BoardLanes(props: {
 		if (!token || !slug) return;
 
 		// Appended after whatever is already in the stage, counted with the moves in flight.
-		const position = nextPosition(movedTasks(), status);
+		// Position against every task, not just those visible under the current filters.
+		const allTasks = pending().reduce(
+			(tasks, move) => applyMove(tasks, move.number, move.status),
+			workspace.tasks(),
+		);
+		const position = nextPosition(allTasks, status);
 		setPending((moves) => [
 			...moves.filter((move) => move.number !== task.number),
 			{ number: task.number, status },
@@ -274,12 +282,13 @@ export function BoardLanes(props: {
 						return (
 							<BoardColumn
 								id={boardLaneId(lane().id)}
+								laneKey={lane().id}
 								title={lane().title}
 								icon={lane().icon()}
 								count={laneTasks().length}
+								hideOnPhone={props.hideEmptyOnPhone && laneTasks().length === 0}
 								highlight={dropTarget() === lane().id}
-								// Phones name the lane in the stage tabs above, so the header only shows from md.
-								headerFromMd
+								// The lane header also carries its add and status actions on touch.
 								action={
 									<>
 										<IconButton
@@ -382,7 +391,7 @@ export function BoardLanes(props: {
 													title={task.title}
 													label={`${task.key} ${task.title}, done${task.owner?.name ? `, ${task.owner.name}` : ""}`}
 													href={workspaceHref(
-														`/board/${workspace.activeSlug()}/tasks/${task.number}`,
+														`/board/${workspace.activeSlug()}/tasks/${task.number}${location.search}`,
 													)}
 													owner={<OwnerMark task={task} />}
 												/>

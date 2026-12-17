@@ -85,7 +85,7 @@ export function StatusDialog(props: {
 				</>
 			}
 		>
-			<div class="flex flex-col gap-5">
+			<div class="board-status-form flex flex-col gap-5">
 				<Field label="Name">
 					{(id) => (
 						<Input

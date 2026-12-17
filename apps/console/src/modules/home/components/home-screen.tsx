@@ -140,15 +140,14 @@ export function HomeScreen(): JSX.Element {
 					.join(" · ")}
 			</ShellSlot>
 
-			<div class="flex w-full flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
+			<div class="flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav
 					current="today"
 					today={needCount() === null ? undefined : summary(needCount(), 0)}
 					waiting={(needCount() ?? 0) > 0}
 				/>
-				{/* The greeting is the page's title on desktop; phones have it in their header. */}
-				<header class="hidden items-end justify-between gap-4 lg:flex">
-					<div class="flex min-w-0 flex-col gap-1">
+				<header class="flex min-w-0 flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4">
+					<div class="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
 						<Text as="h1" size="headline" tone="strong" weight="medium">
 							{auth.user() ? `${greeting(today())}, ${auth.user()?.username}` : greeting(today())}
 						</Text>
@@ -162,7 +161,11 @@ export function HomeScreen(): JSX.Element {
 							</Errored>
 						</Loading>
 					</div>
-					<Button size="sm" onClick={() => shell.setPaletteOpen(true, "ask")}>
+					<Button
+						size="sm"
+						class="max-lg:min-h-11 max-lg:phone-pill max-lg:px-4"
+						onClick={() => shell.setPaletteOpen(true, "ask")}
+					>
 						Ask Grid
 					</Button>
 				</header>

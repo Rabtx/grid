@@ -73,7 +73,7 @@ export function SessionTabs(props: {
 							</Show>
 						</>
 					}
-					triggerClass={menuTrigger({ width: "fill" })}
+					triggerClass={menuTrigger({ width: "full", class: "max-w-full justify-center" })}
 					groups={[
 						{
 							items: props.tabs.map((tab) => ({

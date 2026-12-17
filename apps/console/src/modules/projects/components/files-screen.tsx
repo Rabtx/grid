@@ -546,6 +546,7 @@ function FilesView(): JSX.Element {
 								}
 								href={href}
 								sourceHref={sourceHref()}
+								onCreate={(kind) => setCreating({ kind, in: dir() })}
 							/>
 						</Show>
 					}
@@ -670,6 +671,7 @@ function FolderView(props: {
 	href: (params: { file?: string; dir?: string }) => string;
 	/** The project's source control: commit, view changes, push (or start git). */
 	sourceHref: string;
+	onCreate: (kind: ProjectFile["kind"]) => void;
 }): JSX.Element {
 	const auth = useAuth();
 	const scope = () => {
@@ -677,6 +679,13 @@ function FolderView(props: {
 		return placementsStore.scopeOf(props.slug);
 	};
 	const [filter, setFilter] = createSignal("");
+	// The query describes this folder, not the next one opened from its results.
+	createEffect(
+		() => [props.slug, props.path] as const,
+		() => {
+			setFilter("");
+		},
+	);
 	const changeFor = (path: string) => props.changes.find((change) => change.path === path);
 	/** A file is mine by its own change or last commit; a folder by anything inside it. */
 	const mine = (entry: FolderEntry) =>
@@ -791,7 +800,7 @@ function FolderView(props: {
 
 	return (
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="mx-auto flex w-full max-w-4xl flex-col gap-4 px-gutter pt-4 pb-8 md:pt-10">
+			<div class="project-record mx-auto flex w-full max-w-4xl flex-col gap-4 px-gutter pt-4 pb-8 md:pt-10">
 				<header class="hidden items-center gap-3 md:flex">
 					<ProjectTile>
 						<EntryIcon name={props.name} folder open />
@@ -811,16 +820,51 @@ function FolderView(props: {
 					</div>
 				</header>
 
-				<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-					<SearchInput
-						icon={<SearchIcon />}
-						type="search"
-						value={filter()}
-						aria-label={`Filter files in ${props.name}`}
-						placeholder={`Filter files in ${props.name}`}
-						onInput={(event) => setFilter(event.currentTarget.value)}
-						class="min-w-0 flex-1"
-					/>
+				<Show when={props.path}>
+					<div class="lg:hidden">
+						<ButtonLink
+							href={props.href({ dir: parent(props.path) })}
+							icon={<ChevronRightIcon class="rotate-180" />}
+						>
+							Parent folder
+						</ButtonLink>
+					</div>
+				</Show>
+				<div class="project-tools flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
+					<div class="flex w-full min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
+						<SearchInput
+							icon={<SearchIcon />}
+							type="search"
+							value={filter()}
+							aria-label={`Filter files in ${props.name}`}
+							placeholder={`Filter files in ${props.name}`}
+							onInput={(event) => setFilter(event.currentTarget.value)}
+							class="min-w-0 flex-1"
+						/>
+						<span class="shrink-0 lg:hidden">
+							<Menu
+								label="Create in this folder"
+								title="Create in this folder"
+								trigger={<PlusIcon />}
+								triggerClass={iconButton({
+									size: "lg",
+									variant: "secondary",
+									class: "project-add",
+								})}
+								groups={[
+									{
+										items: [
+											{ id: "file", label: "New file", icon: <FileIcon /> },
+											{ id: "folder", label: "New folder", icon: <FolderIcon /> },
+										],
+									},
+								]}
+								onSelect={(id) => {
+									if (id === "file" || id === "folder") props.onCreate(id);
+								}}
+							/>
+						</span>
+					</div>
 					<Show when={props.inGit}>
 						<Segmented<FolderShow>
 							label="Show"
@@ -854,8 +898,8 @@ function FolderView(props: {
 					}
 				>
 					{/* Phones: what agents changed here, then what else is changed, then the folder. */}
-					<div class="flex flex-col md:hidden">
-						<Show when={props.show === "all" && byAgents().length > 0}>
+					<div class="project-file-list flex flex-col md:hidden">
+						<Show when={props.show === "all" && !filter().trim() && byAgents().length > 0}>
 							<div class="flex items-center justify-between px-1 pt-1 pb-1">
 								<p class="text-caption text-fg-subtle">Changed by agents</p>
 								<Button size="sm" variant="ghost" onClick={() => props.onShow("changed")}>
@@ -875,7 +919,7 @@ function FolderView(props: {
 							</For>
 							<div class="my-2 h-px bg-line" />
 						</Show>
-						<Show when={props.show === "all" && byHand().length > 0}>
+						<Show when={props.show === "all" && !filter().trim() && byHand().length > 0}>
 							<p class="px-1 pt-1 pb-1 text-caption text-fg-subtle">
 								Changed since the last commit
 							</p>
@@ -1313,7 +1357,7 @@ function FilePane(props: {
 		/>
 	);
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="project-record flex min-h-0 flex-1 flex-col">
 			{/* Where the file is, who last changed it, and how to look at it. */}
 			<div class="flex h-11 shrink-0 items-center gap-2 border-line border-b px-3 md:px-4">
 				<IconButton size="sm" label="Back to the folder" onClick={props.onBack} class="md:hidden">
@@ -1733,6 +1777,7 @@ function CreateDialog(props: {
 		>
 			<form
 				id="create-file-form"
+				class="project-sheet"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void create();

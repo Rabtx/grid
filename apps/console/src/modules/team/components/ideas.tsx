@@ -268,7 +268,7 @@ export function Ideas(props: { members: Member[] }) {
 								/>
 							}
 						>
-							<div class="divide-y divide-line">
+							<div class="divide-y divide-line max-lg:phone-card max-lg:px-3">
 								<For each={inTab(tab())} keyed={(item) => item.id}>
 									{(item) => (
 										<button
@@ -300,7 +300,7 @@ export function Ideas(props: { members: Member[] }) {
 							</div>
 						</Show>
 						<Show when={admin()}>
-							<div class="flex items-center gap-4 border-t border-line py-4">
+							<div class="flex items-center gap-4 border-t border-line py-4 max-lg:phone-card max-lg:p-4">
 								<div class="min-w-0 flex-1">
 									<h2 class="font-medium text-fg">Agent-only decisions</h2>
 									<p class="text-caption">

@@ -36,7 +36,7 @@ import { useAuth } from "@/modules/auth";
 import { draftsStore } from "@/modules/chat/stores/drafts";
 import { useWorkspace } from "@/modules/projects";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
-import { ShellSlot, useShell } from "@/modules/shell";
+import { ShellSlot } from "@/modules/shell";
 import { useWorkspaces } from "@/modules/workspaces";
 import { isAdmin } from "@/modules/workspaces/lib/members";
 import { workspacesService } from "@/modules/workspaces/services/workspaces.service";
@@ -81,7 +81,6 @@ function reason(cause: unknown, fallback: string): string {
  */
 export function PulseScreen(): JSX.Element {
 	const auth = useAuth();
-	const shell = useShell();
 	const navigate = useNavigate();
 	const workspaces = useWorkspaces();
 	const workspace = useWorkspace();
@@ -242,16 +241,20 @@ export function PulseScreen(): JSX.Element {
 				</div>
 			</ShellSlot>
 
-			<div class="flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5">
+			<div class="flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav current="pulse" pulse={pulseLine()} />
-				<header class="flex flex-wrap items-end justify-between gap-3 max-lg:hidden">
-					<div class="flex min-w-0 flex-col gap-1">
+				<header class="flex flex-wrap items-end justify-between gap-3">
+					<div class="hidden min-w-0 flex-col gap-1 lg:flex">
 						<Text as="h1" size="headline" tone="strong" weight="medium">
 							Pulse
 						</Text>
 						<Text size="body-lg">{subtitle()}</Text>
 					</div>
-					<Row gap={3}>
+					<Row
+						gap={3}
+						wrap
+						class="max-lg:w-full max-lg:justify-between max-lg:[&_fieldset]:phone-pill max-lg:[&_button]:min-h-11 max-lg:[&_button]:phone-pill"
+					>
 						<Segmented<string>
 							label="Period"
 							size="sm"
@@ -260,7 +263,8 @@ export function PulseScreen(): JSX.Element {
 							options={PERIODS}
 						/>
 						<Button size="sm" disabled={!view()} onClick={draftUpdate}>
-							Draft investor update
+							<span class="lg:hidden">Investor update</span>
+							<span class="hidden lg:inline">Draft investor update</span>
 						</Button>
 					</Row>
 				</header>
@@ -363,11 +367,6 @@ export function PulseScreen(): JSX.Element {
 										title="Runway"
 										action={
 											<Row gap={3}>
-												<Show when={!shell.desktop()}>
-													<Button size="sm" onClick={draftUpdate}>
-														Investor update
-													</Button>
-												</Show>
 												<Show when={isAdmin(workspaces.current()?.role)}>
 													<LinkButton onClick={() => setEditing(true)}>
 														{money_() ? "Edit" : "Set up"}

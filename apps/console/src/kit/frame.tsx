@@ -1,7 +1,7 @@
 import type { JSX } from "@solidjs/web";
 import { onSettled, Show } from "solid-js";
 
-import { BrandMark } from "./brand";
+import { BrandLogo, BrandMark } from "./brand";
 
 /**
  * The signed-in app: the sidebar on the sunken frame and the screen flush beside it under its
@@ -31,17 +31,59 @@ export function AppFrame(props: {
 }): JSX.Element {
 	onSettled(() => {
 		const html = document.documentElement;
+		const viewport = window.visualViewport;
+		const heightOf = () => viewport?.height ?? window.innerHeight;
+		let resting = heightOf();
+		let orientation = window.screen.orientation?.angle ?? 0;
+		let keyboardOpen = false;
+		let mounted = true;
 		const fit = () => {
-			const height = window.visualViewport?.height ?? window.innerHeight;
+			if (!mounted) return;
+			const height = heightOf();
 			html.style.setProperty("--app-height", `${height}px`);
+			// A focused tool button, an attached hardware keyboard, or tapping Back on Android
+			// while a field stays focused must not remove navigation. Some browsers resize the
+			// layout viewport and others only the visual viewport, so compare with the resting
+			// height before the field was focused. Ignore small address/tab bar movements.
+			const field = document.activeElement;
+			const typing =
+				field instanceof HTMLElement &&
+				field.closest("main") &&
+				field.matches(
+					'textarea:not([readonly]), input:not([readonly]):is(:not([type]), [type="text"], [type="search"], [type="email"], [type="url"], [type="tel"], [type="number"], [type="password"]), [contenteditable="true"]',
+				);
+			const angle = window.screen.orientation?.angle ?? 0;
+			if (angle !== orientation) {
+				orientation = angle;
+				resting = height;
+				keyboardOpen = false;
+			}
+			// Focus can move to Send, a picker or the app background before the software
+			// keyboard has actually retreated. Keep the layout still through that tap.
+			if (typing || keyboardOpen) resting = Math.max(resting, height, window.innerHeight);
+			keyboardOpen = Boolean(
+				(typing || keyboardOpen) &&
+				(!viewport || viewport.scale <= 1.01) &&
+				resting - height >= 100,
+			);
+			if (!typing && !keyboardOpen) resting = height;
+			html.toggleAttribute("data-phone-keyboard", keyboardOpen);
 		};
+		// Focusout can fire before document.activeElement points at the next control.
+		const focusChanged = () => queueMicrotask(fit);
+		document.addEventListener("focusin", focusChanged);
+		document.addEventListener("focusout", focusChanged);
 		fit();
 		const previous = html.style.overflow;
 		html.style.overflow = "hidden";
 		window.visualViewport?.addEventListener("resize", fit);
 		window.addEventListener("resize", fit);
 		return () => {
+			mounted = false;
+			document.removeEventListener("focusin", focusChanged);
+			document.removeEventListener("focusout", focusChanged);
 			html.style.overflow = previous;
+			html.removeAttribute("data-phone-keyboard");
 			html.style.removeProperty("--app-height");
 			window.visualViewport?.removeEventListener("resize", fit);
 			window.removeEventListener("resize", fit);
@@ -121,7 +163,17 @@ export function CanvasCorner(props: { side: "start" | "end"; children: JSX.Eleme
 export function AuthFrame(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<div class="flex min-h-dvh flex-col bg-surface-sunken pt-safe text-fg">
-			<main class="flex flex-1 flex-col justify-end md:items-center md:justify-center md:p-6">
+			<header class="mx-auto flex min-h-16 w-full max-w-xl items-center justify-between gap-4 px-5 py-3 md:hidden">
+				<BrandLogo />
+				<span
+					class="phone-plate phone-pill min-w-0 max-w-60 truncate px-3 py-1.5 text-caption text-fg-muted"
+					title={window.location.host}
+				>
+					<span class="sr-only">Grid server: </span>
+					{window.location.host}
+				</span>
+			</header>
+			<main class="mx-auto flex w-full min-w-0 max-w-xl flex-1 flex-col justify-end pt-4 md:max-w-none md:items-center md:justify-center md:p-6">
 				{props.children}
 			</main>
 			<footer class="hidden pb-6 text-center text-caption text-fg-muted md:block">
@@ -135,7 +187,7 @@ export function AuthFrame(props: { children: JSX.Element }): JSX.Element {
 export function AuthCard(props: { children: JSX.Element; wide?: boolean }): JSX.Element {
 	return (
 		<div
-			class={`surface-auth flex w-full flex-col gap-6 px-4 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] md:p-8 ${props.wide ? "md:max-w-lg" : "md:max-w-100"}`}
+			class={`surface-auth flex w-full min-w-0 flex-col gap-6 px-5 pt-7 pb-[max(2rem,env(safe-area-inset-bottom))] md:p-8 ${props.wide ? "md:max-w-lg" : "md:max-w-100"}`}
 		>
 			{props.children}
 		</div>
@@ -154,10 +206,10 @@ export function AuthHead(props: {
 	return (
 		<div class="flex flex-col items-start gap-6 md:items-center md:text-center">
 			<Show when={props.mark}>
-				<BrandMark class="size-10" />
+				<BrandMark class="hidden size-10 md:block" />
 			</Show>
 			<div class="flex flex-col gap-2">
-				<h1 class="font-medium text-fg text-headline">{props.title}</h1>
+				<h1 class="break-words font-medium text-fg text-headline">{props.title}</h1>
 				<p class="text-body-lg text-fg-muted">{props.children}</p>
 			</div>
 		</div>

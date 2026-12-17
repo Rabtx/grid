@@ -30,7 +30,7 @@ import {
 	PROJECT_SYMBOLS,
 	projectColor,
 } from "../lib/project-look";
-import { slugify } from "../lib/slug";
+import { availableProjectSlug } from "../lib/slug";
 import { foldersService } from "../services/folders.service";
 import { projectsService } from "../services/projects.service";
 
@@ -55,8 +55,10 @@ export function AddProjectSheet(): JSX.Element {
 	const [saving, setSaving] = createSignal(false);
 	// The machine the folder is on, and so where the project runs: this one unless picked.
 	const [machine, setMachine] = createSignal<string | null>(null);
+	let inspection = 0;
 
 	function close(): void {
+		inspection++;
 		workspace.setAddProjectOpen(false);
 		setFolder(null);
 		setError(null);
@@ -67,24 +69,27 @@ export function AddProjectSheet(): JSX.Element {
 	// A short name no other project uses: `app`, then `app-2`, `app-3`…
 	function uniqueSlug(name: string): string {
 		const taken = new Set(workspace.projects().map((project) => project.slug));
-		const base = slugify(name) || "project";
-		let slug = base;
-		for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
-		return slug;
+		return availableProjectSlug(name, taken);
 	}
 
 	async function pick(path: string): Promise<void> {
 		const token = auth.token();
 		if (!token) return;
+		const current = ++inspection;
+		const host = machine();
 		setError(null);
 		try {
-			const details = await foldersService.inspect(token, path, scopeFor(machine()));
+			const details = await foldersService.inspect(token, path, scopeFor(host));
+			if (current !== inspection || !workspace.addProjectOpen() || machine() !== host) return;
 			setFolder(details.path);
 			setName(details.name);
-			setSlug(slugify(details.name));
+			setSlugEdited(false);
+			setSlug(uniqueSlug(details.name));
 			setRepoUrl(details.repoUrl ?? "");
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Could not read that folder");
+			if (current === inspection && workspace.addProjectOpen() && machine() === host) {
+				setError(cause instanceof Error ? cause.message : "Could not read that folder");
+			}
 		}
 	}
 
@@ -122,7 +127,7 @@ export function AddProjectSheet(): JSX.Element {
 			onClose={close}
 			title={folder() ? "Add project" : "Choose the project's folder"}
 		>
-			<Stack gap={3} class="h-full min-h-0">
+			<Stack gap={3} class="project-sheet h-full min-h-0">
 				<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 				<Switch>
 					<Match when={!folder()}>
@@ -283,7 +288,7 @@ export function ChooseFolderSheet(): JSX.Element {
 			onClose={close}
 			title={`Folder for ${project()?.name ?? "this project"}`}
 		>
-			<Stack gap={3} class="h-full min-h-0">
+			<Stack gap={3} class="project-sheet h-full min-h-0">
 				<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 				<MachinePicker value={machine()} onChange={setMachine} />
 				<Show when={workspace.choosingFolderFor()}>
@@ -367,6 +372,7 @@ export function ProjectActionDialogs(): JSX.Element {
 			>
 				<form
 					id="rename-project-form"
+					class="project-sheet"
 					onSubmit={(event) => {
 						event.preventDefault();
 						const slug = action()?.slug;
@@ -483,7 +489,7 @@ export function ProjectLookSheet(): JSX.Element {
 				</>
 			}
 		>
-			<Stack gap={5}>
+			<Stack gap={5} class="project-sheet">
 				<Row gap={3}>
 					<div class="surface-well grid size-12 shrink-0 place-items-center">
 						<ProjectIcon project={preview()} running class="size-7" />

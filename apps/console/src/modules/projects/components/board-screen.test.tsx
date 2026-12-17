@@ -271,6 +271,26 @@ describe("BoardScreen", () => {
 		).not.toBeNull();
 	});
 
+	it("focuses a status form only when a person opens it and removes it on cancel", async () => {
+		await settle();
+		const sheet = () =>
+			container.querySelector<HTMLDialogElement>('dialog[aria-label="Add a status"]');
+		expect(sheet()).toBeNull();
+		container
+			.querySelector<HTMLButtonElement>(
+				'nav[aria-label="Board lanes"] button[aria-label="Add a status"]',
+			)
+			?.click();
+		await settle();
+		expect(sheet()?.open).toBe(true);
+		expect(document.activeElement).toBe(sheet()?.querySelector("input"));
+		[...(sheet()?.querySelectorAll("button") ?? [])]
+			.find((button) => button.textContent?.trim() === "Cancel")
+			?.click();
+		await settle();
+		expect(sheet()).toBeNull();
+	});
+
 	it("shows 'No tasks' in empty columns", async () => {
 		await settle();
 
@@ -326,6 +346,46 @@ describe("BoardScreen", () => {
 		const cards = container.querySelectorAll("article");
 		expect(cards).toHaveLength(1);
 		expect(cards[0].textContent).toContain("Second task ready for work");
+	});
+
+	it("keeps the same phone search field mounted after no results, and tabs jump to matching stages", async () => {
+		await settle();
+		const input = container.querySelector<HTMLInputElement>('input[aria-label="Search tasks"]');
+		expect(input).toBeInstanceOf(HTMLInputElement);
+		if (!input) return;
+		input.focus();
+		input.value = "no-such-card";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await settle();
+		expect(container.textContent).toContain("No tasks match these filters");
+		expect(container.querySelector('input[aria-label="Search tasks"]')).toBe(input);
+		input.value = "second";
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+		await settle();
+		const tabs = container.querySelectorAll('nav[aria-label="Board lanes"] button[aria-controls]');
+		expect(Array.from(tabs, (tab) => tab.getAttribute("aria-controls"))).toEqual(["lane-ready"]);
+		expect(document.activeElement).toBe(input);
+	});
+
+	it("gives owner lanes with spaces and quotes valid DOM targets", async () => {
+		board[0] = { ...board[0], owner: { kind: "human", name: 'Robin "QA" Chen' } };
+		await settle();
+		container.querySelector<HTMLButtonElement>('button[aria-label="Board view"]')?.click();
+		await settle();
+		const byOwner = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+			(button) => button.textContent?.trim() === "By owner",
+		);
+		byOwner?.click();
+		await settle();
+		const tab = [
+			...container.querySelectorAll<HTMLButtonElement>(
+				'nav[aria-label="Board lanes"] button[aria-controls]',
+			),
+		].find((item) => item.textContent?.includes('Robin "QA" Chen'));
+		const id = tab?.getAttribute("aria-controls");
+		expect(id).toBeTruthy();
+		expect(id).not.toMatch(/\s/);
+		expect(document.getElementById(id ?? "")?.dataset.lane).toBe('human:Robin "QA" Chen');
 	});
 
 	it("shows the filtered empty state and restores every task", async () => {

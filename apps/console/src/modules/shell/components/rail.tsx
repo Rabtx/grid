@@ -69,13 +69,13 @@ export const VIEWS: readonly Destination[] = [
 	{
 		label: "Files",
 		icon: () => <FileIcon />,
-		href: (slug) => (slug ? `/files/${slug}` : "/board"),
+		href: (slug) => (slug ? `/files/${slug}` : "/files"),
 		match: "/files",
 	},
 	{
 		label: "Notes",
 		icon: () => <NoteIcon />,
-		href: (slug) => (slug ? `/notes/${slug}` : "/board"),
+		href: (slug) => (slug ? `/notes/${slug}` : "/notes"),
 		match: "/notes",
 	},
 	{
@@ -89,21 +89,21 @@ export const VIEWS: readonly Destination[] = [
 		label: "Pull requests",
 		more: true,
 		icon: () => <PullRequestIcon />,
-		href: (slug) => (slug ? `/pulls/${slug}` : "/board"),
+		href: (slug) => (slug ? `/pulls/${slug}` : "/pulls"),
 		match: "/pulls",
 	},
 	{
 		label: "Ship",
 		more: true,
 		icon: () => <CloudIcon />,
-		href: (slug) => (slug ? `/ship/${slug}` : "/board"),
+		href: (slug) => (slug ? `/ship/${slug}` : "/ship"),
 		match: "/ship",
 	},
 	{
 		label: "Operate",
 		more: true,
 		icon: () => <AlertIcon />,
-		href: (slug) => (slug ? `/operate/${slug}` : "/board"),
+		href: (slug) => (slug ? `/operate/${slug}` : "/operate"),
 		match: "/operate",
 	},
 	{

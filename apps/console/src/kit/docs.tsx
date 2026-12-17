@@ -11,7 +11,10 @@ export function Specimen(props: {
 	class?: string;
 }): JSX.Element {
 	return (
-		<div class={`surface-card flex flex-col gap-3 p-4 ${props.class ?? ""}`}>
+		// An intentionally wide sample (a table or code diff) scrolls inside its own card, not the gallery.
+		<div
+			class={`surface-card flex min-w-0 flex-col gap-3 overflow-x-auto overscroll-x-contain p-4 md:overflow-visible ${props.class ?? ""}`}
+		>
 			<p class="text-caption text-fg-subtle">{props.label}</p>
 			{props.children}
 		</div>

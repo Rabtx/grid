@@ -201,7 +201,7 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 									/>
 								}
 							>
-								<div class="flex min-w-0 flex-col gap-3 md:flex-row md:items-center">
+								<div class="flex min-w-0 flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
 									<div class="min-w-0 flex-1">
 										<Select
 											label="Log source"
@@ -218,6 +218,7 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 											]}
 										/>
 									</div>
+									<span class="shrink-0 md:hidden">{add()}</span>
 									<Show when={active()}>
 										{(source) => (
 											<IconButton

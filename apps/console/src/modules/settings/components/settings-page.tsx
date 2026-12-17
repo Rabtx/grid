@@ -15,7 +15,7 @@ import {
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useWorkspaces } from "@/modules/workspaces";
-import { ShellSlot } from "@/modules/shell";
+import { ShellSlot, useShell } from "@/modules/shell";
 
 /**
  * One settings page (Figma 24 · Settings): "Settings / Profile" in the top bar with "Saved
@@ -39,6 +39,7 @@ export function SettingsPage(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	const navigate = useNavigate();
+	const shell = useShell();
 	const workspaces = useWorkspaces();
 	return (
 		<div class="flex min-h-0 flex-1 flex-col">
@@ -90,6 +91,13 @@ export function SettingsPage(props: {
 				</IconButton>
 			</ShellSlot>
 			<SettingsColumn title={props.title} description={props.description}>
+				{/* The phone header has room for Back and the page menu. Actions like New key,
+				    Add skill, and audit filters belong in the page on the same small screen. */}
+				<Show when={!shell.desktop() && props.actions}>
+					{(actions) => (
+						<div class="flex min-w-0 flex-wrap items-center justify-end gap-2">{actions()}</div>
+					)}
+				</Show>
 				{props.children}
 			</SettingsColumn>
 		</div>

@@ -1,0 +1,56 @@
+/* One input and one set of real actions throughout. At rest the team room is a single,
+   thumb-height pill. Focus, a quoted reply, a recipient or a draft opens the writing surface. */
+@media (width < 64rem) {
+	.team-room-compose textarea {
+		field-sizing: content;
+		max-height: min(8rem, 26dvh);
+	}
+	.team-room-compose .team-room-target button[aria-haspopup] {
+		min-height: 2.75rem;
+	}
+	.team-room-compose[data-compact]:not([data-writing]):not(:has([aria-expanded="true"])) {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr) auto;
+		align-items: center;
+		gap: 0.125rem;
+		padding: 0.25rem;
+		border-radius: var(--kit-radius-pill);
+		:root:not([data-corners="soft"], [data-corners="square"]) & {
+			border-radius: 9999px;
+		}
+		textarea {
+			grid-row: 1;
+			grid-column: 2;
+			height: 2.75rem;
+			min-height: 2.75rem;
+			max-height: 2.75rem;
+			padding-block: 0;
+			line-height: 2.75rem;
+			text-align: center;
+			overflow: hidden;
+		}
+		.team-room-tools { display: contents; }
+		.team-room-target, .team-room-no-recipient {
+			grid-row: 1;
+			grid-column: 1;
+			display: grid;
+			width: 2.75rem;
+			height: 2.75rem;
+			place-items: center;
+		}
+		.team-room-target button[aria-haspopup] {
+			display: grid;
+			width: 2.75rem;
+			height: 2.75rem;
+			padding: 0;
+			place-items: center;
+			color: var(--kit-fg);
+			background: none;
+			box-shadow: none;
+		}
+		.team-room-target button[aria-haspopup] > * { display: none; }
+		.team-room-target { position: relative; }
+		.team-room-at { display: grid; }
+		.team-room-end { grid-row: 1; grid-column: 3; }
+	}
+}

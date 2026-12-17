@@ -771,7 +771,7 @@ html[data-motion="reduced"] *::after {
 	/* AppFrame already follows the visual viewport. When the keyboard is in use
 	   the composer gets the bottom edge, rather than leaving buttons behind it. */
 	@media (pointer: coarse) {
-		main:has(.first-prompt:focus-within, .phone-search:focus-within, form:focus-within textarea) + .phone-dock {
+		html[data-phone-keyboard] .phone-dock {
 			display: none;
 		}
 	}

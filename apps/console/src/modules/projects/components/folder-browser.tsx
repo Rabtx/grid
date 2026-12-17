@@ -39,17 +39,27 @@ export function FolderBrowser(props: {
 	const [listing, setListing] = createSignal<FolderListing | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
 	const [typed, setTyped] = createSignal("");
+	const [opening, setOpening] = createSignal(false);
+	let request = 0;
 
-	async function open(path?: string): Promise<void> {
+	async function open(path?: string): Promise<"opened" | "failed" | "superseded"> {
 		const token = auth.token();
-		if (!token) return;
+		if (!token) return "superseded";
+		const turn = ++request;
+		setOpening(true);
 		setError(null);
 		try {
 			const next = await foldersService.list(token, path, props.scope ?? "");
+			if (turn !== request) return "superseded";
 			setListing(next);
 			setTyped(shortPath(next.path, next.home));
+			return "opened";
 		} catch (cause) {
+			if (turn !== request) return "superseded";
 			setError(cause instanceof Error ? cause.message : "Could not open that folder");
+			return "failed";
+		} finally {
+			if (turn === request) setOpening(false);
 		}
 	}
 
@@ -58,8 +68,8 @@ export function FolderBrowser(props: {
 	const start = untrack(() => props.start);
 	onSettled(() => {
 		// The usual place for code first; home when there is no such folder.
-		void open(start ?? "~/Projects").then(() => {
-			if (!listing()) void open("~");
+		void open(start ?? "~/Projects").then((result) => {
+			if (result === "failed" && start !== "~") void open("~");
 		});
 	});
 
@@ -89,11 +99,13 @@ export function FolderBrowser(props: {
 			<Show
 				when={listing()}
 				fallback={
-					<Stack gap={1.5}>
-						<Skeleton class="h-10" />
-						<Skeleton class="h-10" />
-						<Skeleton class="h-10" />
-					</Stack>
+					<Show when={!error()}>
+						<Stack gap={1.5}>
+							<Skeleton class="h-10" />
+							<Skeleton class="h-10" />
+							<Skeleton class="h-10" />
+						</Stack>
+					</Show>
 				}
 			>
 				{(current) => (
@@ -134,9 +146,12 @@ export function FolderBrowser(props: {
 							variant="primary"
 							size="lg"
 							class="w-full"
+							disabled={opening() || !!error()}
 							onClick={() => props.onPick(current().path)}
 						>
-							{props.actionLabel} {shortPath(current().path, current().home)}
+							{opening()
+								? "Opening folder…"
+								: `${props.actionLabel} ${shortPath(current().path, current().home)}`}
 						</Button>
 					</>
 				)}

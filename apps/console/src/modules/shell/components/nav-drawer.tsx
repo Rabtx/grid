@@ -25,11 +25,13 @@ import { threadsStore } from "@/modules/chat/stores/threads";
 import { placementsStore } from "@/modules/environments";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
+import { useTerminalAccess } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
 
 import { AccountMenu } from "./account-menu";
-import { PHONE_LINKS } from "./phone-dock";
+import { PHONE_LINKS, phoneSection } from "./phone-dock";
+import { phoneTools } from "./phone-tools";
 import { sectionTitle, Sidebar } from "./sidebar";
 
 /** The active project's latest conversations. Never ask the local runner for a remote project's threads. */
@@ -99,6 +101,13 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 	const shell = useShell();
 	const workspace = useWorkspace();
 	const location = useLocation();
+	const selected = () =>
+		location.pathname === "/inbox" ? "/inbox" : phoneSection(location.pathname);
+	const terminals = useTerminalAccess();
+	const pinned = () =>
+		phoneTools(terminals()).filter(
+			(tool) => shell.phonePins.items().includes(tool.match) && tool.match !== "/inbox",
+		);
 	const [page, setPage] = createSignal<"navigation" | "projects" | "panel">("navigation");
 	const close = () => {
 		shell.setDrawerOpen(false);
@@ -155,8 +164,14 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 										<a
 											href={workspaceHref(item.path)}
 											onClick={close}
-											aria-current={location.pathname === item.path ? "page" : undefined}
-											class="phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2 text-title hover:bg-fill-strong active:bg-selection"
+											aria-current={
+												location.pathname === item.path
+													? "page"
+													: selected() === item.path
+														? "location"
+														: undefined
+											}
+											class={`phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2 text-title hover:bg-fill-strong active:bg-selection ${selected() === item.path ? "bg-selection" : ""}`}
 										>
 											{item.icon()}
 											{item.label}
@@ -170,6 +185,30 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 									)}
 								</For>
 							</nav>
+							<Show when={pinned().length > 0}>
+								<nav aria-label="Pinned tools" class="mt-4">
+									<h2 class="pb-1 text-ui font-medium text-fg-muted">Pinned</h2>
+									<div class="flex flex-wrap gap-2">
+										<For each={pinned()}>
+											{(tool) => (
+												<a
+													href={workspaceHref(tool.href(workspace.currentSlug()))}
+													onClick={close}
+													aria-current={
+														location.pathname === tool.match ||
+														location.pathname.startsWith(`${tool.match}/`)
+															? "location"
+															: undefined
+													}
+													class="phone-plate phone-pill focus-ring flex min-h-11 max-w-full items-center gap-2 px-3 text-ui font-medium hover:bg-fill-strong"
+												>
+													{tool.icon()} <span class="min-w-0 truncate">{tool.label}</span>
+												</a>
+											)}
+										</For>
+									</div>
+								</nav>
+							</Show>
 							<Show when={props.content || shell.panel()}>
 								<button
 									type="button"

@@ -13,14 +13,16 @@ export const PHONE_LINKS = [
 	{ label: "More", path: "/home/more", icon: () => <AppsIcon class="size-6" /> },
 ];
 
+/** Where the current screen belongs, even when it is deeper than the dock's link. */
+export function phoneSection(path: string): string {
+	if (path === "/team" || path.startsWith("/team/")) return "/team";
+	if (path === "/home" || path === "/home/pulse" || path === "/chat" || path.startsWith("/chat/"))
+		return "/home";
+	return "/home/more";
+}
+
 export function PhoneDock(): JSX.Element {
 	const location = useLocation();
-	const current = () => {
-		const path = location.pathname;
-		if (path === "/team" || path.startsWith("/team/")) return "/team";
-		if (path === "/home" || path === "/home/pulse" || path.startsWith("/chat")) return "/home";
-		return "/home/more";
-	};
 
 	return (
 		<nav aria-label="Main" class="phone-dock shrink-0 pb-safe">
@@ -33,7 +35,7 @@ export function PhoneDock(): JSX.Element {
 							aria-current={
 								location.pathname === item.path
 									? "page"
-									: current() === item.path
+									: phoneSection(location.pathname) === item.path
 										? "location"
 										: undefined
 							}

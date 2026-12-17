@@ -1,3 +1,5 @@
+import "./board-mobile.css";
+
 import type { JSX } from "@solidjs/web";
 import { For, onSettled, Show } from "solid-js";
 
@@ -72,7 +74,7 @@ export function TaskCard(props: {
 	meta?: string;
 	labels?: readonly string[];
 	agent?: boolean;
-	/** Row actions for pointers (a ⋯ menu); touch uses `onMenuAt`. */
+	/** Row actions: shown on touch, and on pointer hover or keyboard focus. */
 	actions?: JSX.Element;
 	onMenuAt?: (point: MenuPoint) => void;
 	/** Drag and drop, where the pointer can do it. */
@@ -98,7 +100,7 @@ export function TaskCard(props: {
 		props.statusIcon ??
 		(props.status ? <TaskStatus status={props.status} class="size-3.5" /> : null);
 	const body = () => (
-		<article class="flex flex-col gap-2.5 p-3">
+		<article class="flex flex-col gap-3 p-4 md:gap-2.5 md:p-3">
 			<Show when={props.labels?.length || props.agent || props.tag}>
 				<div class="flex flex-wrap gap-1.5">
 					<Show when={props.agent}>
@@ -134,6 +136,9 @@ export function TaskCard(props: {
 					{props.ownerMark}
 				</Show>
 				<span class="shrink-0 font-mono">{props.id}</span>
+				<Show when={owner()}>
+					{(name) => <span class="min-w-0 truncate md:hidden">{name()}</span>}
+				</Show>
 				<Show when={props.meta}>
 					<span class="ml-auto min-w-0 truncate font-mono" title={props.meta}>
 						{props.meta}
@@ -143,7 +148,7 @@ export function TaskCard(props: {
 		</article>
 	);
 	const SURFACE =
-		"surface-card focus-ring block w-full rounded-kit-xl text-left transition-[box-shadow,transform] duration-fast hover:shadow-lift-hover active:scale-[0.98]";
+		"board-card surface-card focus-ring block w-full rounded-kit-xl text-left transition-[box-shadow,transform] duration-fast hover:shadow-lift-hover active:scale-[0.98]";
 	return (
 		<div
 			ref={(el) => {
@@ -176,7 +181,7 @@ export function TaskCard(props: {
 				</a>
 			</Show>
 			<Show when={props.actions}>
-				<div class="absolute top-2 right-2 opacity-0 transition-opacity duration-fast group-hover/card:opacity-100 focus-within:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:opacity-0">
+				<div class="board-card-actions absolute top-1 right-1 transition-opacity duration-fast md:top-2 md:right-2 md:pointer-fine:opacity-0 md:group-hover/card:opacity-100 md:focus-within:opacity-100">
 					{props.actions}
 				</div>
 			</Show>
@@ -198,11 +203,15 @@ export function BoardColumn(props: {
 	highlight?: boolean;
 	/** Hide the header on phones (the stage tabs name it). */
 	headerFromMd?: boolean;
+	/** While filtering, phones skip empty columns instead of making users swipe to the result. */
+	hideOnPhone?: boolean;
 	/** Content before the cards: an inline add. */
 	top?: JSX.Element;
 	/** Content after the cards: "Add a task", "Show 2 more". */
 	bottom?: JSX.Element;
 	id?: string;
+	/** The original lane key; its DOM ID is escaped when an owner has punctuation or spaces. */
+	laneKey?: string;
 	onDragOver?: (event: DragEvent) => void;
 	onDragLeave?: (event: DragEvent) => void;
 	onDrop?: (event: DragEvent) => void;
@@ -211,9 +220,9 @@ export function BoardColumn(props: {
 	return (
 		<section
 			id={props.id}
-			data-lane={props.id?.replace(/^lane-/, "")}
+			data-lane={props.laneKey ?? props.id?.replace(/^lane-/, "")}
 			aria-label={props.title}
-			class="flex min-h-0 w-full shrink-0 snap-start snap-always flex-col md:w-auto md:min-w-64 md:flex-1 md:basis-0"
+			class={`board-lane min-h-0 w-full shrink-0 snap-start snap-always flex-col md:w-auto md:min-w-64 md:flex-1 md:basis-0 ${props.hideOnPhone ? "hidden md:flex" : "flex"}`}
 		>
 			<div
 				onDragOver={(event) => props.onDragOver?.(event)}
@@ -322,7 +331,7 @@ export function DoneRow(props: {
 		<a
 			href={props.href}
 			aria-label={props.label ?? props.title}
-			class="surface-card focus-ring flex h-11 min-w-0 items-center gap-2.5 rounded-control-xl px-3 text-body text-fg transition-shadow duration-fast hover:shadow-lift-hover"
+			class="board-card surface-card focus-ring flex h-11 min-w-0 items-center gap-2.5 rounded-control-xl px-3 text-body text-fg transition-shadow duration-fast hover:shadow-lift-hover"
 		>
 			<span class="shrink-0 text-success [&_svg]:size-3.5">
 				<svg

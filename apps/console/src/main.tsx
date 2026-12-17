@@ -11,6 +11,7 @@ import { loadFileIcons } from "./lib/file-icons";
 import { installTouchGuards } from "./lib/touch-guards";
 import { registerServiceWorker } from "./pwa/register";
 import "./styles/global.css";
+import "./modules/projects/project-mobile.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html is missing the #root element");

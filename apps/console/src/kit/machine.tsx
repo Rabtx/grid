@@ -36,7 +36,7 @@ export function MachineCard(props: {
 	return (
 		<section
 			aria-label={props.name}
-			class="flex min-w-0 flex-col overflow-hidden rounded-kit-lg bg-surface ring-line"
+			class="flex min-w-0 flex-col overflow-hidden rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none"
 		>
 			<div class="flex min-w-0 items-center gap-3 p-4">
 				<span class="grid size-10 shrink-0 place-items-center rounded-control-lg tint-success [&_svg]:size-5">
@@ -70,9 +70,9 @@ export function MachineCard(props: {
 				</For>
 			</div>
 			<Show when={props.footer || props.action}>
-				<div class="flex min-w-0 items-center justify-between gap-3 bg-fill px-4 py-2.5 text-caption text-fg-muted [&_img]:size-3.5 [&_svg]:size-3.5">
+				<div class="flex min-w-0 flex-wrap items-center justify-between gap-3 bg-fill lg:flex-nowrap px-4 py-2.5 text-caption text-fg-muted [&_img]:size-3.5 [&_svg]:size-3.5">
 					<span class="flex min-w-0 items-center gap-1.5 truncate">{props.footer}</span>
-					<span class="shrink-0 max-md:hidden">{props.action}</span>
+					<span class="shrink-0">{props.action}</span>
 				</div>
 			</Show>
 		</section>

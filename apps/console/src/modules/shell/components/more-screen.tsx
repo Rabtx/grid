@@ -4,7 +4,6 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { CheckIcon, CloseIcon, Count, SearchIcon, SettingsIcon, StarIcon } from "@/kit";
 import { attachContextMenu } from "@/kit/context-menu";
-import { accountStorage } from "@/lib/account-storage";
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
@@ -13,9 +12,9 @@ import { useTerminalAccess } from "@/modules/workspaces";
 
 import { ShellSlot, useShell } from "../context/shell-context";
 
-import { type Destination, VIEWS } from "./rail";
+import { phoneTools } from "./phone-tools";
+import type { Destination } from "./rail";
 
-const PINS = "grid.mobile.pins";
 const COLORS: Record<string, string> = {
 	"/inbox": "text-warning",
 	"/chat": "text-link",
@@ -27,17 +26,10 @@ const COLORS: Record<string, string> = {
 	"/ship": "text-link",
 	"/operate": "text-warning",
 	"/automations": "phone-automation",
+	"/memory": "phone-automation",
+	"/agents": "text-link",
+	"/machines": "text-success",
 };
-
-function readPins(): string[] {
-	try {
-		const saved: unknown = JSON.parse(accountStorage.get(PINS) ?? "[]");
-		return Array.isArray(saved) ? saved.filter((key) => typeof key === "string") : [];
-	} catch {
-		// Invalid or unavailable device storage should not cost access to any destination.
-		return [];
-	}
-}
 
 /** The phone's launcher is a workspace page: Back, reload, and resizing keep their usual meaning. */
 export function MoreScreen(): JSX.Element {
@@ -45,29 +37,27 @@ export function MoreScreen(): JSX.Element {
 	const workspace = useWorkspace();
 	const navigate = useNavigate();
 	const terminals = useTerminalAccess();
-	const [pins, setPins] = createSignal(readPins());
+	const pins = shell.phonePins.items;
 	const [editing, setEditing] = createSignal(false);
 	const [query, setQuery] = createSignal("");
 	const [announcement, setAnnouncement] = createSignal("");
 	const results = createMemo(() => {
-		const term = query().trim().toLowerCase();
-		// Home and Team have their own dock buttons. Never reveal hidden tools through a saved pin.
-		const views = VIEWS.filter(
-			(view) =>
-				view.match !== "/home" &&
-				view.match !== "/team" &&
-				(view.match !== "/terminal" || terminals()) &&
-				view.label.toLowerCase().includes(term),
-		);
+		const views = phoneTools(terminals(), query());
 		const pinned = (view: Destination) => pins().includes(view.match);
 		return [...views.filter(pinned), ...views.filter((view) => !pinned(view))];
 	});
+	const group = (index: number) => {
+		if (query().trim() || !results().some((tool) => pins().includes(tool.match))) return null;
+		if (index === 0) return "Pinned";
+		const list = results();
+		return pins().includes(list[index - 1].match) && !pins().includes(list[index].match)
+			? "All tools"
+			: null;
+	};
 
 	const toggle = (view: Destination) => {
 		const pinned = pins().includes(view.match);
-		const next = pinned ? pins().filter((key) => key !== view.match) : [...pins(), view.match];
-		accountStorage.set(PINS, JSON.stringify(next));
-		setPins(next);
+		shell.phonePins.toggle(view.match);
 		setAnnouncement(`${view.label} ${pinned ? "unpinned" : "pinned to the top"}`);
 	};
 
@@ -117,19 +107,26 @@ export function MoreScreen(): JSX.Element {
 								</p>
 							}
 						>
-							{(view) => (
-								<ToolTile
-									view={view}
-									pinned={pins().includes(view.match)}
-									editing={editing()}
-									onToggle={() => toggle(view)}
-									onPress={() => {
-										pressed = view;
-									}}
-									onOpen={(event) => {
-										if (!event.detail || pressed === view) open(view);
-									}}
-								/>
+							{(view, index) => (
+								<>
+									<Show when={group(index())}>
+										{(label) => (
+											<h2 class="col-span-2 text-ui font-medium text-fg-muted">{label()}</h2>
+										)}
+									</Show>
+									<ToolTile
+										view={view}
+										pinned={pins().includes(view.match)}
+										editing={editing()}
+										onToggle={() => toggle(view)}
+										onPress={() => {
+											pressed = view;
+										}}
+										onOpen={(event) => {
+											if (!event.detail || pressed === view) open(view);
+										}}
+									/>
+								</>
 							)}
 						</For>
 					</div>

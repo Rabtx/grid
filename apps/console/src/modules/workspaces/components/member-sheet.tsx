@@ -88,7 +88,7 @@ export function MemberSheet(props: {
 				</Show>
 			}
 		>
-			<Stack gap={4}>
+			<Stack gap={4} class="project-sheet">
 				<Show when={props.error}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 				<Row gap={3}>
 					<Avatar name={memberName(props.member)} size="lg" />

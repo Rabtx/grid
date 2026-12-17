@@ -8,7 +8,6 @@ import {
 	Button,
 	ChatIcon,
 	CheckIcon,
-	CloseIcon,
 	EmptyState,
 	ExternalIcon,
 	FeedGroup,
@@ -23,6 +22,7 @@ import {
 	InfoStrip,
 	RestoreIcon,
 	Segmented,
+	Select,
 	Skeleton,
 	SpinnerIcon,
 	Text,
@@ -298,9 +298,10 @@ export function InboxScreen(): JSX.Element {
 							label="Show"
 							block
 							value={view()}
-							onChange={(next) =>
-								setSearch({ view: next === "needs" ? undefined : next, project: undefined })
-							}
+							onChange={(next) => {
+								stopSelecting();
+								setSearch({ view: next === "needs" ? undefined : next, project: undefined });
+							}}
 							options={VIEWS.map((v) => ({
 								value: v.value,
 								label: v.value === "all" ? "All" : v.label,
@@ -309,17 +310,25 @@ export function InboxScreen(): JSX.Element {
 							}))}
 						/>
 						{/* Phones: the bar has no room for the page's actions, so they sit over the list. */}
-						<div class="flex items-center gap-2 lg:hidden">
-							<Show when={project()}>
-								{(slug) => (
-									<Button
-										size="sm"
-										icon={<CloseIcon size="sm" />}
-										onClick={() => setSearch({ project: undefined })}
-									>
-										{slug()}
-									</Button>
-								)}
+						<div class="flex min-w-0 flex-wrap items-center gap-2 lg:hidden">
+							<Show when={projects().length > 0 || project()}>
+								<Select
+									label="Filter inbox by project"
+									look="pill"
+									value={project() ?? ""}
+									groups={[
+										{
+											options: [
+												{ value: "", label: "All projects", icon: <FolderIcon /> },
+												...projects().map((entry) => ({ value: entry.slug, label: entry.slug })),
+											],
+										},
+									]}
+									onChange={(slug) => {
+										stopSelecting();
+										setSearch({ project: slug || undefined });
+									}}
+								/>
 							</Show>
 							<span class="flex-1" />
 							<Show when={!selecting() && shown().length > 0}>
@@ -337,6 +346,18 @@ export function InboxScreen(): JSX.Element {
 									}}
 								>
 									Mark all done
+								</Button>
+							</Show>
+							<Show when={view() === "done" && !project() && shown().length > 0 && !selecting()}>
+								<Button
+									size="sm"
+									variant="ghost"
+									onClick={() => {
+										const token = auth.token();
+										if (token) void inboxStore.clearDone(token);
+									}}
+								>
+									Clear done
 								</Button>
 							</Show>
 							<IconButton
@@ -443,7 +464,10 @@ export function InboxScreen(): JSX.Element {
 						>
 							<For each={days()}>
 								{(label, index) => (
-									<section aria-label={label} class="flex flex-col gap-0.5">
+									<section
+										aria-label={label}
+										class="flex flex-col gap-0.5 max-lg:phone-card max-lg:mb-3 max-lg:px-1 max-lg:pb-1"
+									>
 										<FeedGroup first={index() === 0}>{label}</FeedGroup>
 										<For each={byDay().get(label) ?? []}>
 											{(item) => (

@@ -282,7 +282,7 @@ export function PullDocument(props: {
 	};
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="project-record flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="crumb">#{props.number}</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={pull()}>

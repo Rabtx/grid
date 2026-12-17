@@ -20,6 +20,8 @@ import { dictation, insertIntoField, MicButton, registerDictationTarget } from "
 import {
 	AttachIcon,
 	Attachment,
+	Button,
+	ChevronDownIcon,
 	CameraIcon,
 	CheckIcon,
 	EditIcon,
@@ -73,6 +75,13 @@ const PLACEHOLDER = "Ask, build, / for commands, @ for references…";
 
 /** How many lines the field grows to before it scrolls. */
 const MAX_LINES = 5;
+
+// A tap must activate the button on release, not focus the toolbar first: that can
+// resize the keyboard viewport (and move the button out from under the finger).
+// Mouse, keyboard and assistive-technology activation retain their usual behavior.
+function keepTouchFocus(event: PointerEvent): void {
+	if (event.pointerType === "touch" && event.isPrimary) event.preventDefault();
+}
 
 const isTouchDevice = () => {
 	if (typeof window === "undefined") return false;
@@ -148,6 +157,9 @@ export function Composer(props: {
 	// Unsent text is written to this device a moment after typing stops, and at once when the
 	// composer goes (another chat) or the page does (closing the app).
 	let keptFor = untrack(() => props.draftKey);
+	// An upload or async send may settle after a project switch. Its result belongs to
+	// the draft it started from, never the writing surface that replaced it.
+	let draftGeneration = 0;
 	let keepTimer: ReturnType<typeof setTimeout> | undefined;
 	function keepNow(): void {
 		if (keepTimer) clearTimeout(keepTimer);
@@ -179,6 +191,14 @@ export function Composer(props: {
 			if (key === keptFor) return;
 			keepNow();
 			keptFor = key;
+			draftGeneration++;
+			untrack(clearFiles);
+			setProjectFiles([]);
+			setFileError(null);
+			setPreviewTarget(null);
+			setProjectPickerOpen(false);
+			setSettingsOpen(false);
+			setSending(false);
 			const text = key ? composerDrafts.read(key) : "";
 			setDraft(text);
 			if (textarea) {
@@ -188,6 +208,11 @@ export function Composer(props: {
 		},
 	);
 	const [sending, setSending] = createSignal(false);
+	const [settingsOpen, setSettingsOpen] = createSignal(false);
+	const dockContent = createMemo(() => props.dock);
+	const settingsId = createUniqueId();
+	const hasSendKey = () =>
+		typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
 	const [files, setFiles] = createSignal<AttachedFile[]>([]);
 	const [projectFiles, setProjectFiles] = createSignal<string[]>([]);
 	const [fileError, setFileError] = createSignal<string | null>(null);
@@ -594,7 +619,10 @@ export function Composer(props: {
 
 	async function send(steer = false): Promise<void> {
 		if (hasPendingUploads()) return;
-		const text = draft().trim();
+		const sentDraft = draft();
+		const text = sentDraft.trim();
+		const origin = draftGeneration;
+		const originKey = keptFor;
 		const attached = files();
 		const refs = projectFiles();
 
@@ -635,17 +663,23 @@ export function Composer(props: {
 							attached.map((item) => item.file),
 						))
 			) {
+				if (origin !== draftGeneration) {
+					if (originKey && keptFor !== originKey && composerDrafts.read(originKey) === sentDraft)
+						composerDrafts.clear(originKey);
+					return;
+				}
 				clearDraft();
 				clearFiles();
 				setProjectFiles([]);
 				setFileError(null);
 			}
 		} catch (cause) {
+			if (origin !== draftGeneration) return;
 			setFileError(
 				cause instanceof Error ? cause.message : "Could not send attachments. Try again.",
 			);
 		} finally {
-			setSending(false);
+			if (origin === draftGeneration) setSending(false);
 		}
 	}
 
@@ -653,9 +687,10 @@ export function Composer(props: {
 		<>
 			<div class="relative">
 				<PromptBox
-					class={props.roomy ? "first-prompt" : undefined}
+					class="first-prompt"
 					compact={
-						props.roomy &&
+						!props.running &&
+						!settingsOpen() &&
 						!props.disabled &&
 						!draft() &&
 						!files().length &&
@@ -788,7 +823,7 @@ export function Composer(props: {
 									const list = openList();
 									return list && list.count > 0 ? `${list.id}-${list.active}` : undefined;
 								})()}
-								enterkeyhint="send"
+								enterkeyhint={hasSendKey() ? "send" : "enter"}
 								disabled={props.disabled || sending()}
 								onInput={(event) => {
 									setDraft(event.currentTarget.value);
@@ -829,7 +864,7 @@ export function Composer(props: {
 										event.key === "Enter" &&
 										!event.shiftKey &&
 										!event.isComposing &&
-										matchMedia("(pointer: fine)").matches
+										hasSendKey()
 									) {
 										event.preventDefault();
 										// While the agent works, ⌘/Ctrl+Enter steers; Enter queues.
@@ -906,6 +941,7 @@ export function Composer(props: {
 							when={props.running}
 							fallback={
 								<button
+									onPointerDown={keepTouchFocus}
 									type="submit"
 									aria-label={hasPendingUploads() ? "Uploading attachments…" : "Send"}
 									title={hasPendingUploads() ? "Waiting for uploads to finish…" : undefined}
@@ -926,6 +962,7 @@ export function Composer(props: {
 						>
 							<Show when={draft().trim() || files().length || projectFiles().length}>
 								<button
+									onPointerDown={keepTouchFocus}
 									type="button"
 									aria-label={
 										props.steerRestarts
@@ -944,6 +981,7 @@ export function Composer(props: {
 									Steer
 								</button>
 								<button
+									onPointerDown={keepTouchFocus}
 									type="submit"
 									aria-label="Queue: send when this turn ends"
 									title="Queue: send when this turn ends (Enter)"
@@ -954,6 +992,7 @@ export function Composer(props: {
 								</button>
 							</Show>
 							<button
+								onPointerDown={keepTouchFocus}
 								type="button"
 								aria-label="Stop"
 								onClick={() => props.onStop?.()}
@@ -965,7 +1004,31 @@ export function Composer(props: {
 						</Show>
 					}
 					banners={props.banners}
-					dock={props.dock}
+					dock={
+						<Show when={dockContent()}>
+							{(content) => (
+								<>
+									<Button
+										variant="ghost"
+										size="sm"
+										aria-expanded={settingsOpen() ? "true" : "false"}
+										aria-controls={settingsId}
+										onClick={() => setSettingsOpen((open) => !open)}
+										class="min-h-11 self-start phone-pill px-3 text-fg-muted lg:hidden"
+										icon={<ChevronDownIcon class={settingsOpen() ? "rotate-180" : ""} size="sm" />}
+									>
+										Thread settings
+									</Button>
+									<div
+										id={settingsId}
+										class={`${settingsOpen() ? "block" : "hidden"} min-w-0 lg:block max-lg:[&>div]:flex-wrap`}
+									>
+										{content()}
+									</div>
+								</>
+							)}
+						</Show>
+					}
 				/>
 				<Show when={isDraggingOver()}>
 					<div class="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-surface/90 ring-2 ring-accent">

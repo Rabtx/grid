@@ -11,6 +11,7 @@ export function OperateScreen(): JSX.Element {
 	const tabs = () => (
 		<Tabs
 			label="Operate views"
+			class="project-operate-tabs"
 			value={view()}
 			onChange={setView}
 			options={[

@@ -26,6 +26,8 @@ import {
 	IconButton,
 	CheckIcon,
 	EmptyState,
+	FilterIcon,
+	Menu,
 	InfoStrip,
 	LinkButton,
 	LoadingBar,
@@ -55,7 +57,7 @@ import { inboxStore } from "@/modules/inbox";
 import { ShellSlot } from "@/modules/shell";
 
 import { useWorkspace } from "../context/workspace-context";
-import { doneByDay, filterTasks, groupByOwner, ownedBy } from "../lib/board";
+import { doneByDay, filterTasks, groupByOwner, ownedBy, ownerOptions } from "../lib/board";
 import { boardStates, stateOf } from "../lib/workflow";
 import type { Task, WorkflowState } from "../types/project.types";
 
@@ -67,6 +69,20 @@ import { TaskList } from "./task-list";
 
 /** Columns by status (the board), a list grouped by status, or columns by who has each task. */
 export type BoardView = "status" | "list" | "owner";
+const BOARD_VIEWS = [
+	{ value: "status", label: "Board" },
+	{ value: "list", label: "List" },
+	{ value: "owner", label: "By owner" },
+] as const;
+
+function currentChoice(selected: boolean): JSX.Element | undefined {
+	return selected ? (
+		<>
+			<CheckIcon />
+			<span class="sr-only">Selected</span>
+		</>
+	) : undefined;
+}
 
 /**
  * A project's board (Figma 12 · Board): what the agents and the team are doing across the top,
@@ -173,15 +189,7 @@ export function BoardScreen(): JSX.Element {
 						placement="bottom-end"
 						value={view()}
 						onChange={(next) => setSearchParams({ view: next === "status" ? undefined : next })}
-						groups={[
-							{
-								options: [
-									{ value: "status", label: "Board" },
-									{ value: "list", label: "List" },
-									{ value: "owner", label: "By owner" },
-								],
-							},
-						]}
+						groups={[{ options: BOARD_VIEWS }]}
 					/>
 				</div>
 				<Button
@@ -289,6 +297,8 @@ export function BoardScreen(): JSX.Element {
 							onTasks={(tasks) =>
 								setKnown({ slug: slug(), name: workspace.activeProject()?.name ?? "", tasks })
 							}
+							onView={(next) => setSearchParams({ view: next === "status" ? undefined : next })}
+							onOwner={(next) => setSearchParams({ owner: next === "all" ? undefined : next })}
 							onQuery={(next) => setSearchParams({ q: next || undefined }, { replace: true })}
 							working={working().map((thread) => ({
 								provider: thread.provider,
@@ -319,6 +329,8 @@ function Board(props: {
 	me: string | null;
 	onTasks: (tasks: Task[]) => void;
 	onQuery: (query: string) => void;
+	onView: (view: BoardView) => void;
+	onOwner: (owner: string) => void;
 	working: Working[];
 	waiting: Waiting[];
 	onClearFilters: () => void;
@@ -366,10 +378,15 @@ function Board(props: {
 	const categoryOf = (task: Task) => stateOf(workspace.workflow(), task.status).category;
 	const isFiltered = createMemo(() => props.query.trim().length > 0 || props.owner !== "all");
 	const filteredEmpty = createMemo(() => isFiltered() && filteredTasks().length === 0);
+	// A phone shows a single column at a time. A match in Review must not leave
+	// search showing an empty Backlog; desktop keeps all its drop targets.
+	const phoneLanes = createMemo(() =>
+		isFiltered() ? lanes().filter((lane) => lane.tasks.length > 0) : lanes(),
+	);
 	const [selectedLane, setSelectedLane] = createSignal("");
 	const activeLane = createMemo(() => {
 		const selected = selectedLane();
-		const currentLanes = lanes();
+		const currentLanes = phoneLanes();
 		return currentLanes.some((lane) => lane.id === selected)
 			? selected
 			: (currentLanes[0]?.id ?? "");
@@ -405,6 +422,7 @@ function Board(props: {
 	// so the scroll's own reports wait until it reaches the lane asked for (or gives up).
 	let heading: string | null = null;
 	let headingTimer: ReturnType<typeof setTimeout> | undefined;
+	onSettled(() => () => clearTimeout(headingTimer));
 	function selectLane(lane: string): void {
 		setSelectedLane(lane);
 		heading = lane;
@@ -414,7 +432,7 @@ function Board(props: {
 		}, 900);
 		document
 			.getElementById(boardLaneId(lane))
-			?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+			?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "start" });
 	}
 	function laneInView(lane: string): void {
 		if (heading) {
@@ -531,6 +549,58 @@ function Board(props: {
 					</div>
 				)}
 			</Show>
+			{/* Outside the results boundary: a zero-result keystroke must not destroy the focused input. */}
+			<div class="mb-3 flex shrink-0 items-center gap-2 lg:hidden">
+				<SearchInput
+					icon={<SearchIcon />}
+					type="search"
+					enterkeyhint="search"
+					aria-label="Search tasks"
+					placeholder="Search tasks"
+					value={props.query}
+					onInput={(event) => props.onQuery(event.currentTarget.value)}
+					class="board-search min-w-0 flex-1"
+				/>
+				<Menu
+					label="Board options"
+					title="Board options"
+					trigger={
+						<FilterIcon
+							class={props.owner !== "all" || props.view !== "status" ? "text-link" : undefined}
+						/>
+					}
+					triggerClass="phone-tool"
+					placement="bottom-end"
+					groups={[
+						{
+							label: "View",
+							items: BOARD_VIEWS.map((view) => ({
+								id: `view:${view.value}`,
+								label: view.label,
+								trailing: currentChoice(view.value === props.view),
+							})),
+						},
+						{
+							label: "Show tasks",
+							items: [
+								{ value: "all", label: "All tasks" },
+								{ value: "agents", label: "Given to agents" },
+								{ value: "me", label: "Assigned to me" },
+								...ownerOptions(workspace.tasks()).filter((option) => option.value !== "all"),
+							].map((option) => ({
+								id: `owner:${option.value}`,
+								label: option.label,
+								trailing: currentChoice(option.value === props.owner),
+							})),
+						},
+					]}
+					onSelect={(next) => {
+						if (next === "view:status" || next === "view:list" || next === "view:owner")
+							props.onView(next.slice(5) as BoardView);
+						else if (next.startsWith("owner:")) props.onOwner(next.slice(6));
+					}}
+				/>
+			</div>
 			<Show
 				when={!filteredEmpty()}
 				fallback={
@@ -544,39 +614,36 @@ function Board(props: {
 					/>
 				}
 			>
-				{/* Phones and tablets: the search the desktop bar carries. */}
-				<SearchInput
-					icon={<SearchIcon />}
-					type="search"
-					enterkeyhint="search"
-					aria-label="Search tasks"
-					placeholder="Search tasks"
-					value={props.query}
-					onInput={(event) => props.onQuery(event.currentTarget.value)}
-					class="mb-2 lg:hidden"
-				/>
 				<Show
 					when={props.view !== "list"}
 					fallback={<TaskList states={states()} tasks={filteredTasks()} />}
 				>
+					<Show when={props.view === "owner" && ownerLanes().length === 0}>
+						<EmptyState
+							title="No tasks to group yet"
+							description="Add a task to start this board."
+							action={<Button onClick={() => workspace.openNewTask()}>New task</Button>}
+						/>
+					</Show>
 					<StageTabs
-						lanes={lanes()}
+						lanes={phoneLanes()}
 						active={activeLane()}
 						onSelect={selectLane}
 						onAdd={props.view === "status" ? () => setStatusDialog({ editing: null }) : undefined}
 					/>
 					<BoardLanes
 						lanes={lanes()}
+						hideEmptyOnPhone={isFiltered()}
 						onActiveChange={laneInView}
 						onAddStatus={() => setStatusDialog({ editing: null })}
 						onRenameStatus={(state) => setStatusDialog({ editing: state })}
 					/>
 				</Show>
-				<StatusDialog
-					open={statusDialog() !== null}
-					editing={statusDialog()?.editing ?? null}
-					onClose={() => setStatusDialog(null)}
-				/>
+				<Show when={statusDialog()}>
+					{(dialog) => (
+						<StatusDialog open editing={dialog().editing} onClose={() => setStatusDialog(null)} />
+					)}
+				</Show>
 			</Show>
 		</Show>
 	);

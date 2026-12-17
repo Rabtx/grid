@@ -265,7 +265,7 @@ describe("TranscriptView - Assistant Message", () => {
 });
 
 describe("TranscriptView - touch", () => {
-	it("keeps the hover action bars out of reach on touch screens, but mounted for the long press", () => {
+	it("keeps message actions mounted and tappable without a long press on touch screens", () => {
 		const blocks: Block[] = [
 			{ kind: "user", key: "b0", text: "Write some code" },
 			{ kind: "assistant", key: "b1", text: "Here is your code" },
@@ -278,12 +278,12 @@ describe("TranscriptView - touch", () => {
 			(button) => button.parentElement?.className ?? "",
 		);
 		expect(bars.length).toBe(2);
-		// Not display:none: the message's menu lives in the bar, and a long press must be able to
-		// open it. The bar takes no room and cannot be tapped instead.
+		// Long press remains an optional shortcut. Copy, notes and un-clamping use real
+		// controls in the layout rather than a hidden pointer-only bar.
 		for (const bar of bars) {
 			expect(bar).not.toContain("pointer-coarse:hidden");
-			expect(bar).toContain("pointer-coarse:pointer-events-none");
-			expect(bar).toContain("pointer-coarse:size-0");
+			expect(bar).not.toContain("pointer-coarse:pointer-events-none");
+			expect(bar).toContain("pointer-coarse:[&_button]:min-h-11");
 		}
 	});
 });

@@ -500,45 +500,54 @@ export function AutomationsScreen(): JSX.Element {
 									<AutomationGroupLabel phone note={`Last ${LAST_RUNS} runs`}>
 										Automations
 									</AutomationGroupLabel>
-									<div class="flex flex-col">
-										<For each={shown()} keyed={(item) => item.id}>
-											{(item) => (
-												<AutomationListRow
-													href={href(item().id)}
-													title={item().name}
-													line={
-														item().enabled
-															? triggerLine(item().triggers[0])
-															: `Paused · ${triggerLine(item().triggers[0]).toLowerCase()}`
-													}
-													glyph={item().options.icon}
-													who={who(item())}
-													paused={!item().enabled}
-													trailing={
-														<RunBars
-															label={`Last ${LAST_RUNS} runs`}
-															marks={[
-																...(item().recent ?? []).slice(-LAST_RUNS).map(runMark),
-																...Array.from(
-																	{
-																		length: Math.max(
-																			0,
-																			LAST_RUNS - (item().recent ?? []).slice(-LAST_RUNS).length,
-																		),
-																	},
-																	() => "empty" as const,
-																),
-															]}
-														/>
-													}
-												/>
-											)}
-										</For>
-									</div>
+									<Show
+										when={shown().length}
+										fallback={
+											<Text size="caption" tone="subtle" class="px-3 py-3">
+												{filter() === "paused" ? "No paused automations" : "No active automations"}
+											</Text>
+										}
+									>
+										<div class="phone-card flex flex-col px-2">
+											<For each={shown()} keyed={(item) => item.id}>
+												{(item) => (
+													<AutomationListRow
+														href={href(item().id)}
+														title={item().name}
+														line={
+															item().enabled
+																? triggerLine(item().triggers[0])
+																: `Paused · ${triggerLine(item().triggers[0]).toLowerCase()}`
+														}
+														glyph={item().options.icon}
+														who={who(item())}
+														paused={!item().enabled}
+														trailing={
+															<RunBars
+																label={`Last ${LAST_RUNS} runs`}
+																marks={[
+																	...(item().recent ?? []).slice(-LAST_RUNS).map(runMark),
+																	...Array.from(
+																		{
+																			length: Math.max(
+																				0,
+																				LAST_RUNS - (item().recent ?? []).slice(-LAST_RUNS).length,
+																			),
+																		},
+																		() => "empty" as const,
+																	),
+																]}
+															/>
+														}
+													/>
+												)}
+											</For>
+										</div>
+									</Show>
 								</Show>
 								<Show when={templates().length}>
 									<AutomationGroupLabel phone>Start from a template</AutomationGroupLabel>
-									<div class="flex flex-col">{templateRows()}</div>
+									<div class="phone-card flex flex-col px-2">{templateRows()}</div>
 								</Show>
 							</Show>
 						</div>

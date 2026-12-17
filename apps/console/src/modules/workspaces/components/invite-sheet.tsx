@@ -102,7 +102,7 @@ export function InviteSheet(props: {
 			<Show
 				when={props.created}
 				fallback={
-					<Stack gap={4}>
+					<Stack gap={4} class="project-sheet">
 						<Show when={props.error}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 						<Segmented<Mode>
 							label="How to invite"
@@ -136,7 +136,7 @@ export function InviteSheet(props: {
 				}
 			>
 				{(invite) => (
-					<Stack gap={3}>
+					<Stack gap={3} class="project-sheet">
 						<Text>
 							{invite().email
 								? `Sent to ${invite().email}. They can also open this link:`

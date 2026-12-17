@@ -1,5 +1,6 @@
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { render } from "@solidjs/web";
+import { createSignal } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { localStore } from "@/lib/local-store";
@@ -112,7 +113,7 @@ describe("Composer", () => {
 			running?: boolean;
 		},
 		sessionId?: string,
-		draftKey?: string,
+		draftKey?: string | (() => string),
 	): void {
 		const Router = createRouter({
 			routes: [
@@ -121,7 +122,7 @@ describe("Composer", () => {
 					component: () => (
 						<Composer
 							project="alpha"
-							draftKey={draftKey}
+							draftKey={typeof draftKey === "function" ? draftKey() : draftKey}
 							sessionId={sessionId}
 							running={slash?.running ?? false}
 							onSend={onSend}
@@ -166,6 +167,41 @@ describe("Composer", () => {
 			await settle();
 			expect(sentText).toBe("half a thought");
 			expect(composerDrafts.read("thread:t1")).toBe("");
+		} finally {
+			localStore.setUser(null);
+			localStorage.clear();
+		}
+	});
+
+	it("does not carry a file or clear a new draft when an earlier send finishes", async () => {
+		const [key, setKey] = createSignal("thread:alpha");
+		let finish: ((ok: boolean) => void) | undefined;
+		const pending = vi.fn(
+			() =>
+				new Promise<boolean>((resolve) => {
+					finish = resolve;
+				}),
+		);
+		localStore.setUser("u1");
+		try {
+			mount(pending, undefined, undefined, undefined, key);
+			await settle();
+			const field = container.querySelector<HTMLTextAreaElement>("textarea")!;
+			typeInto(field, "First project");
+			attach([new File(["alpha"], "alpha-only.txt")]);
+			await settle();
+			container.querySelector<HTMLButtonElement>('[aria-label="Send"]')!.click();
+			await settle();
+			expect(pending).toHaveBeenCalledOnce();
+			setKey("thread:beta");
+			await settle();
+			expect(field.disabled).toBe(false);
+			expect(container.textContent).not.toContain("alpha-only.txt");
+			typeInto(field, "Second project");
+			finish!(true);
+			await settle();
+			expect(field.value).toBe("Second project");
+			expect(composerDrafts.read("thread:alpha")).toBe("");
 		} finally {
 			localStore.setUser(null);
 			localStorage.clear();
