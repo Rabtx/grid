@@ -291,6 +291,23 @@ told about rich replies with its first message (or the first after it lost its c
 Blocks: `markdown`, `stats`, `bar-chart`, `line-chart`, `table`, `list`, `callout`, `compare`,
 `calculator`, `choices`, `progress`, `timeline`, `donut`, `facts` and `tabs` of those.
 
+### Opt-in verification for teammate coding runs
+
+Set `GRID_TEAMMATE_REQUIRED_CHECKS` on the runner to a JSON map such as
+`{"workspace-id/project-slug":["build","test"]}`. Use the workspace ID and project slug with
+exact GitHub check names. The pilot applies to teammate runs in configured projects only;
+leave it unset elsewhere, and do not use it for work that does not produce a PR. The runner
+must have GitHub access for the run owner. No automatic merge or deployment is added.
+
+A successful agent turn is only a candidate. To enter review, Grid requires a clean worktree
+and one open, same-repository pull request at that exact revision, with all named checks
+successful. Missing or pending evidence keeps the run in Needs you; Retry rechecks without
+starting another builder turn. A confirmed failed check allows one repair in the original
+thread per run, including across restarts. Changes to verification workflows require human
+review. Verification outcomes are recorded in Settings → Audit log. A verified run is ready
+for review, not accepted or shipped.
+
+
 ### Runner team chat
 
 Each runner keeps one shared room per workspace alongside its teammate profiles. Use the same

@@ -4,6 +4,7 @@ import type { ChatHub } from "../chat/hub";
 import type { InboxDraft } from "../inbox/store";
 import type { Role, RoleStore } from "../roles/store";
 import { OPEN_STATES, type TeammateRun, type TeammateStore } from "./store";
+import type { Verification } from "./verification";
 
 /** A card as the board has it, to give a teammate. */
 export type CardInput = { number: number; key: string; title: string; description: string };
@@ -26,6 +27,15 @@ export type TeammateWorkDeps = {
 	store: TeammateStore;
 	inbox: { keep: (item: InboxDraft) => void };
 	board?: BoardMove;
+	verification?: {
+		enabled: (run: TeammateRun) => boolean;
+		check: (run: TeammateRun) => Promise<Verification>;
+		record?: (
+			run: TeammateRun,
+			result: "blocked" | "repair" | "passed" | "failed",
+			detail: string,
+		) => void;
+	};
 	cardDone?: (run: TeammateRun, role: Role, next: Role | null, summary?: string) => void;
 };
 
@@ -72,7 +82,7 @@ const WHERE = (run: TeammateRun) =>
 		: "You work in the project's folder.";
 
 const FINISH =
-	"When it is done: commit your work on this branch with a clear message, push the branch and open a pull request if you can (gh pr create), then end with a short summary of what you changed and how you checked it.";
+	"Before handing off, re-read the original card, review your own changes, and run the relevant checks. Fix what you can and state what you could not verify. When ready for review, commit your work on this branch with a clear message, push the branch and open a pull request if you can (gh pr create). Summarize the result and evidence; do not claim someone accepted, merged or deployed it.";
 
 /** The first message of a card that waits for an approved plan. */
 export function planPrompt(run: TeammateRun): string {
@@ -121,6 +131,7 @@ export class TeammateWork {
 	/** Runs whose turn is under way in this process: a second turn on one is refused. */
 	private readonly busy = new Set<string>();
 	private readonly launching = new Set<string>();
+	private readonly prompting = new Set<string>();
 
 	constructor(private readonly deps: TeammateWorkDeps) {}
 
@@ -172,7 +183,8 @@ export class TeammateWork {
 	stop(workspace: string, runId: string): TeammateRun {
 		const run = this.owned(workspace, runId);
 		const next = this.deps.store.updateRun(run.id, { state: "stopped" }) ?? run;
-		if (run.sessionId && this.busy.has(run.id)) this.deps.chat.cancel(workspace, run.sessionId);
+		if (run.sessionId && this.prompting.has(run.id))
+			this.deps.chat.cancel(workspace, run.sessionId);
 		this.pump(workspace, run.teammateId);
 		return next;
 	}
@@ -196,7 +208,9 @@ export class TeammateWork {
 			next,
 			state === "planning"
 				? planPrompt(next)
-				: `Carry on with ${describe(run)} where you stopped. ${FINISH}`,
+				: this.deps.store.isVerifying(run.id)
+					? undefined
+					: `Carry on with ${describe(run)} where you stopped. ${FINISH}`,
 		);
 		return next;
 	}
@@ -315,18 +329,18 @@ export class TeammateWork {
 	}
 
 	/** One turn of a run: the message, then what its end means for the card. */
-	private async turn(run: TeammateRun, text: string): Promise<void> {
+	private async turn(run: TeammateRun, text?: string): Promise<void> {
 		if (!run.sessionId || this.deps.store.run(run.id)?.state !== run.state) return;
 		if (this.busy.has(run.id)) return;
 		this.busy.add(run.id);
 		const workspace = run.workspaceId;
 		try {
-			await this.deps.chat.prompt(workspace, run.sessionId, text);
+			if (text !== undefined) await this.prompt(run, run.sessionId, text);
 			const now = this.deps.store.run(run.id);
 			// Stopped while it worked: that is where it stays.
 			if (!now || now.state !== run.state) return;
 			const outcome = this.deps.chat.turnOutcome(workspace, run.sessionId);
-			if (!outcome || outcome.reason !== "done") {
+			if (text !== undefined && (!outcome || outcome.reason !== "done")) {
 				this.stuck(now, outcome?.error ?? "The agent's turn did not finish");
 				return;
 			}
@@ -335,7 +349,11 @@ export class TeammateWork {
 				this.tell(now, "plan", "Its plan is ready for you to approve");
 				return;
 			}
-			this.finished(now);
+			if (this.deps.verification?.enabled(now) || this.deps.store.isVerifying(now.id)) {
+				await this.verify(now);
+			} else {
+				this.finished(now);
+			}
 		} catch (cause) {
 			const now = this.deps.store.run(run.id);
 			if (now?.state === run.state)
@@ -346,8 +364,73 @@ export class TeammateWork {
 		}
 	}
 
+	private async prompt(run: TeammateRun, sessionId: string, text: string): Promise<void> {
+		this.prompting.add(run.id);
+		try {
+			await this.deps.chat.prompt(run.workspaceId, sessionId, text);
+		} finally {
+			this.prompting.delete(run.id);
+		}
+	}
+
+	/** At most one automatic repair per run, including across runner restarts. */
+	private async verify(run: TeammateRun): Promise<void> {
+		const policy = this.deps.verification;
+		if (!policy?.enabled(run)) {
+			this.stuck(
+				run,
+				"The project's verification policy is unavailable. Restore it to verify this run.",
+			);
+			return;
+		}
+		this.deps.store.beginVerification(run.id);
+		while (this.deps.store.run(run.id)?.state === "working") {
+			const proof = await policy.check(run);
+			if (this.deps.store.run(run.id)?.state !== "working") return;
+			if (proof.status === "passed") {
+				this.deps.store.recordVerification(run.id, proof.head, proof.pull);
+				policy.record?.(run, "passed", `PR #${proof.pull}, commit ${proof.head}`);
+				this.finished(
+					run,
+					`Required checks passed on ${proof.head.slice(0, 12)} (PR #${proof.pull}). Ready for review.`,
+				);
+				return;
+			}
+			if (proof.status === "blocked") {
+				policy.record?.(run, "blocked", proof.reason);
+				this.stuck(run, proof.reason + " Retry to recheck without starting another agent turn.");
+				return;
+			}
+			if (!run.sessionId || !this.deps.store.claimVerificationRepair(run.id)) {
+				policy.record?.(run, "failed", `PR #${proof.pull}, commit ${proof.head}`);
+				this.stuck(
+					run,
+					`Required checks still failed on ${proof.head.slice(0, 12)} (PR #${proof.pull}). Needs human review.`,
+				);
+				return;
+			}
+			policy.record?.(run, "repair", `PR #${proof.pull}, commit ${proof.head}`);
+			if (this.deps.store.run(run.id)?.state !== "working") return;
+			await this.prompt(
+				run,
+				run.sessionId,
+				[
+					cardText(run),
+					`Grid observed a required-check failure on commit ${proof.head}, PR #${proof.pull}: ${JSON.stringify(proof.checks)}.`,
+					"Use the original card and these failures to diagnose and repair the work in the same branch. Do not alter verification workflows or weaken the acceptance checks. Re-run the relevant checks and report the new commit. Do not approve, merge or deploy.",
+				].join("\n\n"),
+			);
+			if (this.deps.store.run(run.id)?.state !== "working") return;
+			const outcome = this.deps.chat.turnOutcome(run.workspaceId, run.sessionId);
+			if (outcome?.reason !== "done") {
+				this.stuck(run, outcome?.error ?? "The verification repair did not finish");
+				return;
+			}
+		}
+	}
+
 	/** A card done: to review, and on to the next teammate when this one hands its cards on. */
-	private finished(run: TeammateRun): void {
+	private finished(run: TeammateRun, verification?: string): void {
 		this.deps.store.updateRun(run.id, { state: "review" });
 		const role = this.deps.roles.get(run.workspaceId, run.teammateId);
 		const next = role?.handoffTo ? this.deps.roles.get(run.workspaceId, role.handoffTo) : null;
@@ -356,7 +439,7 @@ export class TeammateWork {
 			: null;
 		if (role && this.deps.cardDone) {
 			try {
-				this.deps.cardDone(run, role, next, outcome?.summary ?? undefined);
+				this.deps.cardDone(run, role, next, verification ?? outcome?.summary ?? undefined);
 			} catch (error) {
 				console.warn("[team] Could not share the card update", error);
 			}
@@ -382,7 +465,11 @@ export class TeammateWork {
 		void this.deps
 			.board?.(run.ownerId, run.workspaceId, run.project, run.taskNumber, "review")
 			.catch(() => undefined);
-		this.tell(run, "done", outcome?.summary?.slice(0, 160) || "Done: ready for review");
+		this.tell(
+			run,
+			"done",
+			verification ?? (outcome?.summary?.slice(0, 160) || "Done: ready for review"),
+		);
 	}
 
 	private stuck(run: TeammateRun, error: string): void {

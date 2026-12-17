@@ -163,6 +163,12 @@ export class TeammateStore {
 				updated_at TEXT NOT NULL,
 				ended_at TEXT
 			);
+			CREATE TABLE IF NOT EXISTS teammate_verification (
+				run_id TEXT PRIMARY KEY REFERENCES teammate_runs(id),
+				repair_started INTEGER NOT NULL DEFAULT 0,
+				verified_head TEXT,
+				pull_number INTEGER
+			);
 			CREATE INDEX IF NOT EXISTS runs_by_workspace ON teammate_runs (workspace_id, created_at);
 			CREATE INDEX IF NOT EXISTS runs_by_task ON teammate_runs (workspace_id, project, task_number);
 		`);
@@ -311,6 +317,31 @@ export class TeammateStore {
 			)
 			.get(id)?.resume_phase;
 		return phase === "working" || phase === "queued" ? phase : "planning";
+	}
+
+	/** Verification checkpoint is durable before external checks or an automatic repair. */
+	beginVerification(id: string): void {
+		this.db.query("INSERT OR IGNORE INTO teammate_verification (run_id) VALUES (?)").run(id);
+	}
+
+	isVerifying(id: string): boolean {
+		return Boolean(this.db.query("SELECT 1 FROM teammate_verification WHERE run_id = ?").get(id));
+	}
+
+	claimVerificationRepair(id: string): boolean {
+		return (
+			this.db
+				.query(
+					"UPDATE teammate_verification SET repair_started = 1 WHERE run_id = ? AND repair_started = 0",
+				)
+				.run(id).changes === 1
+		);
+	}
+
+	recordVerification(id: string, head: string, pull: number): void {
+		this.db
+			.query("UPDATE teammate_verification SET verified_head = ?, pull_number = ? WHERE run_id = ?")
+			.run(head, pull, id);
 	}
 
 	/** Changes a run; an end state stamps when it ended. The run as it now is, or null. */

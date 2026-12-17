@@ -100,6 +100,7 @@ import { RoomStore } from "./teammates/room-store";
 import { rememberTool } from "./teammates/routes";
 import { TeammateStore } from "./teammates/store";
 import { TeammateWork } from "./teammates/work";
+import { cleanRevision, verificationPolicy, verifyRevision } from "./teammates/verification";
 
 // Agents installed from Grid land in these folders: found at once, and on terminals' PATH too.
 process.env.PATH = withAgentBins(process.env.PATH);
@@ -167,7 +168,45 @@ const inbox = new InboxStore(config.chatDb);
 const roles = new RoleStore(config.chatDb);
 // Teammates at work on board cards, and what they have learned.
 const teammateStore = new TeammateStore(config.chatDb);
+const teammateChecks = verificationPolicy(process.env.GRID_TEAMMATE_REQUIRED_CHECKS);
 const teammateWork = new TeammateWork({
+	verification: {
+		record: (run, result, detail) => {
+			try {
+				audit.record({
+					workspaceId: run.workspaceId,
+					actor: { kind: "grid", id: null, name: "Grid verification" },
+					action: `teammate.verification_${result}`,
+					project: run.project,
+					sessionId: run.sessionId,
+					target: run.taskKey,
+					detail,
+				});
+			} catch {
+				console.warn("[team] Could not record teammate verification event");
+			}
+		},
+		enabled: (run) => teammateChecks.has(`${run.workspaceId}/${run.project}`),
+		check: async (run) => {
+			const checks = teammateChecks.get(`${run.workspaceId}/${run.project}`);
+			const folder = chat.projectFolders(run.workspaceId)[run.project];
+			const session = run.sessionId ? chat.thread(run.workspaceId, run.sessionId) : null;
+			if (!checks || !folder || !session?.worktree || session.worktree.branch !== run.branch)
+				return { status: "blocked", reason: "Verification needs the project's original worktree." };
+			try {
+				return await verifyRevision(run, checks, {
+					revision: () => cleanRevision(session.cwd),
+					pulls: () => pulls.list(run.ownerId, folder, "open"),
+					view: (number) => pulls.view(run.ownerId, folder, number),
+				});
+			} catch {
+				return {
+					status: "blocked",
+					reason: "GitHub verification is unavailable for this project's runner.",
+				};
+			}
+		},
+	},
 	cardDone: (...args) => teamRoom.cardDone(...args),
 	chat,
 	roles,

@@ -10,7 +10,8 @@ import { RoleStore } from "../roles/store";
 import { teammateBrief } from "./brief";
 import { rememberTool, teammateRequest } from "./routes";
 import { TeammateStore } from "./store";
-import { TeammateWork } from "./work";
+import type { Verification } from "./verification";
+import { TeammateWork, type TeammateWorkDeps } from "./work";
 
 const who = { userId: "u1", workspace: "w1" };
 const card = (number: number) => ({
@@ -60,7 +61,11 @@ function fakeChat(outcome: () => "done" | "error" = () => "done") {
 	};
 }
 
-function setup(outcome?: () => "done" | "error", path = ":memory:") {
+function setup(
+	outcome?: () => "done" | "error",
+	path = ":memory:",
+	verification?: TeammateWorkDeps["verification"],
+) {
 	const roles = new RoleStore(":memory:");
 	const store = new TeammateStore(path);
 	const inbox: InboxDraft[] = [];
@@ -69,6 +74,7 @@ function setup(outcome?: () => "done" | "error", path = ":memory:") {
 	const fake = fakeChat(outcome);
 	const work = new TeammateWork({
 		chat: fake.chat,
+		...(verification ? { verification } : {}),
 		cardDone: (run, role, next) =>
 			updates.push([run.taskKey, role.name, next?.name ?? "review"].join("/")),
 		roles,
@@ -329,5 +335,97 @@ describe("what a teammate learns", () => {
 		expect(brief).toContain("- Design system: tokens");
 		// The same lesson twice is one lesson.
 		expect(tool.run(session, { lesson: "use badge, not rounded-pill" })).toContain("already known");
+	});
+});
+
+describe("a teammate’s verification loop", () => {
+	const passed: Verification = { status: "passed", head: "b".repeat(40), pull: 15 };
+	const failed: Verification = {
+		status: "failed",
+		head: "a".repeat(40),
+		pull: 15,
+		checks: ["test"],
+	};
+	const pending: Verification = { status: "blocked", reason: "Waiting for required checks." };
+
+	it("repairs exactly once using the same card and thread before moving to review", async () => {
+		let checks = 0;
+		const { work, mate, store, moves, fake, inbox } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: async () => (++checks === 1 ? failed : passed),
+		});
+		const role = mate("Riley", { planFirst: false });
+		const run = work.start(who, role?.id ?? "", "grid", card(1));
+		await settle();
+		expect(fake.prompts).toHaveLength(2);
+		expect(fake.prompts[1]?.id).toBe(fake.prompts[0]?.id);
+		expect(fake.prompts[1]?.text).toContain(card(1).description);
+		expect(store.run(run.id)?.state).toBe("review");
+		expect(inbox.at(-1)?.body).toContain("Required checks passed");
+		expect(moves).toEqual(["1:in_progress", "1:review"]);
+	});
+
+	it("does not re-prompt for pending checks or reset a spent repair on Retry", async () => {
+		let result: Verification = pending;
+		const { work, mate, store, moves, fake } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: async () => result,
+		});
+		const role = mate("Riley", { planFirst: false });
+		const run = work.start(who, role?.id ?? "", "grid", card(2));
+		await settle();
+		expect(fake.prompts).toHaveLength(1);
+		expect(store.run(run.id)?.state).toBe("needs_you");
+		work.retry("w1", run.id);
+		await settle();
+		expect(fake.prompts).toHaveLength(1);
+		result = failed;
+		work.retry("w1", run.id);
+		await settle();
+		expect(fake.prompts).toHaveLength(2);
+		work.retry("w1", run.id);
+		await settle();
+		expect(fake.prompts).toHaveLength(2);
+		expect(moves).toEqual(["2:in_progress"]);
+	});
+
+	it("keeps its spent repair after reopening the runner database", async () => {
+		const folder = mkdtempSync(join(tmpdir(), "grid-teammate-verification-"));
+		try {
+			const file = join(folder, "runner.db");
+			const { work, mate, store } = setup(undefined, file, {
+				enabled: () => true,
+				check: async () => failed,
+			});
+			const role = mate("Riley", { planFirst: false });
+			const run = work.start(who, role?.id ?? "", "grid", card(4));
+			await settle();
+			expect(store.run(run.id)?.state).toBe("needs_you");
+			store.close();
+			const restarted = new TeammateStore(file);
+			expect(restarted.isVerifying(run.id)).toBe(true);
+			expect(restarted.claimVerificationRepair(run.id)).toBe(false);
+			restarted.close();
+		} finally {
+			rmSync(folder, { recursive: true, force: true });
+		}
+	});
+
+	it("ignores late verification after Stop", async () => {
+		const gate = Promise.withResolvers<Verification>();
+		const { work, mate, store, moves, fake } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: () => gate.promise,
+		});
+		const role = mate("Riley", { planFirst: false });
+		const run = work.start(who, role?.id ?? "", "grid", card(3));
+		await settle();
+		expect(store.isVerifying(run.id)).toBe(true);
+		work.stop("w1", run.id);
+		gate.resolve(failed);
+		await settle();
+		expect(fake.prompts).toHaveLength(1);
+		expect(store.run(run.id)?.state).toBe("stopped");
+		expect(moves).toEqual(["3:in_progress"]);
 	});
 });
