@@ -71,7 +71,7 @@ threads and context persist.
   <tr>
     <td width="50%">
       <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/model-picker-dark.webp"><img src=".github/assets/model-picker-light.webp" alt="The model picker listing agents and their models, with a reasoning effort slider"></picture>
-      <p align="center"><b>Any agent, any model</b><br><sub>Claude Code, Codex, opencode, Antigravity and any ACP agent.</sub></p>
+      <p align="center"><b>Any agent, any model</b><br><sub>Claude Code, Codex, opencode, Antigravity, Cursor, Grok and any ACP agent.</sub></p>
     </td>
     <td width="50%">
       <picture><source media="(prefers-color-scheme: dark)" srcset=".github/assets/inbox-dark.webp"><img src=".github/assets/inbox-light.webp" alt="The inbox with two agents waiting for approval, in different projects"></picture>
@@ -98,19 +98,27 @@ threads shown are real runs.</sub>
 
 | Area | What you can do |
 | --- | --- |
-| **Workspaces** | A workspace is the company: it owns projects and environments, and people join by invite. Self-hosted setup starts from a one-time link. |
-| **Projects and board** | Link project folders, then plan tasks from backlog to done, owned by people or agents, with notes per project. |
-| **Agent threads** | Talk to Claude Code, Codex, opencode and Antigravity, or any agent that speaks ACP. Replies, tool calls, diffs and approvals stream live, and threads resume after a restart. Pick the model, effort and mode per thread. |
-| **Composer** | `@` to mention files, `/` for commands, attach images and files, dictate by voice, and choose the branch or a fresh worktree from the git control under the box. |
-| **Files and terminals** | Browse the project, edit files in the browser with conflict-safe saves, and use persistent terminals on the project's machine. |
-| **Git and pull requests** | Worktrees per thread when you want them; a project's pull requests with checks and reviews, and "fix with an agent" to hand a failing PR to an agent on its own branch. |
-| **Inbox and notifications** | One inbox for approvals, finished and failed runs, review requests and failing checks, with push notifications to your devices. |
+| **Workspaces** | A workspace is the company: it owns projects and environments, and people join by invite with roles. Self-hosted setup starts from a one-time link. |
+| **Projects and board** | Link project folders, then plan tasks through their own statuses, owned by people or agents, with notes and project memory. Agents can create and move cards too. |
+| **Agent threads** | Talk to Claude Code, Codex, opencode, Antigravity, Cursor or Grok, or any agent that speaks ACP. Replies, tool calls, diffs and approvals stream live; steer or queue a running turn, fork a thread or start a crew. Pick the model, effort and mode per thread; threads resume after a restart. |
+| **Composer** | `@` to mention files, `/` for Grid and agent commands, attach images and files, dictate by voice, and choose the branch or a fresh worktree from the git control under the box. |
+| **Files, browser and terminals** | Browse and edit project files with conflict-safe saves, run persistent terminals on the project's machine, and open the browser an agent is using in a split pane beside the thread. |
+| **Git and pull requests** | Worktrees per thread when you want them; a project's pull requests with checks and reviews, "fix with an agent" to hand a failing PR to an agent on its own branch, and agents that watch a pull request for changes. |
+| **Automations** | Give an agent a job to run on a schedule, when a GitHub event happens (a pull request opens, checks fail) or from a webhook. Every run is a thread, reported in the Inbox. |
+| **Connectors and skills** | Connect services through their MCP servers (GitHub, Linear, Vercel, Sentry, Stripe and more), with allow/ask/never rules per action, and add skills agents can use across the workspace or one project. |
+| **Team** | Teammates are specialists any agent can be, each with a brief, lessons kept and a scorecard; give them board cards and they report back. People join with their own roles. |
+| **Home and Pulse** | Today shows what needs you and what is moving; Pulse reads revenue, users, activation and errors from connected services, and what shipped from GitHub. |
+| **Search and Ask** | Search from the palette (`Ctrl+K` / `⌘K`) across threads, files, tasks, notes and commands; Ask answers from notes, threads, tasks, commits and pull requests, citing its sources. |
+| **Ship** | See each environment's deploys and health, promote to production or roll back, and get a preview for every open pull request. |
+| **Operate** | Watch service health and incident history, read bounded project log tails, and track reported agent and hosting costs; alerts land in the Inbox. |
+| **Inbox and notifications** | One inbox for approvals, finished and failed runs, review requests, failing checks and incidents, with push notifications to your devices. |
 | **Environments** | Run projects on this machine, on a paired Grid instance, or in a GitHub Codespace managed from Grid. |
 | **Phone and offline** | The console installs as an app; recent screens open instantly and the shell reopens offline. Live agent and terminal work needs the runner. |
 
-Grid is a working development workspace today, not yet the full startup operating system in its
-mission: deployment, operations and business management are later product areas. The
-[project reference](PROJECT.md) explains the architecture and where data lives.
+Grid is a working workspace for building with agents today. Ship and Operate are early — built on
+your GitHub deployments, health probes, log tails and reported costs — and business management
+is still ahead. The [project reference](PROJECT.md) explains the architecture and where data
+lives.
 
 ## Install
 
@@ -169,40 +177,44 @@ Codespace or VPS, environment variables, pairing and deployment, read the
                           │
                 ┌─────────┴──────────┐
                 ▼                    ▼
-        API (Hono on Bun)     runner (Bun) ── agent CLIs · terminals · files · git
-        people, projects,          │
-        tasks, notes               └──▶ paired Grid environments and Codespaces
+        API (Hono on Bun)     runner (Bun) ── agent CLIs · terminals · files · browser · git
+        identity, workspaces,      │
+        projects, tasks, notes,    └──▶ paired Grid environments and Codespaces
+        threads & billing
         (PostgreSQL)
 ```
 
 - **Console:** the product interface, a Vite + Solid 2 app that installs as a PWA.
-- **API:** identity, workspaces, projects, tasks and notes, on Hono with PostgreSQL.
-- **Runner:** lives on the machine with the code. It drives agent CLIs, keeps threads in SQLite,
-  and serves terminals, files and git to the console. Other machines join as paired environments.
+- **API:** identity, workspaces, projects, tasks, notes, threads and billing, on Hono with
+  PostgreSQL.
+- **Runner:** lives on the machine with the code. It drives agent CLIs, keeps threads in SQLite
+  and syncs them to Grid's database through the API, runs automations, and serves terminals,
+  files, browser and git to the console. Other machines join as paired environments.
 
 One `bun run grid` runs all three behind a single port, so a whole Grid is one disposable bundle.
 
 ## What's next
 
-- **Automations:** agent jobs that run on a schedule or when a pull request opens or a check fails.
-- **Agent commands:** each agent's own slash commands in the composer's `/` menu.
-- **A cleaner composer:** one `+` for files, photos, project files, mentions and commands, with
-  upload progress and previews.
+- **Deeper Ship and Operate:** incidents, rollouts and feature flags, and more deployment and
+  monitoring providers.
+- **More planning on the board:** labels, priorities and dates for bigger projects.
+- **The rest of the company OS:** business management — customers, money and people — and agents
+  that take on more of the running of it.
 
-The [open board](.agents/board/open/) tracks what's being built; the
-[plans](.agents/plans/) describe broader directions. These are directions, not release dates.
+The [plans](.agents/plans/) describe broader directions and the [board](.agents/board/) records
+what has shipped. These are directions, not release dates.
 
 ## Repository map
 
 | Path | Role |
 | --- | --- |
 | `apps/console` | Solid 2 product interface and installable PWA |
-| `apps/runner` | Bun service for agents, chat sessions, terminals, project files, and environments |
-| `apps/launcher` | `bun run grid`: setup and one-port gateway |
-| `apps/api` | The Grid API (Hono on Bun) for identity, projects, tasks, notes, and billing |
+| `apps/runner` | Bun service for agents, threads, terminals, files, browser, git, automations, connectors and environments |
+| `apps/launcher` | `bun run grid`: setup, migrations and one-port gateway |
+| `apps/api` | The Grid API (Hono on Bun) for identity, workspaces, projects, tasks, notes, threads and billing |
 | `apps/web` | Next.js landing page; the Solid console is the product |
 | `apps/docs` | Setup, API, architecture, and deployment guides |
-| `packages/` | Shared tokens, UI, logging, and TypeScript configuration |
+| `packages/` | Shared database schema, tokens, UI, visuals, logging, and TypeScript configuration |
 | `.agents/` | Project board, plans, ownership, and agent work rules |
 
 Grid uses Bun workspaces. See [PROJECT.md](PROJECT.md) for development commands and technical
