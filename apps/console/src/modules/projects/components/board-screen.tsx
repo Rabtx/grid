@@ -25,6 +25,7 @@ import {
 	button,
 	IconButton,
 	CheckIcon,
+	CloseIcon,
 	EmptyState,
 	FilterIcon,
 	Menu,
@@ -43,6 +44,7 @@ import {
 	Select,
 	SparklesIcon,
 	StatusDot,
+	Text,
 	UserIcon,
 	ChatIcon,
 	ToneTile,
@@ -149,6 +151,7 @@ export function BoardScreen(): JSX.Element {
 		if (next !== "all") params.set("owner", next);
 		if (view() !== "status") params.set("view", view());
 		if (query()) params.set("q", query());
+		if (typeof searchParams.lane === "string") params.set("lane", searchParams.lane);
 		const search = params.toString();
 		return workspaceHref(`/board/${slug()}${search ? `?${search}` : ""}`);
 	};
@@ -168,7 +171,7 @@ export function BoardScreen(): JSX.Element {
 	};
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<ShellSlot name="actions">
 				<SearchInput
 					icon={<SearchIcon />}
@@ -286,11 +289,13 @@ export function BoardScreen(): JSX.Element {
 					</div>
 				</Show>
 			</ShellSlot>
-			<div class="flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
+			<div class="board-content flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
 				<Loading fallback={<BoardSkeleton />}>
 					<Errored fallback={(error, reset) => <BoardError error={error()} onRetry={reset} />}>
 						<Board
 							view={view()}
+							lane={typeof searchParams.lane === "string" ? searchParams.lane : ""}
+							onLane={(lane) => setSearchParams({ lane }, { replace: true })}
 							owner={owner()}
 							query={query()}
 							me={me()}
@@ -324,6 +329,8 @@ type Waiting = { title: string; body: string; url: string };
 
 function Board(props: {
 	view: BoardView;
+	lane: string;
+	onLane: (lane: string) => void;
 	owner: string;
 	query: string;
 	me: string | null;
@@ -339,6 +346,14 @@ function Board(props: {
 	createEffect(workspace.tasks, (tasks) => {
 		untrack(() => props.onTasks(tasks));
 	});
+	const [activityOpen, setActivityOpen] = createSignal(false);
+	const phoneOwner = () =>
+		props.owner === "agents"
+			? "Given to agents"
+			: props.owner === "me"
+				? "Assigned to me"
+				: (ownerOptions(workspace.tasks()).find((item) => item.value === props.owner)?.label ??
+					props.owner.replace(/^(human|agent):/, ""));
 	const filteredTasks = createMemo(() =>
 		filterTasks(workspace.tasks(), { query: props.query, owner: props.owner, me: props.me }),
 	);
@@ -385,7 +400,7 @@ function Board(props: {
 	);
 	const [selectedLane, setSelectedLane] = createSignal("");
 	const activeLane = createMemo(() => {
-		const selected = selectedLane();
+		const selected = props.lane || selectedLane();
 		const currentLanes = phoneLanes();
 		return currentLanes.some((lane) => lane.id === selected)
 			? selected
@@ -418,28 +433,71 @@ function Board(props: {
 			.slice(0, 7)
 			.reduce((sum, n) => sum + n, 0);
 
-	// A tab tapped scrolls its lane in; the lanes passed on the way must not light their tabs,
-	// so the scroll's own reports wait until it reaches the lane asked for (or gives up).
+	// An explicit stage is part of the task URL. Ignore the desktop strip's
+	// multiple simultaneous intersections, and put a returning phone back at that stage.
+	const phone = typeof matchMedia === "function" ? matchMedia("(width < 48rem)") : undefined;
 	let heading: string | null = null;
 	let headingTimer: ReturnType<typeof setTimeout> | undefined;
-	onSettled(() => () => clearTimeout(headingTimer));
-	function selectLane(lane: string): void {
-		setSelectedLane(lane);
+	let paint = 0;
+	function placeLane(lane: string): void {
+		if (!lane || !phone?.matches) return;
 		heading = lane;
 		clearTimeout(headingTimer);
 		headingTimer = setTimeout(() => {
 			heading = null;
-		}, 900);
-		document
-			.getElementById(boardLaneId(lane))
-			?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "start" });
+		}, 500);
+		const target = document.getElementById(boardLaneId(lane));
+		const strip = target?.parentElement;
+		if (!target || !strip) return;
+		const style = getComputedStyle(strip);
+		const box = target.getBoundingClientRect();
+		const frame = strip.getBoundingClientRect();
+		const delta =
+			style.direction === "rtl"
+				? box.right - frame.right + parseFloat(style.paddingRight)
+				: box.left - frame.left - parseFloat(style.paddingLeft);
+		strip.scrollBy?.({ left: delta, behavior: "instant" });
+	}
+	function restoreLane() {
+		cancelAnimationFrame(paint);
+		paint = requestAnimationFrame(() => placeLane(activeLane()));
+	}
+	onSettled(() => {
+		if (phone?.matches) restoreLane();
+		phone?.addEventListener?.("change", restoreLane);
+		return () => {
+			clearTimeout(headingTimer);
+			cancelAnimationFrame(paint);
+			phone?.removeEventListener?.("change", restoreLane);
+		};
+	});
+	createEffect(
+		() =>
+			[
+				props.lane,
+				phoneLanes()
+					.map((lane) => lane.id)
+					.join("|"),
+			] as const,
+		() => {
+			if (phone?.matches) restoreLane();
+		},
+	);
+	function selectLane(lane: string): void {
+		if (!phone?.matches) return;
+		setSelectedLane(lane);
+		if (props.lane !== lane) props.onLane(lane);
+		placeLane(lane);
 	}
 	function laneInView(lane: string): void {
+		if (!phone?.matches || !phoneLanes().some((item) => item.id === lane)) return;
 		if (heading) {
 			if (lane === heading) heading = null;
 			return;
 		}
+		if (lane === activeLane()) return;
 		setSelectedLane(lane);
+		props.onLane(lane);
 	}
 
 	return (
@@ -447,7 +505,19 @@ function Board(props: {
 			<div class="-mt-1 mb-2">
 				<LoadingBar active={isPending(() => workspace.tasks())} />
 			</div>
-			<div class="hidden md:block">
+			<div class={["board-project-activity", { "max-lg:hidden": !activityOpen() }]}>
+				<div class="flex items-center justify-between lg:hidden">
+					<Text as="h2" size="body" weight="medium">
+						Project activity
+					</Text>
+					<button
+						type="button"
+						class="board-quiet-button focus-ring"
+						onClick={() => setActivityOpen(false)}
+					>
+						Close
+					</button>
+				</div>
 				<BoardStats>
 					<BoardStat
 						mark={
@@ -550,7 +620,7 @@ function Board(props: {
 				)}
 			</Show>
 			{/* Outside the results boundary: a zero-result keystroke must not destroy the focused input. */}
-			<div class="mb-3 flex shrink-0 items-center gap-2 lg:hidden">
+			<div class="board-toolbar mb-3 flex shrink-0 items-center gap-2 lg:hidden">
 				<SearchInput
 					icon={<SearchIcon />}
 					type="search"
@@ -569,7 +639,7 @@ function Board(props: {
 							class={props.owner !== "all" || props.view !== "status" ? "text-link" : undefined}
 						/>
 					}
-					triggerClass="phone-tool"
+					triggerClass="phone-tool board-options"
 					placement="bottom-end"
 					groups={[
 						{
@@ -593,14 +663,45 @@ function Board(props: {
 								trailing: currentChoice(option.value === props.owner),
 							})),
 						},
+						{
+							label: "Project",
+							items: [
+								{
+									id: "activity",
+									label: activityOpen() ? "Close project activity" : "Project activity",
+								},
+							],
+						},
 					]}
 					onSelect={(next) => {
-						if (next === "view:status" || next === "view:list" || next === "view:owner")
+						if (next === "activity") setActivityOpen(!activityOpen());
+						else if (next === "view:status" || next === "view:list" || next === "view:owner")
 							props.onView(next.slice(5) as BoardView);
 						else if (next.startsWith("owner:")) props.onOwner(next.slice(6));
 					}}
 				/>
 			</div>
+			<Show when={props.owner !== "all" || props.view !== "status"}>
+				<div
+					class="board-filter-context flex flex-wrap items-center gap-x-3 lg:hidden"
+					aria-label="Active board settings"
+				>
+					<Show when={props.view !== "status"}>
+						<span>{BOARD_VIEWS.find((item) => item.value === props.view)?.label} view</span>
+					</Show>
+					<Show when={props.owner !== "all"}>
+						<button
+							type="button"
+							class="focus-ring"
+							aria-label={`Clear owner filter: ${phoneOwner()}`}
+							onClick={() => props.onOwner("all")}
+						>
+							<span>{phoneOwner()}</span>
+							<CloseIcon class="size-3.5 shrink-0" />
+						</button>
+					</Show>
+				</div>
+			</Show>
 			<Show
 				when={!filteredEmpty()}
 				fallback={

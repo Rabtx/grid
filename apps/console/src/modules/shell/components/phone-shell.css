@@ -1,0 +1,152 @@
+/* The shell borrows dimensions and materials from the phone kit; desktop rail and page slots
+   keep their layout. Hit areas intentionally exceed the ink, notably in the bottom bar. */
+@media (width < 64rem) {
+	.phone-top .phone-top-row {
+		padding-inline: max(var(--phone-gutter, 18px), env(safe-area-inset-left)) max(var(--phone-gutter, 18px), env(safe-area-inset-right));
+	}
+	.phone-top .phone-tool, .phone-top .phone-menu-trigger, .phone-drawer-head .phone-tool {
+		inline-size: var(--phone-hit, 46px);
+		block-size: var(--phone-hit, 46px);
+	}
+	.phone-symbol {
+		display: block;
+		inline-size: var(--phone-symbol, 20px);
+		block-size: var(--phone-symbol, 20px);
+	}
+	.phone-top .phone-menu-trigger .phone-symbol { inline-size: 23px; block-size: 23px; }
+	.phone-symbol-solid { display: none; }
+	[aria-current] > .phone-dock-mark .phone-symbol-solid,
+	.phone-drawer-link[aria-current] .phone-symbol-solid { display: initial; }
+	[aria-current] > .phone-dock-mark .phone-symbol-line,
+	.phone-drawer-link[aria-current] .phone-symbol-line { display: none; }
+	[aria-current] > .phone-dock-mark .phone-symbol-dots,
+	.phone-drawer-link[aria-current] .phone-symbol-dots { fill: currentColor; }
+	.phone-dock .phone-dock-row { inline-size: min(100%, 250px); height: 53px; }
+	.phone-dock .phone-dock-row[data-has-shortcut] { inline-size: min(100%, 324px); }
+	.phone-dock .phone-dock-link {
+		min-inline-size: var(--phone-hit, 46px);
+		inline-size: 64px;
+		block-size: var(--phone-hit, 46px);
+		color: var(--phone-fg-muted, var(--kit-fg-muted));
+	}
+	.phone-dock .phone-dock-mark { inline-size: 59px; block-size: var(--phone-nav-mark, 36px); }
+	.phone-dock .phone-dock-mark svg { inline-size: 21px; block-size: 21px; }
+	.phone-dock .phone-dock-link[aria-current] > .phone-dock-mark {
+		background: var(--phone-selected, var(--kit-surface-raised));
+		color: var(--phone-fg-primary, var(--ink));
+	}
+	.phone-launcher-scroll {
+		--launcher-side: var(--phone-gutter, 18px);
+		padding: 19px max(var(--launcher-side), env(safe-area-inset-right)) 15px max(var(--launcher-side), env(safe-area-inset-left));
+	}
+	.phone-launcher-grid { gap: var(--phone-tile-gap, 18px); }
+	.phone-launcher .phone-launcher-tile {
+		min-height: 99px;
+		padding: 19px 18px 16px;
+		gap: 14px;
+		border-radius: var(--phone-tile-radius, calc(21px * var(--kit-radius-scale)));
+	}
+	/* A single saved shortcut is a row, not a tile beside an empty column. Two or more pins
+	   keep the same grid. Edit/search leave the two-column buttons stable under the finger. */
+	.phone-launcher-grid > h2:first-child + .phone-launcher-tile:not([aria-pressed]):has(+ h2) {
+		grid-column: 1 / -1;
+		min-height: 62px;
+		padding: 10px 18px;
+		flex-direction: row-reverse;
+		justify-content: flex-end;
+		align-items: center;
+		gap: 12px;
+	}
+	.phone-launcher-grid > h2:first-child + .phone-launcher-tile:not([aria-pressed]):has(+ h2) > span:last-child {
+		width: auto;
+		flex: none;
+	}
+	.phone-launcher-label { color: var(--phone-fg-primary, var(--ink)); font-size: 1rem; line-height: 1.22; font-weight: 580; letter-spacing: -.015em; }
+	.phone-launcher-icon { display: inline-grid; place-items: center; }
+	.phone-launcher-icon svg { display: block; inline-size: 22px; block-size: 22px; }
+	.phone-top .phone-top-row:has(.phone-launcher-hint) { position: relative; }
+	.phone-top .phone-launcher-hint {
+		position: absolute; left: 50%; transform: translateX(-50%);
+		max-width: calc(100% - 212px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+	}
+	.phone-home-switch fieldset { min-width: 0; padding: 2px; }
+	.phone-home-switch button { min-width: 44px; padding-inline: clamp(7px, 2.5vw, 15px); }
+	.phone-dock .phone-dock-mark { --phone-symbol-cut: var(--phone-canvas, var(--kit-surface-sunken)); }
+	.phone-dock [aria-current] .phone-dock-mark { --phone-symbol-cut: var(--phone-selected, var(--kit-surface-raised)); }
+	.phone-launcher-hint { color: color-mix(in srgb, var(--phone-fg-primary, var(--ink)) 38%, var(--phone-fg-muted, var(--kit-fg-muted))); font-weight: 450; font-size: .875rem; letter-spacing: 0; }
+	.phone-launcher-hint[aria-pressed="true"] { color: var(--phone-fg-primary, var(--ink)); }
+	.phone-launcher .phone-search {
+		min-height: var(--phone-field-height, 50px);
+		height: var(--phone-field-height, 50px);
+		margin: 6px max(var(--phone-gutter, 18px), env(safe-area-inset-right)) 5px max(var(--phone-gutter, 18px), env(safe-area-inset-left));
+		padding-inline: 3px;
+	}
+	.phone-search:focus-within { border-color: var(--phone-edge, var(--kit-line-strong)); }
+	.phone-search:has(:focus-visible) { outline: 2px solid var(--signal-accent); outline-offset: 2px; }
+	.phone-search :is(label > span,button) { min-inline-size: 44px; min-block-size: 44px; }
+	.phone-search svg { inline-size: var(--phone-symbol, 20px); block-size: var(--phone-symbol, 20px); }
+	.phone-wayfinder { color: var(--phone-fg-primary, var(--ink)); }
+	/* Don't paint over a person's chosen drawer wallpaper or increase motion. */
+	:root:not([data-backdrop-image="on"]) .phone-wayfinder {
+		background: radial-gradient(105% 47% at 53% 5%, color-mix(in srgb, var(--ink) 6%, transparent), transparent 76%);
+	}
+	.phone-drawer-head, .phone-drawer-foot {
+		padding-inline: max(var(--phone-gutter, 18px), env(safe-area-inset-left)) max(var(--phone-gutter, 18px), env(safe-area-inset-right));
+	}
+	.phone-drawer-scroll {
+		padding-inline: max(26px, env(safe-area-inset-left)) max(26px, env(safe-area-inset-right));
+	}
+	.phone-wayfinder .phone-links { padding-block-start: clamp(0px, calc((100dvh - 470px) * .39), 142px); }
+	.phone-drawer-link {
+		min-block-size: 54px;
+		font-size: 1.375rem; line-height: 1.22; font-weight: 460; letter-spacing: -.022em;
+		color: var(--phone-fg-primary, var(--ink));
+	}
+	.phone-drawer-link svg { inline-size: 24px; block-size: 24px; flex: none; }
+	.phone-drawer-link[aria-current] { font-weight: 620; }
+	.phone-recent-link { font-size: 1rem; line-height: 1.4; }
+	.phone-recent-link[aria-current] { font-weight: 620; color: var(--phone-fg-primary, var(--ink)); }
+	.phone-history-heading h2 { font-size: .9375rem; }
+	.phone-drawer-foot { padding-block: 10px 12px; }
+	.phone-drawer-foot .phone-drawer-new {
+		min-block-size: var(--phone-hit, 46px); padding-inline: 19px;
+		font-size: 1rem; font-weight: 600;
+		color: white;
+		background: color-mix(in srgb, var(--signal-accent) 70%, black);
+		background: oklch(from var(--signal-accent) min(l, .52) c h);
+	}
+	.phone-drawer-utilities { min-height: var(--phone-hit, 46px); padding: 0 3px; }
+	.phone-drawer-utilities :is(a,button) { inline-size: var(--phone-hit, 46px); block-size: 44px; }
+	.phone-drawer-utilities svg, .phone-drawer-new svg { width: 20px; height: 20px; }
+
+	.phone-workday {
+		padding-inline: max(var(--phone-gutter, 18px), env(safe-area-inset-left)) max(var(--phone-gutter, 18px), env(safe-area-inset-right));
+		gap: 20px;
+	}
+	.phone-workday .phone-home-greeting h1 {
+		color: var(--phone-fg-primary, var(--ink)); font-weight: 520;
+		font-size: clamp(1.35rem, 5.4vw, 1.8rem); line-height: 1.16; letter-spacing: -.035em;
+	}
+	.phone-workday .phone-home-greeting h1 + * { line-height: 1.45; }
+	.phone-workday .surface-card { box-shadow: none; border: 1px solid var(--phone-edge, var(--kit-line)); }
+	.phone-workday .surface-card > header h2 { font-size: 1rem; line-height: 1.3; font-weight: 580; letter-spacing: -.015em; }
+	.phone-workday .surface-card > header { min-height: 49px; }
+	@media (hover:hover) {
+		.phone-dock-link:hover > span, .phone-drawer-link:hover {
+			background-color:var(--phone-selected, var(--kit-surface-raised));
+		}
+	}
+	@media (width < 23rem) {
+		/* On the narrowest phones the thread title must stay visible beside its complete action group. */
+		.phone-top .phone-top-row { padding-inline: max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right)); }
+		.phone-launcher-grid { gap: 12px; }
+		.phone-launcher .phone-launcher-tile { padding: 16px 13px; }
+		.phone-wayfinder .phone-links { padding-block-start: 6px; }
+	}
+	@media (forced-colors: active) {
+		.phone-dock-link[aria-current] > span, .phone-drawer-link[aria-current], .phone-launcher-tile[aria-pressed="true"] {
+			outline: 2px solid Highlight; outline-offset: -2px;
+		}
+		.phone-drawer-foot .phone-drawer-new { background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; }
+	}
+}

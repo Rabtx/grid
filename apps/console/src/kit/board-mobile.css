@@ -40,3 +40,106 @@
 	.board-task-detail > form > input { @apply min-w-0 flex-1 basis-32 bg-transparent shadow-none; }
 	.board-task-detail > form > button[type="submit"] { @apply phone-pill; }
 }
+
+/* A board is a working list, not a second launcher. Use one continuous
+   surface for related rows, and let the title and current filter do the work. */
+@media (width < 64rem) {
+	.board-content { --kit-gutter:var(--phone-gutter,18px); --spacing-gutter:var(--kit-gutter); }
+	.board-toolbar { margin-bottom:.3rem; }
+	.board-search input {
+		height:var(--phone-field-height,50px); border:1px solid var(--phone-edge,var(--kit-line));
+		color:var(--phone-fg-primary,var(--kit-fg)); background:var(--phone-material,color-mix(in srgb,var(--ink) var(--kit-line-strength),var(--kit-surface)));
+	}
+	.board-search input::placeholder { color:var(--phone-fg-muted,var(--kit-fg-muted)); opacity:1; }
+	.board-toolbar .board-options, .board-quiet-button {
+		display:grid; min-width:var(--phone-hit,46px); height:var(--phone-hit,46px); place-items:center;
+		padding-inline:.45rem; border:0; box-shadow:none; background:transparent; color:var(--phone-fg-muted,var(--kit-fg-muted));
+	}
+	.board-options svg { width:var(--phone-symbol,20px); height:var(--phone-symbol,20px); }
+	.board-options[aria-expanded="true"], .board-options:active, .board-quiet-button:active { background:var(--phone-selected,var(--kit-fill)); }
+	.board-filter-context { margin:0 0 .22rem; min-height:2.75rem; font-size:.8125rem; color:var(--phone-fg-muted,var(--kit-fg-muted)); }
+	.board-filter-context button {
+		display:inline-flex; min-height:44px; align-items:center; gap:.35rem; max-width:100%; color:var(--phone-fg-primary,var(--kit-fg)); font-weight:500; text-align:start;
+	}
+	.board-filter-context button:active { color:var(--phone-fg-muted,var(--kit-fg-muted)); }
+	.board-filter-context button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
+@media (width < 48rem) {
+	.board-project-activity { flex-shrink:0; max-height:40%; overflow:auto; padding-bottom:.3rem; }
+	.board-stage-tabs { margin-bottom:0; }
+	.board-stage-tabs fieldset { gap:.1rem; }
+	.board-stage-tabs button { min-height:var(--phone-hit,46px); border:0; box-shadow:none; padding-inline:.7rem; }
+	.board-stage-tabs [aria-pressed="true"] { background:var(--phone-selected,var(--kit-fill-strong)); color:var(--phone-fg-primary,var(--kit-fg)); }
+	.board-stage-tabs button [data-count] { color:var(--phone-fg-muted,var(--kit-fg-muted)); font-size:.75rem; }
+	/* Anchor sr-only titles to their own offscreen lane, not to the document.
+	   Otherwise the rightmost title can expand the root by two pixels. */
+	.board-lane header { position:relative; gap:.15rem; padding-inline:.15rem 0; min-height:var(--phone-hit,46px); }
+	.board-lane header .board-lane-mark { display:none; }
+	/* The selected tab names this status; its region and h2 keep the full
+	   label for assistive technology. Only the count is needed a second time. */
+	.board-lane header h2 { @apply sr-only; }
+	.board-lane header [data-count] { color:var(--phone-fg-muted,var(--kit-fg-muted)); font-size:.8125rem; }
+	.board-lane header .board-count-noun { display:inline; color:var(--phone-fg-muted,var(--kit-fg-muted)); font-size:.8125rem; }
+	.board-lane header .icon-tile::before, .board-card-actions .icon-tile::before, .board-stage-tabs .icon-tile::before, .board-task-list .icon-tile::before { content:none; }
+	.board-lane header button, .board-row .board-card-actions > button, .board-task-list header button,
+	.board-task-list li > button { min-width:var(--phone-hit,46px); min-height:var(--phone-hit,46px); border:0; box-shadow:none; background:transparent; }
+	.board-lane header button:active, .board-row .board-card-actions > button:active { background:var(--phone-selected,var(--kit-fill)); }
+	.board-lane-items:has(.board-card), .board-task-list ul:has(li) {
+		display:flex; flex-direction:column; gap:0; padding:0;
+		border-radius:var(--phone-tile-radius,calc(21px * var(--kit-radius-scale)));
+		background:var(--phone-material,color-mix(in srgb,var(--ink) var(--kit-line-strength),var(--kit-surface)));
+	}
+	.board-lane-items .board-card, .board-task-list li {
+		color:var(--phone-fg-primary,var(--kit-fg)); background:transparent; border:0; border-radius:0; box-shadow:none;
+	}
+	.board-lane-items > :first-child, .board-lane-items > :first-child .board-card,
+	.board-task-list li:first-child { border-start-start-radius:inherit; border-start-end-radius:inherit; }
+	.board-lane-items > :last-child, .board-lane-items > :last-child .board-card,
+	.board-task-list li:last-child { border-end-start-radius:inherit; border-end-end-radius:inherit; }
+	.board-lane-items > :not(:first-child), .board-task-list li + li { border-top:1px solid var(--phone-edge,var(--kit-line)); }
+	.board-lane-items .board-card:active, .board-task-list li:active { transform:none; background:var(--phone-selected,var(--kit-fill)); }
+	.board-lane .board-card article { min-height:0; gap:.45rem; padding:.9rem .95rem; }
+	.board-lane .board-card:has(+ .board-card-actions) article { padding-inline-end:3rem; }
+	.board-lane .board-card .board-card-title { font-size:1rem; line-height:1.4; letter-spacing:-.012em; font-weight:550; }
+	.board-card-meta { gap:.35rem; color:var(--phone-fg-muted,var(--kit-fg-muted)); font-size:.75rem; line-height:1.45; }
+	.board-card-meta > .font-mono:first-of-type, .board-card-meta > .font-mono.shrink-0 { order:-1; margin-inline-end:.2rem; }
+	.board-card-actions { top:.2rem; right:.1rem; color:var(--phone-fg-muted,var(--kit-fg-muted)); }
+	.board-card-actions svg, .board-lane header button svg { width:1.1rem; height:1.1rem; }
+	.board-task-list ul { margin-block:.25rem .65rem; }
+	.board-task-list .board-list-row { height:auto; min-height:3.65rem; gap:.1rem; }
+	.board-task-list .board-list-link { display:grid; min-height:3.65rem; grid-template-columns:minmax(0,1fr) auto; align-content:center; gap:0 .35rem; padding-block:.4rem; }
+	.board-list-link .board-list-title { grid-area:1 / 1; white-space:normal; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; line-height:1.3; font-size:.9375rem; }
+	.board-list-link .board-list-key { display:block; width:auto; grid-area:2 / 1; color:var(--phone-fg-muted,var(--kit-fg-muted)); line-height:1.5; }
+	.board-list-link > span:has(.sr-only) { grid-area:1 / 2 / 3; }
+}
+
+@media (width < 48rem) {
+	/* State selectors remain in place rather than changing edit/preview or
+	   assignee/status navigation just for a narrow screen. */
+	:is(#new-task-form,.board-task-detail) .board-markdown-field fieldset {
+		background:transparent; border:0; gap:.15rem; padding:0;
+	}
+	:is(#new-task-form,.board-task-detail) .board-markdown-field fieldset button {
+		min-height:44px; min-width:46px; padding-inline:.65rem; box-shadow:none;
+		background:transparent; color:var(--phone-fg-muted,var(--kit-fg-muted));
+	}
+	:is(#new-task-form,.board-task-detail) .board-markdown-field button[aria-pressed="true"] {
+		background:var(--phone-selected,var(--kit-fill-strong)); color:var(--phone-fg-primary,var(--kit-fg));
+	}
+	:is(#new-task-form,.board-task-detail) .board-markdown-field textarea {
+		border-radius:calc(14px * var(--kit-radius-scale)); line-height:1.48; padding:.65rem .75rem;
+	}
+	#new-task-form input[aria-label="Task title"] {
+		padding:.35rem .15rem; font-size:1.25rem; font-weight:550; letter-spacing:-.025em; line-height:1.3;
+	}
+	#new-task-form input[aria-label="Task title"]:focus-visible { outline-offset:3px; }
+	dialog:has(#new-task-form) > header h2 { font-size:.9375rem; line-height:1.4; font-weight:500; }
+	.board-task-detail > header button { min-width:var(--phone-hit,46px); min-height:var(--phone-hit,46px); }
+	.board-task-detail > header .icon-tile::before { content:none; }
+	.board-task-detail section[aria-label="Teammate work"], .board-task-detail [data-thread-details-card] {
+		background:var(--phone-material,var(--kit-fill)); border:0; border-radius:var(--phone-tile-radius,calc(21px * var(--kit-radius-scale)));
+	}
+	.board-task-detail > form {
+		border:1px solid var(--phone-edge,var(--kit-line)); background:var(--phone-material,var(--kit-fill)); box-shadow:none;
+	}
+}

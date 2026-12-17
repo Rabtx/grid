@@ -45,7 +45,7 @@ export function MarkdownField(props: {
 	}
 
 	return (
-		<div class="flex flex-col gap-2">
+		<div class="board-markdown-field flex flex-col gap-2">
 			<Row gap={2} justify="between">
 				<Text as="span" tone="strong" weight="medium">
 					{props.label}

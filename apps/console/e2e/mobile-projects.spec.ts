@@ -83,6 +83,13 @@ async function projectFixture(page: Page) {
 			allowed: true,
 			sources: [{ name: "Application", path: "logs/app.log" }],
 		},
+		"/runner/operate/demo/costs": {
+			project: "demo",
+			allowed: true,
+			currency: "USD",
+			agents: { costUsd: null, reportedSessions: 0, totalSessions: 0, providers: [] },
+			hosting: { totalCents: null, charges: [] },
+		},
 		"/runner/operate/demo/logs/Application": {
 			name: "Application",
 			path: "logs/app.log",
@@ -375,4 +382,49 @@ test("a folder being opened cannot accidentally select the previous folder", asy
 	await expect(choose.getByRole("button", { name: "Opening folder…" })).toBeDisabled();
 	resolve();
 	await expect(choose.getByRole("button", { name: "Use /projects/demo" })).toBeEnabled();
+});
+
+test("work views keep project, selected view and recovery actions through resize and reload", async ({
+	page,
+}) => {
+	await projectFixture(page);
+	await page.goto("/studio/operate/demo?view=logs");
+	const logs = page.getByRole("tab", { name: "Logs" });
+	await expect(logs).toHaveAttribute("aria-selected", "true");
+	await page.getByRole("tab", { name: "Costs" }).tap();
+	await expect(page).toHaveURL(/operate\/demo\?view=costs$/);
+	await page.reload();
+	await page.setViewportSize({ width: 1280, height: 840 });
+	await expect(page.getByRole("tab", { name: "Costs" })).toHaveAttribute("aria-selected", "true");
+	await expect(page.getByText("Reported agent costs", { exact: true })).toBeVisible();
+	await page.goBack();
+	await expect(page).toHaveURL(/operate\/demo\?view=logs$/);
+	await expect(logs).toHaveAttribute("aria-selected", "true");
+	await expect(page.getByRole("main").getByText("Server ready")).toBeVisible();
+	await page.setViewportSize({ width: 320, height: 700 });
+	await page.goto("/studio/memory/demo?kind=fix");
+	await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
+	await expect(page.getByText("Nothing like that")).toBeVisible();
+	await page.getByRole("button", { name: "Clear filters" }).tap();
+	await expect(page).toHaveURL(/\/studio\/memory\/demo$/);
+	const actions = page.getByRole("button", { name: "Memory actions" });
+	const hit = await actions.boundingBox();
+	expect(Math.min(hit!.width, hit!.height)).toBeGreaterThanOrEqual(44);
+	await actions.tap();
+	await page.getByRole("menuitem", { name: "Edit", exact: true }).tap();
+	await expect(page.getByRole("dialog", { name: "Edit memory" })).toBeVisible();
+	await page.getByRole("button", { name: "Cancel" }).tap();
+	await page.goto("/studio/files/demo");
+	await expect(page.getByRole("heading", { name: "Files", exact: true })).toBeVisible();
+	const files = page.getByRole("searchbox", { name: /Filter files/ });
+	await files.fill("no-such-file");
+	await page.getByRole("button", { name: "Clear filters" }).tap();
+	await expect(files).toHaveValue("");
+	await expect(page.getByRole("link", { name: /^design/i })).toBeVisible();
+	await page.goto("/studio/notes/demo");
+	const notes = page.getByRole("searchbox", { name: "Search notes" });
+	await notes.fill("no-such-note");
+	await page.getByRole("button", { name: "Clear search" }).tap();
+	await expect(page.getByRole("link", { name: /Release checklist/ })).toBeVisible();
+	await noOverflow(page);
 });

@@ -229,22 +229,11 @@ export function PulseScreen(): JSX.Element {
 	return (
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 			<ShellSlot name="crumb">Pulse</ShellSlot>
-			<ShellSlot name="subtitle">{`Last ${days()} days`}</ShellSlot>
-			<ShellSlot name="heading">
-				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						Pulse
-					</Text>
-					<Text size="caption" tone="subtle" truncate>
-						{`Last ${days()} days`}
-					</Text>
-				</div>
-			</ShellSlot>
 
-			<div class="flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
+			<div class="phone-workday flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav current="pulse" pulse={pulseLine()} />
-				<header class="flex flex-wrap items-end justify-between gap-3">
-					<div class="hidden min-w-0 flex-col gap-1 lg:flex">
+				<header class="phone-home-greeting flex flex-wrap items-end justify-between gap-3">
+					<div class="flex min-w-0 flex-col gap-1">
 						<Text as="h1" size="headline" tone="strong" weight="medium">
 							Pulse
 						</Text>

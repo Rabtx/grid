@@ -4,6 +4,7 @@
 @import "@grid/tokens/kit.css";
 @import "@fontsource-variable/inter/wght.css";
 @import "@grid/tokens/base.css";
+@import "./phone-foundations.css";
 
 /*
  * A scroller that scrolls without ever showing a scrollbar: a sideways strip of icons or a long
@@ -676,15 +677,27 @@ html[data-motion="reduced"] *::after {
 	}
 }
 @utility phone-plate {
-	background-color: color-mix(in srgb, var(--ink) var(--kit-line-strength), var(--kit-surface));
-	border: 1px solid var(--kit-line);
+	/* The fallback also serves phone primitives used in a desktop preview. */
+	background-color: var(--phone-material, color-mix(in srgb, var(--ink) var(--kit-line-strength), var(--kit-surface)));
+	border: 1px solid var(--phone-edge, var(--kit-line));
 }
 @utility phone-card {
 	@apply phone-plate;
-	border-radius: calc(21px * var(--kit-radius-scale));
+	border-radius: var(--phone-tile-radius, calc(21px * var(--kit-radius-scale)));
 }
 @utility phone-tool {
-	@apply phone-plate phone-pill focus-ring grid size-11 shrink-0 place-items-center text-fg transition-colors duration-fast hover:bg-selection;
+	@apply phone-plate phone-pill focus-ring grid shrink-0 place-items-center text-fg transition-colors duration-fast;
+	color: var(--phone-fg-primary, var(--kit-fg));
+	inline-size: var(--phone-hit, 2.75rem);
+	block-size: var(--phone-hit, 2.75rem);
+	@media (hover: hover) {
+		&:hover {
+			background-color: color-mix(in srgb, var(--ink) 8%, var(--phone-material, var(--kit-surface)));
+		}
+	}
+	&:active {
+		background-color: color-mix(in srgb, var(--ink) 14%, var(--phone-material, var(--kit-surface)));
+	}
 }
 
 .phone-automation {
@@ -692,7 +705,8 @@ html[data-motion="reduced"] *::after {
 }
 
 .phone-glyph svg {
-	@apply size-5;
+	inline-size: var(--phone-symbol, 1.25rem);
+	block-size: var(--phone-symbol, 1.25rem);
 }
 
 .phone-links {
@@ -703,70 +717,23 @@ html[data-motion="reduced"] *::after {
 .phone-search:focus-within {
 	border-color: var(--signal-accent);
 }
+.phone-search input::placeholder {
+	color: var(--phone-fg-muted, var(--kit-fg-muted));
+}
 .phone-search input::-webkit-search-cancel-button {
 	display: none;
 }
 
 @media (width < 64rem) {
 	.backdrop-app:has(.phone-dock) {
-		background-color: var(--kit-surface-sunken);
+		background-color: var(--phone-canvas);
 	}
 	.phone-top > div > :is(button, [role="group"]) {
 		@apply phone-plate phone-pill;
 	}
 	.phone-dock a[aria-current] > span {
-		@apply bg-selection text-fg;
-	}
-	.first-prompt > form {
-		@apply phone-card;
-		border-width: 0;
-	}
-	.first-prompt .prompt-toolbar {
-		@apply px-1.5 pb-1.5;
-	}
-	.first-prompt :is(.prompt-options, .prompt-tools, .prompt-dock) button {
-		@apply min-h-11 min-w-11;
-	}
-	.first-prompt .prompt-tools button {
-		@apply bg-transparent;
-	}
-	.first-prompt .prompt-tools button svg {
-		@apply size-5;
-	}
-	.first-prompt[data-compact] .prompt-toolbar > button {
-		display: none;
-	}
-	.first-prompt .prompt-toolbar > button {
-		@apply phone-pill size-11;
-	}
-	.first-prompt[data-compact] textarea {
-		@apply max-h-11;
-	}
-	.first-prompt .prompt-dock > div {
-		@apply flex-nowrap overflow-x-auto;
-	}
-	/* Same textarea, mic and +: a draft, file, recording, or focus reveals the complete toolbar. */
-	.first-prompt[data-compact]:not(:focus-within):not(:has([aria-expanded="true"])) {
-		& > form {
-			@apply phone-pill grid min-h-13 items-center px-1.5;
-			grid-template-columns: auto minmax(0, 1fr) auto;
-		}
-		& .prompt-toolbar {
-			display: contents;
-		}
-		& .prompt-tools {
-			order: -1;
-		}
-		& .prompt-field textarea {
-			@apply h-11! overflow-hidden px-1 py-0 text-center text-ui-input leading-11 placeholder:text-fg-muted;
-		}
-		& .prompt-controls,
-		& .prompt-dock {
-			display: none;
-		}
-		& .prompt-options button {
-			@apply text-fg;
-		}
+		color: var(--phone-fg-primary);
+		background-color: var(--phone-selected);
 	}
 	/* AppFrame already follows the visual viewport. When the keyboard is in use
 	   the composer gets the bottom edge, rather than leaving buttons behind it. */

@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
+import "./prompt-mobile.css";
+
 import { ICON_SIZE } from "./button";
 import { ComposerBanners } from "./composer-banner";
 import { ComposerLoader } from "./composer-loader";
@@ -12,13 +14,16 @@ import { PopoverAnchor } from "./popover";
  * Where you write to an agent: one raised, lit card with the text on top and a toolbar under it —
  * tools on the left, the model, the mic and send on the right, every control one size. Under the
  * card, a quiet shelf of what would crowd the toolbar (the branch, the role, the mode, the context
- * and usage, the queue). It glows in the accent while you type. Chat owns the text and sending;
+ * and usage, the queue). On desktop it glows while you type; on phones the same field opens into
+ * a neutral two-row writing surface, with the shelf behind an explicit action. Chat owns the text and sending;
  * this is its shape.
  */
 export function PromptBox(props: {
 	field: JSX.Element;
 	/** Empty, unfocused first prompt: the phone input contracts into one row. */
 	compact?: boolean;
+	/** A draft or attachment occupies the phone action slot with send instead of dictation. */
+	hasMessage?: boolean;
 	attachments?: JSX.Element;
 	onDragOver?: (event: DragEvent) => void;
 	onDrop?: (event: DragEvent) => void;
@@ -69,6 +74,7 @@ export function PromptBox(props: {
 		<PopoverAnchor value={() => card}>
 			<div
 				data-compact={props.compact ? "" : undefined}
+				data-has-message={props.hasMessage ? "" : undefined}
 				class={`relative flex flex-col ${props.class ?? ""}`}
 			>
 				<Show when={banners()}>
@@ -95,7 +101,7 @@ export function PromptBox(props: {
 						{props.overlay}
 						{/* What goes with the message sits above its text, as the Figma composer draws it. */}
 						<Show when={attachments()}>
-							<div class="flex flex-wrap gap-2 px-3 pt-3">{attachments()}</div>
+							<div class="writing-attachments flex flex-wrap gap-2 px-3 pt-3">{attachments()}</div>
 						</Show>
 						{props.field}
 						<div class="prompt-toolbar flex items-center gap-1.5 px-2.5 pb-2.5">
@@ -308,7 +314,7 @@ export function VoiceBar(props: {
 		return () => clearInterval(timer);
 	});
 	return (
-		<div class="flex h-14 items-center gap-3 px-3 pointer-coarse:h-16">
+		<div class="writing-voice flex h-14 items-center gap-3 px-3 pointer-coarse:h-16">
 			<button
 				type="button"
 				aria-label="Cancel voice input"

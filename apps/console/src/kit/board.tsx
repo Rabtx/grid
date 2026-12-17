@@ -120,10 +120,10 @@ export function TaskCard(props: {
 					</For>
 				</div>
 			</Show>
-			<p class="line-clamp-3 break-words font-medium text-body text-fg leading-snug">
+			<p class="board-card-title line-clamp-3 break-words font-medium text-body text-fg leading-snug">
 				{props.title}
 			</p>
-			<div class="flex min-w-0 items-center gap-2 text-caption text-fg-subtle">
+			<div class="board-card-meta flex min-w-0 items-center gap-2 text-caption text-fg-subtle">
 				{icon()}
 				<Show
 					when={props.ownerMark}
@@ -136,7 +136,7 @@ export function TaskCard(props: {
 					{props.ownerMark}
 				</Show>
 				<span class="shrink-0 font-mono">{props.id}</span>
-				<Show when={owner()}>
+				<Show when={owner()} fallback={<span class="min-w-0 truncate md:hidden">Unassigned</span>}>
 					{(name) => <span class="min-w-0 truncate md:hidden">{name()}</span>}
 				</Show>
 				<Show when={props.meta}>
@@ -154,7 +154,7 @@ export function TaskCard(props: {
 			ref={(el) => {
 				frame = el;
 			}}
-			class={`group/card relative select-none [-webkit-touch-callout:none] ${props.dragging ? "opacity-50" : ""}`}
+			class={`board-row group/card relative select-none [-webkit-touch-callout:none] ${props.dragging ? "opacity-50" : ""}`}
 		>
 			<Show
 				when={props.href}
@@ -233,17 +233,18 @@ export function BoardColumn(props: {
 				<header
 					class={`h-8 items-center gap-2 px-1.5 ${props.headerFromMd ? "hidden md:flex" : "flex"}`}
 				>
-					{props.icon}
+					<span class="board-lane-mark contents">{props.icon}</span>
 					<h2 class="font-medium text-body text-fg">{props.title}</h2>
 					<span data-count class="text-caption text-fg-subtle tabular-nums">
 						{String(props.count)}
 					</span>
+					<span class="board-count-noun hidden">{props.count === 1 ? "task" : "tasks"}</span>
 					<span class="flex-1" />
 					{props.action}
 				</header>
 				{props.top}
 				<div class="-mx-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-2 pb-1">
-					{props.children}
+					<div class="board-lane-items contents">{props.children}</div>
 					{props.bottom}
 				</div>
 			</div>

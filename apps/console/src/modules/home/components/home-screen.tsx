@@ -33,8 +33,6 @@ import {
 	ownerLabel,
 	type ProjectTask,
 	recentlyDone,
-	shortDay,
-	needLabel,
 	summary,
 	upcoming,
 } from "../lib/today";
@@ -134,19 +132,14 @@ export function HomeScreen(): JSX.Element {
 	return (
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 			<ShellSlot name="crumb">Today</ShellSlot>
-			<ShellSlot name="subtitle">
-				{[shortDay(today()), needCount() ? needLabel(needCount() ?? 0) : null]
-					.filter(Boolean)
-					.join(" · ")}
-			</ShellSlot>
 
-			<div class="flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
+			<div class="phone-workday flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav
 					current="today"
 					today={needCount() === null ? undefined : summary(needCount(), 0)}
 					waiting={(needCount() ?? 0) > 0}
 				/>
-				<header class="flex min-w-0 flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4">
+				<header class="phone-home-greeting flex min-w-0 flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4">
 					<div class="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
 						<Text as="h1" size="headline" tone="strong" weight="medium">
 							{auth.user() ? `${greeting(today())}, ${auth.user()?.username}` : greeting(today())}
@@ -208,7 +201,11 @@ export function HomeScreen(): JSX.Element {
 										when={waiting().length > 0}
 										fallback={
 											<Show when={!inboxStore.error()}>
-												<Quiet>Nothing is waiting on you.</Quiet>
+												<Quiet>
+													{needCount()
+														? "Open Inbox to see your unread items."
+														: "Nothing is waiting on you."}
+												</Quiet>
 											</Show>
 										}
 									>

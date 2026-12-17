@@ -126,7 +126,7 @@ function SharedMark(): JSX.Element {
 export function NoteGroupLabel(props: { children: JSX.Element; phone?: boolean }): JSX.Element {
 	return (
 		<h3
-			class={`font-medium text-caption text-fg-subtle ${props.phone ? "px-4 pt-3 pb-1" : "px-2 pt-2 pb-1"}`}
+			class={`font-medium text-caption text-fg-subtle ${props.phone ? "phone-section-title px-4 pt-3 pb-1" : "px-2 pt-2 pb-1"}`}
 		>
 			{props.children}
 		</h3>

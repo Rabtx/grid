@@ -14,10 +14,10 @@ export function SettingsGroup(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	return (
-		<section class="flex flex-col gap-2 md:gap-3">
+		<section class="phone-settings-section flex flex-col gap-2 md:gap-3">
 			<div class="flex items-end justify-between gap-3">
 				<div class="min-w-0">
-					<h2 class="font-medium text-body-lg text-fg max-lg:px-1 max-lg:text-body max-lg:text-fg-muted">
+					<h2 class="phone-section-title font-medium text-body-lg text-fg max-lg:px-1 max-lg:text-body max-lg:text-fg-muted">
 						{props.title}
 					</h2>
 					<Show when={props.description}>
@@ -29,7 +29,7 @@ export function SettingsGroup(props: {
 			<Show
 				when={props.plain}
 				fallback={
-					<div class="divide-y divide-line rounded-kit-lg bg-surface ring-line max-lg:phone-card max-lg:shadow-none">
+					<div class="phone-records divide-y divide-line rounded-kit-lg bg-surface ring-line">
 						{props.children}
 					</div>
 				}
@@ -104,21 +104,20 @@ export function SettingsRow(props: {
  * A setting that opens somewhere (phones): its name and a line, what it is set to, and a chevron.
  * A leading glyph goes first (an event's icon).
  */
-export function SettingsLinkRow(props: {
-	label: string;
-	description?: string;
-	value?: JSX.Element;
-	leading?: JSX.Element;
-	/** Before the words as it is, without a tile (a service's own tile). */
-	mark?: JSX.Element;
-	onClick: () => void;
-}): JSX.Element {
-	return (
-		<button
-			type="button"
-			onClick={() => props.onClick()}
-			class="focus-ring flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left first:rounded-t-kit-xl last:rounded-b-kit-xl active:bg-fill"
-		>
+export function SettingsLinkRow(
+	props: {
+		label: string;
+		description?: string;
+		value?: JSX.Element;
+		leading?: JSX.Element;
+		/** Before the words as it is, without a tile (a service's own tile). */
+		mark?: JSX.Element;
+	} & ({ href: string; onClick?: never } | { href?: never; onClick: () => void }),
+): JSX.Element {
+	const rowClass =
+		"phone-setting-link focus-ring flex min-h-14 w-full min-w-0 items-center gap-3 px-4 py-2.5 text-left first:rounded-t-kit-xl last:rounded-b-kit-xl active:bg-fill";
+	const content = () => (
+		<>
 			<Show when={props.leading}>
 				<span class="grid size-8 shrink-0 place-items-center rounded-control bg-fill text-fg-muted [&_svg]:size-4">
 					{props.leading}
@@ -128,9 +127,11 @@ export function SettingsLinkRow(props: {
 				<span class="grid size-8 shrink-0 place-items-center">{props.mark}</span>
 			</Show>
 			<span class="min-w-0 flex-1">
-				<span class="block truncate text-body-lg text-fg">{props.label}</span>
+				<span class="phone-record-title block truncate text-body-lg text-fg">{props.label}</span>
 				<Show when={props.description}>
-					<span class="block text-caption text-fg-muted">{props.description}</span>
+					<span class="phone-record-meta block text-caption text-fg-muted">
+						{props.description}
+					</span>
 				</Show>
 			</span>
 			<Show when={props.value}>
@@ -139,7 +140,23 @@ export function SettingsLinkRow(props: {
 				</span>
 			</Show>
 			<ChevronRightIcon class="size-4 shrink-0 text-fg-faint" />
-		</button>
+		</>
+	);
+	return (
+		<Show
+			when={props.href}
+			fallback={
+				<button class={rowClass} type="button" onClick={() => props.onClick?.()}>
+					{content()}
+				</button>
+			}
+		>
+			{(href) => (
+				<a class={rowClass} href={href()}>
+					{content()}
+				</a>
+			)}
+		</Show>
 	);
 }
 

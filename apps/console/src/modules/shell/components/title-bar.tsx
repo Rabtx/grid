@@ -2,13 +2,14 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Loading, Show } from "solid-js";
 
-import { BellIcon, Count, EditIcon, IconButton, JOINED_BUTTON, MenuIcon, Row, Text } from "@/kit";
+import { BellIcon, Count, EditIcon, IconButton, JOINED_BUTTON, Row, Text } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
 
 import { useShell } from "../context/shell-context";
 
+import { PhoneSymbol } from "./phone-symbols";
 import { PROJECT_PAGE, ProjectSwitcher } from "./project-switcher";
 import { sectionTitle } from "./sidebar";
 
@@ -128,19 +129,21 @@ export function TopBar(): JSX.Element {
 
 	return (
 		<header class="phone-top z-30 shrink-0 pt-safe">
-			<Row gap={2} class="h-16 px-4">
+			<Row gap={2} class="phone-top-row h-16 px-4">
 				<Show
 					when={shell.leading()}
 					fallback={
 						<IconButton
 							label="Open navigation"
+							aria-expanded={shell.drawerOpen() ? "true" : "false"}
+							class="phone-menu-trigger"
 							aria-haspopup="dialog"
 							variant="secondary"
 							shape="round"
 							size="lg"
 							onClick={() => shell.setDrawerOpen(true)}
 						>
-							<MenuIcon />
+							<PhoneSymbol name="menu" />
 						</IconButton>
 					}
 				>

@@ -54,3 +54,89 @@
 		.team-room-end { grid-row: 1; grid-column: 3; }
 	}
 }
+
+/* Keep the actual writing tool and all of its actions in the same place as the
+   assistant composer. Only the advance action uses inverse contrast. */
+@media (width < 64rem) {
+	.team-room {
+		padding-inline: max(env(safe-area-inset-left), var(--phone-gutter, 18px)) max(env(safe-area-inset-right), var(--phone-gutter, 18px));
+		--room-ink: var(--phone-fg-primary, var(--kit-fg));
+		--room-secondary: var(--phone-fg-muted, var(--kit-fg-muted));
+		--room-fill: var(--phone-material, color-mix(in srgb, var(--ink) var(--kit-line-strength), var(--kit-surface)));
+		--room-line: var(--phone-edge, var(--kit-line));
+		--room-hit: max(44px, var(--phone-hit, 46px));
+	}
+	.team-room-heading { gap: 0.5rem; padding-block: 0.55rem 0.65rem; }
+	.team-room-heading h1 { color: var(--room-ink); font-size: 1.5rem; line-height: 1.22; letter-spacing: -.035em; font-weight: 550; }
+	.team-room-heading h1 + p { margin-top: .2rem; color: var(--room-secondary); line-height: 1.45; }
+	.team-room-settings, .team-room-more button {
+		display:grid; width:var(--room-hit); height:var(--room-hit); padding:0; place-items:center;
+		border-color:transparent; box-shadow:none; color:var(--room-secondary); background:transparent;
+	}
+	.team-room-more button::before { content:none; }
+	.team-room-settings svg { width:var(--phone-symbol,20px); height:var(--phone-symbol,20px); }
+	.team-room-settings[aria-expanded="true"], .team-room-settings:active, .team-room-more button:active { background:var(--room-fill); color:var(--room-ink); }
+	.team-room-messages { padding-block:0 .5rem; }
+	.team-room-day {
+		display:flex; align-items:center; justify-content:center; gap:.85rem; padding: .65rem .1rem .55rem;
+		font-size:.75rem; color:var(--room-secondary); font-variant-numeric:tabular-nums;
+	}
+	.team-room-day::before, .team-room-day::after { content:""; flex:1; height:1px; background:var(--room-line); }
+	.team-room-message { gap:.6rem; padding-block:.45rem .65rem; }
+	.team-room-sender { min-height:1.75rem; gap:.35rem; }
+	.team-room-sender time { color:var(--room-secondary); font-size:.75rem; }
+	.team-room-sender .team-room-more { margin-block:-.5rem; }
+	.team-room-more button svg { width:1rem; height:1rem; }
+	.team-room-body { margin-block-start:.25rem; line-height:1.45; color:var(--room-ink); }
+	.team-room-message[data-mine] .team-room-body {
+		max-width:100%; border:0; box-shadow:none; background:var(--room-fill);
+		padding:.65rem .9rem; border-radius:var(--phone-tile-radius, calc(21px * var(--kit-radius-scale)));
+	}
+	.team-room-writing-area { padding-block:.4rem .35rem; }
+	.team-room .team-room-compose {
+		color:var(--room-ink); background:var(--room-fill);
+		border:1px solid var(--room-line); box-shadow:none; gap:0;
+		padding:.375rem .375rem .25rem; border-radius:var(--phone-tile-radius, calc(21px * var(--kit-radius-scale)));
+	}
+	.team-room .team-room-compose textarea {
+		border:0; padding:.35rem .5rem; min-height:2.35rem; line-height:1.42; font-size:1rem; letter-spacing:0;
+		caret-color:var(--signal-accent); outline-offset:-3px;
+	}
+	.team-room-compose textarea::placeholder { color:var(--room-secondary); opacity:1; }
+	.team-room-compose .team-room-tools { gap:.125rem .3rem; }
+	.team-room-compose .team-room-target button[aria-haspopup] {
+		max-width:100%; width:fit-content; min-height:var(--room-hit);
+		border:0; padding-inline:.45rem .6rem; background:transparent; box-shadow:none; font-weight:500;
+	}
+	.team-room-compose .team-room-target button[aria-expanded="true"] { background:var(--kit-fill); }
+	.team-room-compose .team-room-mic, .team-room-compose .team-room-send {
+		display:grid; place-items:center; width:var(--room-hit); height:var(--room-hit);
+		min-height:var(--room-hit); padding:0; box-shadow:none; flex-shrink:0;
+	}
+	.team-room-compose .team-room-mic { border:0; background:transparent; }
+	.team-room-compose .team-room-mic:active { background:var(--kit-fill); }
+	.team-room-compose .team-room-send:not(:disabled) {
+		color:var(--kit-inverse-fg); background:var(--kit-inverse);
+	}
+	.team-room-compose .team-room-send[data-with-text] { width:auto; min-width:var(--room-hit); padding-inline:.7rem; }
+	.team-room-compose .team-room-send[data-hidden-on-phone] { display:none; }
+	.team-room-compose .team-room-end { gap:.125rem; }
+	.team-room-compose .team-room-end svg, .team-room-compose .team-room-at svg, .team-room-compose .team-room-no-recipient svg { width:var(--phone-symbol,20px); height:var(--phone-symbol,20px); }
+	.team-room .team-room-compose[data-compact]:not([data-writing]):not(:has([aria-expanded="true"])) {
+		min-height:var(--phone-field-height,50px); height:var(--phone-field-height,50px);
+		padding:0 .125rem; border-radius:var(--kit-radius-pill);
+		:root:not([data-corners="soft"],[data-corners="square"]) & { border-radius:9999px; }
+		textarea { height:var(--room-hit); min-height:var(--room-hit); max-height:var(--room-hit); line-height:var(--room-hit); padding:0; }
+		.team-room-target, .team-room-no-recipient, .team-room-target button[aria-haspopup] { width:var(--room-hit); height:var(--room-hit); }
+	}
+	/* The caret indicates touch editing. Hardware-keyboard navigation gets a
+	   bounded outline rather than making the entire input look permanently selected. */
+	.team-room-compose :is(button,textarea):focus-visible { outline:2px solid var(--signal-accent); outline-offset:-3px; }
+	.team-room-compose[data-pointer-entry] textarea:focus-visible { outline:none; }
+	.team-room-compose:not([data-compact]), .team-room-compose[data-writing] {
+		margin-inline:-.25rem;
+	}
+	@media (forced-colors:active) {
+		.team-room .team-room-compose:focus-within { outline:2px solid Highlight; outline-offset:1px; }
+	}
+}

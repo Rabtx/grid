@@ -1,6 +1,8 @@
 import type { JSX } from "@solidjs/web";
 import { onSettled, Show } from "solid-js";
 
+import "./phone-entry.css";
+
 import { BrandLogo, BrandMark } from "./brand";
 
 /**
@@ -162,7 +164,7 @@ export function CanvasCorner(props: { side: "start" | "end"; children: JSX.Eleme
  */
 export function AuthFrame(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="flex min-h-dvh flex-col bg-surface-sunken pt-safe text-fg">
+		<div class="phone-entry flex min-h-dvh flex-col bg-surface-sunken pt-safe text-fg">
 			<header class="mx-auto flex min-h-16 w-full max-w-xl items-center justify-between gap-4 px-5 py-3 md:hidden">
 				<BrandLogo />
 				<span

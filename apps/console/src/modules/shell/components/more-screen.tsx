@@ -12,6 +12,7 @@ import { useTerminalAccess } from "@/modules/workspaces";
 
 import { ShellSlot, useShell } from "../context/shell-context";
 
+import { LauncherSymbol } from "./phone-symbols";
 import { phoneTools } from "./phone-tools";
 import type { Destination } from "./rail";
 
@@ -43,8 +44,11 @@ export function MoreScreen(): JSX.Element {
 	const [announcement, setAnnouncement] = createSignal("");
 	const results = createMemo(() => {
 		const views = phoneTools(terminals(), query());
-		const pinned = (view: Destination) => pins().includes(view.match);
-		return [...views.filter(pinned), ...views.filter((view) => !pinned(view))];
+		const order = pins();
+		return [
+			...order.flatMap((key) => views.filter((view) => view.match === key)),
+			...views.filter((view) => !order.includes(view.match)),
+		];
 	});
 	const group = (index: number) => {
 		if (query().trim() || !results().some((tool) => pins().includes(tool.match))) return null;
@@ -58,7 +62,12 @@ export function MoreScreen(): JSX.Element {
 	const toggle = (view: Destination) => {
 		const pinned = pins().includes(view.match);
 		shell.phonePins.toggle(view.match);
-		setAnnouncement(`${view.label} ${pinned ? "unpinned" : "pinned to the top"}`);
+		const first = pins().find((path) =>
+			phoneTools(terminals()).some((tool) => tool.match === path),
+		);
+		setAnnouncement(
+			`${view.label} ${pinned ? "unpinned" : first === view.match ? "pinned to navigation and More" : "pinned in More"}`,
+		);
 	};
 
 	// Android may dispatch a click at the old coordinates after a hold reorders the grid.
@@ -73,7 +82,7 @@ export function MoreScreen(): JSX.Element {
 			type="button"
 			aria-pressed={editing() ? "true" : "false"}
 			aria-label={editing() ? "Done pinning" : "Edit pinned tools"}
-			class="phone-pill focus-ring min-h-11 px-3 text-ui-sm text-fg-muted hover:bg-fill-strong aria-pressed:text-link"
+			class="phone-launcher-hint phone-pill focus-ring min-h-11 px-3 text-ui-sm text-fg-muted hover:bg-fill-strong aria-pressed:text-link"
 			onClick={() => setEditing(!editing())}
 		>
 			{editing() ? "Done" : "Hold to pin"}
@@ -90,15 +99,18 @@ export function MoreScreen(): JSX.Element {
 					</a>
 				</ShellSlot>
 			</Show>
-			<section aria-label="More" class="mx-auto flex min-h-0 w-full max-w-160 flex-1 flex-col">
+			<section
+				aria-label="More"
+				class="phone-launcher mx-auto flex min-h-0 w-full max-w-160 flex-1 flex-col"
+			>
 				<h1 class="sr-only">More</h1>
-				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:px-6">
+				<div class="phone-launcher-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:px-6">
 					<Show when={editing()}>
 						<p class="pb-3 text-center text-body-lg text-fg-muted">
-							Select tools to pin them at the top.
+							Your first pin goes in the bottom bar. Find every pin here and in Navigation.
 						</p>
 					</Show>
-					<div class="grid grid-cols-2 gap-4">
+					<div class="phone-launcher-grid grid grid-cols-2 gap-4">
 						<For
 							each={results()}
 							fallback={
@@ -116,6 +128,7 @@ export function MoreScreen(): JSX.Element {
 									</Show>
 									<ToolTile
 										view={view}
+										mobile={!shell.desktop()}
 										pinned={pins().includes(view.match)}
 										editing={editing()}
 										onToggle={() => toggle(view)}
@@ -149,6 +162,7 @@ export function MoreScreen(): JSX.Element {
 
 function ToolTile(props: {
 	view: Destination;
+	mobile: boolean;
 	editing: boolean;
 	pinned: boolean;
 	onToggle: () => void;
@@ -164,15 +178,19 @@ function ToolTile(props: {
 				tile = el;
 			}}
 			type="button"
-			class="phone-card focus-ring flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 p-4 text-left transition-colors duration-fast hover:bg-selection active:bg-selection-strong aria-pressed:border-accent"
+			class="phone-launcher-tile phone-card focus-ring flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 p-4 text-left transition-colors duration-fast hover:bg-selection active:bg-selection-strong aria-pressed:border-accent"
 			aria-pressed={props.editing ? (props.pinned ? "true" : "false") : undefined}
 			onPointerDown={props.onPress}
 			onClick={props.onOpen}
 		>
-			<span class="w-full text-ui-lg font-medium text-fg break-words">{props.view.label}</span>
+			<span class="phone-launcher-label w-full text-ui-lg font-medium text-fg break-words">
+				{props.view.label}
+			</span>
 			<span class="flex w-full items-center gap-2">
-				<span class={`phone-glyph ${COLORS[props.view.match] ?? "text-link"}`}>
-					{props.view.icon()}
+				<span class={`phone-launcher-icon phone-glyph ${COLORS[props.view.match] ?? "text-link"}`}>
+					<Show when={props.mobile} fallback={props.view.icon()}>
+						<LauncherSymbol path={props.view.match} fallback={props.view.icon} />
+					</Show>
 				</span>
 				<Show when={hasUnread()}>
 					<Count>
@@ -186,7 +204,9 @@ function ToolTile(props: {
 							when={props.editing}
 							fallback={
 								<>
-									<StarIcon />
+									<Show when={!props.mobile}>
+										<StarIcon />
+									</Show>
 									<span class="sr-only"> pinned</span>
 								</>
 							}

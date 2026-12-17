@@ -20,8 +20,9 @@ import { dictation, insertIntoField, MicButton, registerDictationTarget } from "
 import {
 	AttachIcon,
 	Attachment,
-	Button,
-	ChevronDownIcon,
+	CloseIcon,
+	MicIcon,
+	SettingsIcon,
 	CameraIcon,
 	CheckIcon,
 	EditIcon,
@@ -99,6 +100,8 @@ const isTouchDevice = () => {
  * the stop button stops it. A text field, so voice input lands here with no extra wiring.
  */
 export function Composer(props: {
+	/** Shares the shell's breakpoint; desktop keeps its persistent settings shelf. */
+	phone?: boolean;
 	placeholder?: string;
 	running: boolean;
 	disabled?: boolean;
@@ -211,6 +214,8 @@ export function Composer(props: {
 	const [settingsOpen, setSettingsOpen] = createSignal(false);
 	const dockContent = createMemo(() => props.dock);
 	const settingsId = createUniqueId();
+	let settingsHeading: HTMLElement | undefined;
+	const hasMessage = () => Boolean(draft().trim() || files().length || projectFiles().length);
 	const hasSendKey = () =>
 		typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
 	const [files, setFiles] = createSignal<AttachedFile[]>([]);
@@ -549,6 +554,11 @@ export function Composer(props: {
 			triggerMention();
 		} else if (id === "commands") {
 			triggerCommand();
+		} else if (id === "settings") {
+			setSettingsOpen(true);
+			requestAnimationFrame(() => settingsHeading?.focus({ preventScroll: true }));
+		} else if (id === "dictate") {
+			void dictation.toggle(voiceTarget);
 		} else if (id === "crew") {
 			props.crew?.onToggle();
 		}
@@ -598,6 +608,26 @@ export function Composer(props: {
 				: []),
 			{
 				items: [
+					...(props.phone && dockContent()
+						? [
+								{
+									id: "settings",
+									label: "Thread settings",
+									description: "Branch, role and other thread controls",
+									icon: <SettingsIcon size="sm" />,
+								},
+							]
+						: []),
+					...(props.phone && (hasMessage() || props.running)
+						? [
+								{
+									id: "dictate",
+									label: "Dictate into message",
+									description: "Add spoken words to this draft",
+									icon: <MicIcon size="sm" />,
+								},
+							]
+						: []),
 					{
 						id: "mention",
 						label: "Mention a file",
@@ -687,7 +717,8 @@ export function Composer(props: {
 		<>
 			<div class="relative">
 				<PromptBox
-					class="first-prompt"
+					class="writing-surface"
+					hasMessage={hasMessage()}
 					compact={
 						!props.running &&
 						!settingsOpen() &&
@@ -814,7 +845,15 @@ export function Composer(props: {
 									textarea = el;
 								}}
 								onScroll={(event) => followScroll?.(event.currentTarget.scrollTop)}
-								rows={props.roomy ? 2 : 1}
+								onPointerDown={(event) =>
+									event.currentTarget.toggleAttribute("data-tapped", event.pointerType !== "mouse")
+								}
+								onFocus={() => {
+									// The idle pill uses a different line box. Measure after its writing layout applies.
+									requestAnimationFrame(grow);
+								}}
+								onBlur={(event) => event.currentTarget.removeAttribute("data-tapped")}
+								rows={props.roomy && !props.phone ? 2 : 1}
 								value={draft()}
 								placeholder={props.placeholder ?? PLACEHOLDER}
 								aria-label="Message"
@@ -923,7 +962,7 @@ export function Composer(props: {
 								title="Add to message"
 								width="md:w-64"
 								placement="top-start"
-								triggerClass={PROMPT_ADD}
+								triggerClass={`writing-add ${PROMPT_ADD}`}
 								trigger={<PlusIcon class="size-4" />}
 								groups={plusMenuGroups()}
 								onSelect={handleMenuSelect}
@@ -933,7 +972,10 @@ export function Composer(props: {
 					options={
 						<>
 							<div class="prompt-controls contents">{props.controls}</div>
-							<MicButton target={() => (textarea ? voiceTarget : null)} class={MIC_BUTTON} />
+							<MicButton
+								target={() => (textarea ? voiceTarget : null)}
+								class={`writing-mic ${MIC_BUTTON}`}
+							/>
 						</>
 					}
 					send={
@@ -952,7 +994,7 @@ export function Composer(props: {
 										hasPendingUploads() ||
 										hasUploadErrors()
 									}
-									class={SEND_BUTTON}
+									class={`writing-send ${SEND_BUTTON}`}
 								>
 									<Show when={hasPendingUploads()} fallback={<SendIcon />}>
 										<SpinnerIcon class="size-4 animate-spin" />
@@ -976,7 +1018,7 @@ export function Composer(props: {
 									}
 									disabled={props.disabled || sending() || hasPendingUploads() || hasUploadErrors()}
 									onClick={() => void send(true)}
-									class={STEER_BUTTON}
+									class={`writing-steer ${STEER_BUTTON}`}
 								>
 									Steer
 								</button>
@@ -986,7 +1028,7 @@ export function Composer(props: {
 									aria-label="Queue: send when this turn ends"
 									title="Queue: send when this turn ends (Enter)"
 									disabled={props.disabled || sending() || hasPendingUploads() || hasUploadErrors()}
-									class={SEND_BUTTON}
+									class={`writing-send ${SEND_BUTTON}`}
 								>
 									<SendIcon />
 								</button>
@@ -996,7 +1038,7 @@ export function Composer(props: {
 								type="button"
 								aria-label="Stop"
 								onClick={() => props.onStop?.()}
-								class={STOP_BUTTON}
+								class={`writing-stop ${STOP_BUTTON}`}
 							>
 								<WorkingRing />
 								<StopSquareIcon />
@@ -1007,25 +1049,37 @@ export function Composer(props: {
 					dock={
 						<Show when={dockContent()}>
 							{(content) => (
-								<>
-									<Button
-										variant="ghost"
-										size="sm"
-										aria-expanded={settingsOpen() ? "true" : "false"}
-										aria-controls={settingsId}
-										onClick={() => setSettingsOpen((open) => !open)}
-										class="min-h-11 self-start phone-pill px-3 text-fg-muted lg:hidden"
-										icon={<ChevronDownIcon class={settingsOpen() ? "rotate-180" : ""} size="sm" />}
-									>
-										Thread settings
-									</Button>
-									<div
-										id={settingsId}
-										class={`${settingsOpen() ? "block" : "hidden"} min-w-0 lg:block max-lg:[&>div]:flex-wrap`}
-									>
-										{content()}
+								<section
+									class="writing-settings min-w-0"
+									data-open={settingsOpen() ? "" : undefined}
+									aria-label="Thread settings"
+								>
+									<div class="writing-settings-heading lg:hidden">
+										<h2
+											id={settingsId}
+											tabindex="-1"
+											ref={(el) => {
+												settingsHeading = el;
+											}}
+										>
+											Thread settings
+										</h2>
+										<button
+											type="button"
+											class="focus-ring writing-close"
+											aria-label="Close thread settings"
+											onClick={() => {
+												setSettingsOpen(false);
+												form
+													?.querySelector<HTMLButtonElement>(".writing-add")
+													?.focus({ preventScroll: true });
+											}}
+										>
+											<CloseIcon size="md" />
+										</button>
 									</div>
-								</>
+									{content()}
+								</section>
 							)}
 						</Show>
 					}

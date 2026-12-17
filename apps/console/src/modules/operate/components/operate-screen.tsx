@@ -1,5 +1,6 @@
+import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { Show } from "solid-js";
 import { Tabs } from "@/kit";
 import { OperateHealth } from "./operate-health";
 import { OperateLogs } from "./operate-logs";
@@ -7,7 +8,10 @@ import { OperateCosts } from "./operate-costs";
 
 type View = "health" | "logs" | "costs";
 export function OperateScreen(): JSX.Element {
-	const [view, setView] = createSignal<View>("health");
+	const [params, setParams] = useSearchParams<{ view?: string }>();
+	const view = (): View =>
+		params.view === "logs" || params.view === "costs" ? params.view : "health";
+	const setView = (next: View) => setParams({ view: next === "health" ? undefined : next });
 	const tabs = () => (
 		<Tabs
 			label="Operate views"

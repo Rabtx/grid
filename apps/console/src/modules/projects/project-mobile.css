@@ -1,3 +1,4 @@
+@import "../../kit/workspace-mobile.css";
 @reference "../../styles/global.css";
 
 /* The same surfaces as #284's launcher and composer. Semantic hooks confine this
@@ -6,9 +7,7 @@
 	.project-record {
 		min-width: 0;
 	}
-	.project-record .surface-card,
-	.project-file-list,
-	.project-note-list,
+	.project-record .surface-card:not(.phone-records),
 	.project-sheet .surface-card,
 	.project-sheet .surface-well {
 		@apply phone-card;
@@ -38,6 +37,10 @@
 		outline: 2px solid var(--signal-accent);
 		outline-offset: -2px;
 	}
+	.project-tools input[type="search"],
+	.project-notes input[type="search"] {
+		min-block-size: var(--phone-field-height, 50px);
+	}
 	.project-tools fieldset,
 	.project-scroll-filters fieldset {
 		@apply phone-pill;
@@ -65,7 +68,7 @@
 		outline-offset: -2px;
 	}
 	.project-file-list {
-		@apply gap-0.5 p-2;
+		@apply gap-0.5;
 	}
 	.project-file-list > p {
 		@apply px-2 pt-2;
@@ -89,7 +92,7 @@
 		@apply min-h-11 flex-1 justify-center;
 	}
 	.project-pull-list {
-		@apply phone-card overflow-hidden px-3;
+		@apply overflow-hidden;
 	}
 	.project-operate-tabs {
 		@apply phone-plate shrink-0 gap-1 p-0.5;

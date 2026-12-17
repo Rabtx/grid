@@ -338,17 +338,25 @@ describe("InboxScreen", () => {
 		expect(shownTitle()).toBe("First");
 	});
 
-	it("keeps Refresh and Mark all done within reach on phones, and filters by project", async () => {
-		runner({});
+	it("keeps Refresh and scoped actions within reach, without marking another project done", async () => {
+		const calls = runner({ items: [...items, item({ id: "other-id", project: "other" })] });
 		mount("/inbox?view=all&project=grid");
 		await settle();
 
 		const phoneButtons = [...container.querySelectorAll("button")].map((b) => b.textContent);
-		expect(phoneButtons).toContain("Mark all done");
+		expect(phoneButtons).toContain("Mark shown done");
+		expect(phoneButtons).not.toContain("Mark all done");
 		expect(container.querySelectorAll('button[aria-label="Refresh"]').length).toBeGreaterThan(0);
 		// The project filter is shown and can be cleared.
 		expect(container.querySelector("[data-subtitle]")?.textContent).toContain("grid");
 		expect(phoneButtons).toContain("grid");
+		[...container.querySelectorAll("button")]
+			.find((button) => button.textContent === "Mark shown done")
+			?.click();
+		await settle();
+		expect(
+			calls.filter((call) => call.path.endsWith("/inbox/read")).map((call) => call.body),
+		).toEqual([JSON.stringify({ id: items[0]?.id })]);
 	});
 
 	it("shows what went wrong, and offers another go", async () => {
