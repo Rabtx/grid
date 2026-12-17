@@ -125,7 +125,37 @@ export function InboxScreen(): JSX.Element {
 			.items()
 			.filter((item) => inView(item, view()) && (!project() || item.project === project())),
 	);
-	const countIn = (v: View) => inboxStore.items().filter((item) => inView(item, v)).length;
+	const countIn = (v: View) =>
+		inboxStore
+			.items()
+			.filter((item) => inView(item, v) && (!project() || item.project === project())).length;
+	const unreadHere = () => (project() ? countIn("needs") : inboxStore.unread());
+	const canMark = () => (project() ? shown().some((row) => row.readAt === null) : unreadHere() > 0);
+	// Workspace-wide operations stay available in All projects. Under a project lens only
+	// touch the concrete rows from that project, never a global read or delete.
+	function readScope(): void {
+		const token = auth.token();
+		if (!token) return;
+		if (!project()) {
+			void inboxStore.readAll(token);
+			return;
+		}
+		for (const row of shown().filter((row) => row.readAt === null)) {
+			void inboxStore.readItem(token, row.id);
+		}
+	}
+	function clearScope(): void {
+		const token = auth.token();
+		if (!token) return;
+		if (!project()) {
+			void inboxStore.clearDone(token);
+			return;
+		}
+		const done = shown()
+			.filter((row) => row.readAt !== null)
+			.map((row) => row.id);
+		if (done.length) void inboxStore.remove(token, done);
+	}
 	const projects = createMemo(() => {
 		const counts = new Map<string, number>();
 		for (const item of inboxStore.items()) {
@@ -197,8 +227,12 @@ export function InboxScreen(): JSX.Element {
 		markDone(item);
 	});
 
-	const viewLink = (next: View) =>
-		workspaceHref(`/inbox${next === "needs" ? "" : `?view=${next}`}`);
+	const viewLink = (next: View, active = project()) => {
+		const params = new URLSearchParams();
+		if (next !== "needs") params.set("view", next);
+		if (active) params.set("project", active);
+		return workspaceHref(`/inbox${params.size ? `?${params.toString()}` : ""}`);
+	};
 
 	return (
 		<div class="flex min-h-0 flex-1 flex-col">
@@ -206,9 +240,7 @@ export function InboxScreen(): JSX.Element {
 				{project() ? project() : VIEWS.find((v) => v.value === view())?.label}
 			</ShellSlot>
 			<ShellSlot name="subtitle">
-				{project()
-					? `${project()} · ${needLabel(inboxStore.unread())}`
-					: needLabel(inboxStore.unread())}
+				{project() ? `${project()} · ${needLabel(unreadHere())}` : needLabel(unreadHere())}
 			</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={!selecting() && shown().length > 0}>
@@ -217,16 +249,8 @@ export function InboxScreen(): JSX.Element {
 					</Button>
 				</Show>
 				<Show when={view() === "done" && shown().length > 0 && !selecting()}>
-					<Button
-						size="sm"
-						variant="ghost"
-						onClick={() => {
-							const token = auth.token();
-							if (token) void inboxStore.clearDone(token);
-							notify({ title: "Cleared what was done" });
-						}}
-					>
-						Clear done
+					<Button size="sm" variant="ghost" onClick={clearScope}>
+						{project() ? "Clear shown" : "Clear done"}
 					</Button>
 				</Show>
 				<IconButton label="Refresh" size="sm" disabled={inboxStore.loading()} onClick={refresh}>
@@ -234,16 +258,9 @@ export function InboxScreen(): JSX.Element {
 						<SpinnerIcon />
 					</Show>
 				</IconButton>
-				<Show when={inboxStore.unread() > 0}>
-					<Button
-						size="sm"
-						icon={<CheckIcon size="sm" />}
-						onClick={() => {
-							const token = auth.token();
-							if (token) void inboxStore.readAll(token);
-						}}
-					>
-						Mark all done
+				<Show when={canMark()}>
+					<Button size="sm" icon={<CheckIcon size="sm" />} onClick={readScope}>
+						{project() ? "Mark shown done" : "Mark all done"}
 					</Button>
 				</Show>
 			</ShellSlot>
@@ -255,7 +272,7 @@ export function InboxScreen(): JSX.Element {
 								href={viewLink(item.value)}
 								icon={item.icon()}
 								label={item.label}
-								current={!project() && view() === item.value}
+								current={view() === item.value}
 								trailing={
 									<Text as="span" size="caption" tone="subtle" tabular>
 										{countIn(item.value) || ""}
@@ -265,9 +282,12 @@ export function InboxScreen(): JSX.Element {
 						)}
 					</For>
 				</section>
-				<Show when={projects().length > 0}>
+				<Show when={projects().length > 0 || project()}>
 					<div class="pt-2">
 						<NavSection label="Projects">
+							<Show when={project()}>
+								<NavLink href={viewLink(view(), null)} icon={<FolderIcon />} label="All projects" />
+							</Show>
 							<For each={projects()}>
 								{(entry) => (
 									<NavLink
@@ -293,19 +313,21 @@ export function InboxScreen(): JSX.Element {
 			<div class="flex min-h-0 flex-1">
 				<div class="flex min-h-0 w-full flex-col overflow-y-auto overscroll-contain p-2 lg:w-100 lg:shrink-0 lg:border-line lg:border-r">
 					{/* The list's own 8px and this 4px: the 12px gutter every screen shares. */}
-					<div class={`flex flex-col gap-2 px-1 pt-1 pb-2 ${shell.collapsed() ? "" : "lg:hidden"}`}>
+					<div
+						class={`phone-inbox-toolbar flex flex-col gap-2 px-1 pt-1 pb-2 ${shell.collapsed() ? "" : "lg:hidden"}`}
+					>
 						<Segmented
 							label="Show"
 							block
 							value={view()}
 							onChange={(next) => {
 								stopSelecting();
-								setSearch({ view: next === "needs" ? undefined : next, project: undefined });
+								setSearch({ view: next === "needs" ? undefined : next });
 							}}
 							options={VIEWS.map((v) => ({
 								value: v.value,
 								label: v.value === "all" ? "All" : v.label,
-								count: v.value === "needs" ? inboxStore.unread() : undefined,
+								count: v.value === "needs" ? unreadHere() : undefined,
 								countTone: "quiet" as const,
 							}))}
 						/>
@@ -336,28 +358,14 @@ export function InboxScreen(): JSX.Element {
 									Select
 								</Button>
 							</Show>
-							<Show when={inboxStore.unread() > 0}>
-								<Button
-									size="sm"
-									variant="ghost"
-									onClick={() => {
-										const token = auth.token();
-										if (token) void inboxStore.readAll(token);
-									}}
-								>
-									Mark all done
+							<Show when={canMark()}>
+								<Button size="sm" variant="ghost" onClick={readScope}>
+									{project() ? "Mark shown done" : "Mark all done"}
 								</Button>
 							</Show>
-							<Show when={view() === "done" && !project() && shown().length > 0 && !selecting()}>
-								<Button
-									size="sm"
-									variant="ghost"
-									onClick={() => {
-										const token = auth.token();
-										if (token) void inboxStore.clearDone(token);
-									}}
-								>
-									Clear done
+							<Show when={view() === "done" && shown().length > 0 && !selecting()}>
+								<Button size="sm" variant="ghost" onClick={clearScope}>
+									{project() ? "Clear shown" : "Clear done"}
 								</Button>
 							</Show>
 							<IconButton
@@ -466,7 +474,7 @@ export function InboxScreen(): JSX.Element {
 								{(label, index) => (
 									<section
 										aria-label={label}
-										class="flex flex-col gap-0.5 max-lg:phone-card max-lg:mb-3 max-lg:px-1 max-lg:pb-1"
+										class="phone-inbox-day flex flex-col gap-0.5 max-lg:mb-3 max-lg:pb-1"
 									>
 										<FeedGroup first={index() === 0}>{label}</FeedGroup>
 										<For each={byDay().get(label) ?? []}>

@@ -1,0 +1,59 @@
+/*
+ * Responsive roles, not a second theme. Geometry is based on a 390px phone with
+ * Grid's default interface scale. Express type/icon sizes in rem; physical tap
+ * targets retain a 44px floor even if someone intentionally shrinks the interface.
+ */
+@media (width < 64rem) {
+	:root {
+		--phone-gutter: clamp(12px, 4.8vw, 19px);
+		--phone-hit: max(44px, calc(2.875rem * var(--kit-density)));
+		--phone-symbol: 1.25rem;
+		--phone-field-height: max(var(--phone-hit), 3.125rem);
+		--phone-tile-gap: clamp(12px, 4.8vw, 19px);
+		--phone-tile-radius: calc(21px * var(--kit-radius-scale));
+		--phone-nav-mark: 2.25rem;
+		/* One canvas, one raised control material, and one quieter selected mark. The
+		   dark floor is relative to Appearance's backdrop lightness, not forced black. */
+		--phone-canvas: light-dark(
+			var(--canvas),
+			hsl(var(--hue) var(--saturation) max(0%, calc(var(--backdrop-lightness) - 4%)))
+		);
+		--phone-material: color-mix(in srgb, var(--ink) var(--kit-line-strength), var(--kit-surface));
+		--phone-selected: color-mix(in srgb, var(--ink) var(--selection-strong-strength), var(--phone-canvas));
+		--phone-edge: var(--kit-line);
+		/* The reference separates white labels from a consistent grey subtitle, even
+		   when the subtitle moves from canvas to material. Preserve the user's hue rather
+		   than tinting secondary text toward transparent on each surrounding surface. */
+		--phone-fg-primary: light-dark(var(--kit-fg), var(--primary-fill));
+		--phone-fg-muted: light-dark(
+			var(--kit-fg-muted),
+			color-mix(in srgb, var(--ink) 72%, var(--canvas))
+		);
+	}
+
+	/* Choosing a wallpaper is a first-class state. Don't place an opaque new
+	   phone canvas over it; menus keep their existing solid, legible materials. */
+	:root[data-backdrop-image="on"][data-backdrop="app"] {
+		--phone-canvas: transparent;
+	}
+	:root[data-backdrop-image="on"] :is(dialog, [popover]) {
+		--phone-material: color-mix(in srgb, var(--ink) var(--kit-line-strength), var(--kit-surface));
+	}
+
+	/* Forced colours remove background distinctions. A real outline preserves
+	   the current destination even when its normally darker mark is not painted. */
+	@media (forced-colors: active) {
+		:root {
+			--phone-canvas: Canvas;
+			--phone-material: ButtonFace;
+			--phone-selected: Highlight;
+			--phone-edge: ButtonText;
+			--phone-fg-primary: CanvasText;
+			--phone-fg-muted: CanvasText;
+		}
+		.phone-dock [aria-current] > span {
+			outline: 2px solid Highlight;
+			outline-offset: -2px;
+		}
+	}
+}

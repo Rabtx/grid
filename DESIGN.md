@@ -38,6 +38,45 @@ Generated UI must feel domain-specific, accessible, responsive, and built from r
   tablet and desktop layout in the same component. The rules and checklist live in
   `.agents/skills/mobile-first/SKILL.md`.
 
+## One workspace, two scales
+
+Changing screen size should not change what the user is doing. Preserve the Grid workspace,
+project, room, thread, board filter, card and in-progress draft as applicable. Keep the same
+action names and order, even if a desktop toolbar becomes a phone sheet. Never make a hover,
+long press or drag the only way to run a command.
+
+[OpenAI's November 19 mobile release](https://help.openai.com/en/articles/6825453-chatgpt-release-notes)
+and [its mobile guide](https://help.openai.com/en/articles/20001723-using-the-new-experience-in-the-chatgpt-mobile-app)
+describe making tools easier to discover and favorites easy to open. For Grid that means a useful
+pinned shortcut and searchable More, not removing tools or renaming Team to match another app.
+The dimensions below come from the four supplied phone references, not an official design spec.
+The supplied JPEGs are 995×2048. Scale the observed bounds by 390/995 for CSS pixels at 390px
+and default scale; compare **equivalent states** instead of giving the app a similarity score.
+The reference's dominant dark samples are canvas #000, grouped controls #303030, selected mark
+#1f1f1f, foreground #fff, supporting text #afafaf and lower drawer #212121. These explain
+relative contrast, not compulsory theme colors.
+
+| Visible role | Reference target | Grid behavior |
+| --- | --- | --- |
+| Global chrome | 18–19px side inset; 46px discs, 20px symbols | Stable leading navigation; only current actions at the right. Keep project/thread identity. |
+| Idle / writing | 50px quiet pill; writing opens to ~90px, ~12px inset, ~22px corners | The same draft and caret survive activation. Add leads, relevant agent/model sits alongside, send/stop/dictation trails. Preserve tools through labeled disclosure. The keyboard isn't Grid UI. |
+| More | Two ~167×99px tiles; 18–19px gap, 21px corners | Label leads, one small colored identity glyph below. Do not turn Board rows, files or settings into launcher tiles. |
+| Dock / drawer | ~59×36px **visual** active mark inside a larger target; plain labeled drawer rows | One selected destination. Give recent items and favorites stable names; only New is visually primary in the drawer. |
+| Text | ~19–20px for the greeting, ~15–16px for tile labels/fields, ~13px for secondary copy | Keep Grid's system font and regular/medium weights. Prefer quieter ink, alignment and space to extra lines, caps or panels. Wrap informative labels; do not replace useful data with a generic greeting. |
+
+Use the scoped `--phone-*` aliases from `apps/console/src/styles/phone-foundations.css`.
+Use a single group surface for related work; the supporting controls are not a row of primary
+buttons. Neutral canvas → material → selected mark; reserve accent for a genuinely primary action
+or meaningful signal, with a label. Light mode, custom theme, corners, density, larger type,
+wallpaper and reduced motion are user choices, not variants to paint over.
+
+Acceptance means the user can **open, act, recover and return**, not just recognize a screenshot:
+check empty and populated, focus/typing/attachment, submitting and error/retry, keyboard back,
+no-results/clear search and viewer permissions. Targets may look small; the interactive area on
+phone is at least 44×44px. Keep keyboard focus visible, avoid relying on color alone and respect
+safe areas. Check 320 and 390 widths, a narrow tablet, and a desktop deep link. Compare action,
+title and project identity across those widths; do not reproduce mobile chrome on a laptop.
+
 ## Tokens
 
 Shared Tailwind 4 tokens live in `packages/tokens` (`@grid/tokens`), exported as `tokens.css`, `base.css`, and `product.css`. `@grid/ui` re-exports `tokens.css` and `base.css` for the React apps via `packages/ui/src/styles/globals.css`; `product.css` is the console's design system (below).

@@ -79,7 +79,9 @@ test("finds settings by purpose and opens a formerly desktop-only action", async
 	await expect(page.getByText("No matching settings")).toBeVisible();
 	await page.getByRole("button", { name: "Clear search" }).tap();
 	await search.fill("agents outside");
-	await page.getByRole("button", { name: /Agent keys/ }).tap();
+	const keys = page.getByRole("link", { name: /Agent keys/ });
+	await expect(keys).toHaveAttribute("href", "/studio/settings/agent-keys");
+	await keys.tap();
 	const make = page.getByRole("button", { name: "New key", exact: true });
 	await expect(make).toBeVisible();
 	await make.tap();
@@ -144,4 +146,69 @@ test("keeps long machine paths, concurrency and the terminal action usable on a 
 	expect(await restriction.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
 	await page.getByRole("button", { name: "Open terminals" }).tap();
 	await expect(page).toHaveURL(/\/studio\/terminal/);
+});
+
+test("settings destinations keep their workspace and remain readable with enlarged text", async ({
+	page,
+}) => {
+	await workspace(page);
+	await page.goto("/studio/settings");
+	await page.setViewportSize({ width: 320, height: 700 });
+	await page.addStyleTag({ content: ":root{font-size:200%}" });
+	const appearance = page.getByRole("link", { name: /^Appearance/ });
+	await expect(appearance).toHaveAttribute("href", "/studio/settings/appearance");
+	await expect(appearance).toBeVisible();
+	expect(
+		await appearance.evaluate((element) => element.getBoundingClientRect().height),
+	).toBeGreaterThanOrEqual(44);
+	expect(
+		await appearance.evaluate((element) =>
+			Array.from(element.querySelectorAll(".phone-record-title,.phone-record-meta")).every(
+				(item) => item.scrollWidth <= item.clientWidth + 1,
+			),
+		),
+	).toBe(true);
+	await appearance.focus();
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/studio\/settings\/appearance$/);
+	await page.goBack();
+	await expect(appearance).toBeVisible();
+});
+
+test("filtered Inbox actions never modify a different project", async ({ page }) => {
+	await workspace(page);
+	const reads: unknown[] = [],
+		removals: unknown[] = [];
+	page.on("request", (request) => {
+		if (request.method() !== "POST") return;
+		const path = new URL(request.url()).pathname;
+		if (path.endsWith("/inbox/read")) reads.push(request.postDataJSON());
+		if (path.endsWith("/inbox/remove")) removals.push(request.postDataJSON());
+	});
+	await page.goto("/studio/inbox?view=all&project=alpha");
+	await page.getByRole("button", { name: "Mark shown done" }).tap();
+	await expect.poll(() => reads).toEqual([{ id: "alpha" }]);
+	await page.getByRole("button", { name: "Done", exact: true }).tap();
+	await expect(page).toHaveURL(/(?=.*view=done)(?=.*project=alpha)/);
+	await expect(page.getByRole("button", { name: /^alpha build/ })).toBeVisible();
+	await page.getByRole("button", { name: "Clear shown" }).tap();
+	await expect.poll(() => removals).toEqual([{ ids: ["alpha"] }]);
+	await page.getByRole("button", { name: "Filter inbox by project" }).tap();
+	await page.getByRole("button", { name: "beta", exact: true }).tap();
+	await expect(page.getByText("beta build").first()).toBeVisible();
+});
+
+test("a shared Inbox lens can be reset after every project row is gone", async ({ page }) => {
+	await workspace(page);
+	await page.route("**/runner/inbox", (route) =>
+		route.fulfill({
+			json: { success: true, statusCode: 200, data: { items: [], unread: 0, github: true } },
+		}),
+	);
+	await page.setViewportSize({ width: 1280, height: 840 });
+	await page.goto("/studio/inbox?view=all&project=archived-project");
+	const reset = page.getByRole("link", { name: "All projects", exact: true });
+	await expect(reset).toHaveAttribute("href", "/studio/inbox?view=all");
+	await reset.click();
+	await expect(page).toHaveURL(/\/studio\/inbox\?view=all$/);
 });

@@ -33,7 +33,7 @@ export function ShipPage(props: { children: JSX.Element }): JSX.Element {
 export function ShipGroupLabel(props: { children: JSX.Element; phone?: boolean }): JSX.Element {
 	return (
 		<h3
-			class={`font-normal text-caption text-fg-subtle ${props.phone ? "px-1 pt-4 pb-2" : "px-2 pt-3 pb-1"}`}
+			class={`font-normal text-caption text-fg-subtle ${props.phone ? "phone-section-title px-1 pt-4 pb-2" : "px-2 pt-3 pb-1"}`}
 		>
 			{props.children}
 		</h3>
@@ -97,7 +97,7 @@ export function ShipPanelRow(props: {
 /** The phone's list: rows on one card. */
 export function ShipListCard(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="surface-card flex flex-col divide-y divide-line overflow-hidden">
+		<div class="phone-records surface-card flex flex-col divide-y divide-line overflow-hidden">
 			{props.children}
 		</div>
 	);
@@ -301,7 +301,7 @@ export function ShipSectionTitle(props: { children: JSX.Element; note?: string }
 /** Rows on one card, divided by hairlines. */
 export function ShipRows(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="surface-card flex flex-col divide-y divide-line overflow-hidden">
+		<div class="phone-records surface-card flex flex-col divide-y divide-line overflow-hidden">
 			{props.children}
 		</div>
 	);

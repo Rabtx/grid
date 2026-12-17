@@ -94,29 +94,37 @@ export function ModelPicker(props: ModelPickerProps): JSX.Element {
 	return (
 		<Popover
 			label="Agent and model"
-			title={props.agents && props.agents.length > 1 ? "Agent & model" : "Model"}
+			title={
+				props.agents && props.agents.length > 1
+					? "Agent & model"
+					: agentName()
+						? `${agentName()} models`
+						: "Model"
+			}
 			placement="top-start"
 			width="md:w-md"
 			disabled={props.disabled}
 			control={props.control}
-			triggerClass={`${PROMPT_CHIP} min-w-0 max-w-64`}
+			triggerClass={`writing-model ${PROMPT_CHIP} min-w-0 max-w-64`}
 			trigger={
 				<>
 					{/* Once chosen, the chip is the agent's logo and the model: the agent's name is
 					    the logo, and the panel says the rest. */}
-					<Show
-						when={props.agent}
-						fallback={<AgentMark name={model()?.group || agentName() || "model"} size="md" />}
-					>
-						<AgentLogo id={props.agent ?? ""} name={agentName() ?? props.agent ?? ""} />
-					</Show>
+					<span class="writing-model-mark contents">
+						<Show
+							when={props.agent}
+							fallback={<AgentMark name={model()?.group || agentName() || "model"} size="md" />}
+						>
+							<AgentLogo id={props.agent ?? ""} name={agentName() ?? props.agent ?? ""} />
+						</Show>
+					</span>
 					<Text as="span" size="inherit" tone="strong" truncate>
 						{name()}
 					</Text>
 					<Show when={effortName()}>
 						<span class="shrink-0 text-fg-subtle">{effortName()}</span>
 					</Show>
-					<ChevronDownIcon size="xs" class="text-fg-faint" />
+					<ChevronDownIcon size="xs" class="writing-model-disclosure text-fg-faint" />
 				</>
 			}
 		>

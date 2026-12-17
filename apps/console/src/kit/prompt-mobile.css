@@ -1,0 +1,264 @@
+/*
+ * Narrow assistant threads share one editor with desktop. These selectors are scoped:
+ * the kit specimens and desktop's original writing / settings surfaces don't change.
+ */
+@media (width < 64rem) {
+	.thread-writing-frame,
+	.new-writing-frame {
+		--writing-parent-inset: 12px;
+	}
+	.new-writing-frame { --writing-parent-inset: 16px; }
+
+	/* A keyboard already covers the device's bottom inset. Keep only the small writing gap. */
+	html[data-phone-keyboard] :is(.thread-writing-frame, .new-writing-frame) {
+		padding-bottom: 11px;
+	}
+
+	/* At 2× text the introduction may wrap to four lines. It can scroll without
+	   carrying the editor below a partially open software keyboard. All project
+	   warnings, setup actions, and the same greeting remain in this one region. */
+	html[data-phone-keyboard] .new-writing-frame .writing-column {
+		min-height: 0;
+		gap: min(1rem, 16px);
+	}
+	html[data-phone-keyboard] .new-writing-frame .writing-intro {
+		display: flex;
+		flex: 1 1 0;
+		min-height: 0;
+		flex-direction: column;
+		gap: 8px;
+		overflow-y: auto;
+	}
+	html[data-phone-keyboard] .new-writing-frame .writing-intro > * { flex-shrink: 0; }
+	html[data-phone-keyboard] .new-writing-frame .writing-greeting {
+		flex: 0 0 auto;
+		margin-block: auto;
+		padding-block: 5px;
+	}
+	html[data-phone-keyboard] .new-writing-frame .writing-intro + div { flex-shrink: 0; }
+	html[data-phone-keyboard] .writing-surface .prompt-field textarea {
+		max-height: min(10rem, calc(var(--app-height, 100dvh) * .29));
+		overflow-y: auto !important; /* The measured 5-line cap may exceed this tiny visual viewport. */
+	}
+
+	.writing-surface {
+		--writing-hit: var(--phone-hit, 46px);
+		--writing-glyph: var(--phone-symbol, 20px);
+		--writing-text: var(--phone-fg-primary, var(--ink));
+		--writing-muted: var(--phone-fg-muted, var(--kit-fg-muted));
+		--writing-edge: 12px;
+		--writing-radius: 23px;
+		color: var(--writing-text);
+	}
+	.writing-surface[data-compact]:not(:has(textarea:focus)) {
+		--writing-edge: var(--phone-gutter, 18px);
+		--writing-radius: 999px;
+	}
+	@media (width < 40rem) {
+		.thread-writing-frame, .new-writing-frame { padding-inline: var(--writing-parent-inset); }
+		.writing-surface {
+			margin-inline: calc(var(--writing-edge) - var(--writing-parent-inset, 12px));
+		}
+	}
+
+	.writing-surface > form {
+		box-sizing: border-box;
+		border: 1px solid var(--phone-edge, var(--kit-line-strong));
+		border-radius: var(--writing-radius);
+		background: var(--phone-material, color-mix(in srgb, var(--ink) 13%, var(--canvas)));
+		box-shadow: none;
+		transition: border-radius 150ms ease-out, background-color 150ms ease-out;
+	}
+	/* The matched Round design is the default; keep explicit personal corner preferences. */
+	:root:is([data-corners="soft"], [data-corners="square"]) .writing-surface > form,
+	:root:is([data-corners="soft"], [data-corners="square"]) .writing-surface .writing-settings {
+		border-radius: var(--kit-radius-pill);
+	}
+	:root:is([data-corners="soft"], [data-corners="square"]) .writing-surface :is(.writing-send, .writing-stop)::before {
+		border-radius: var(--kit-radius-tile);
+	}
+
+	/* Touching a text input may match :focus-visible too. Leave the touch caret,
+	   not a blue ring around a whole writing area. A tabbed field still has a ring. */
+	.writing-surface > form:has(textarea:focus-visible:not([data-tapped])) {
+		outline: 2px solid var(--signal-accent);
+		outline-offset: 1px;
+	}
+	.writing-surface .prompt-field {
+		min-width: 0;
+	}
+	.writing-surface .prompt-field :is(textarea, [aria-hidden]) {
+		box-sizing: border-box;
+		padding: 12px 15px 1px;
+		font-size: max(16px, 1rem);
+		line-height: 1.44;
+	}
+	.writing-surface .prompt-field textarea {
+		min-height: 39px;
+		caret-color: var(--signal-accent);
+		color: var(--writing-text);
+	}
+	.writing-surface textarea::placeholder { color: var(--writing-muted); opacity: 1; }
+
+	.writing-surface .prompt-toolbar {
+		display: flex;
+		align-items: center;
+		gap: 5px;
+		padding: 0 1px 4px 0;
+		min-height: calc(var(--writing-hit) + 4px);
+	}
+	.writing-surface .prompt-tools {
+		flex: 0 0 auto;
+		min-width: auto;
+		overflow: visible;
+		mask: none;
+	}
+	.writing-surface .prompt-options {
+		min-width: 0;
+		flex: 1 1 auto;
+		gap: 0;
+		overflow: visible;
+	}
+	.writing-surface .prompt-controls { min-width: 0; }
+	.writing-surface .prompt-toolbar :is(.writing-add, .writing-mic, .writing-send, .writing-stop, .writing-steer, .writing-model) {
+		min-width: var(--writing-hit);
+		min-height: var(--writing-hit);
+		border-radius: 999px;
+	}
+	.writing-surface .prompt-toolbar :is(.writing-add, .writing-mic, .writing-send, .writing-stop) {
+		width: var(--writing-hit);
+		height: var(--writing-hit);
+		flex-shrink: 0;
+		background: transparent;
+		box-shadow: none;
+		color: var(--writing-text);
+	}
+	.writing-surface .prompt-toolbar :is(.writing-add, .writing-mic, .writing-send, .writing-stop) > svg {
+		width: var(--writing-glyph);
+		height: var(--writing-glyph);
+	}
+	/* Kit symbols have an internal viewBox margin. Size the actual painted signs,
+	   not just their SVG slots: + about 17×17, microphone about 16×21 at 390. */
+	.writing-surface .prompt-toolbar .writing-add > svg {
+		width: calc(var(--writing-glyph) + 8px);
+		height: calc(var(--writing-glyph) + 8px);
+	}
+	.writing-surface .prompt-toolbar .writing-mic > svg {
+		width: calc(var(--writing-glyph) + 4px);
+		height: calc(var(--writing-glyph) + 4px);
+	}
+
+	.writing-surface .writing-model-mark, .writing-surface .writing-model-disclosure { display: none; }
+	.writing-surface .writing-model {
+		/* Same model/effort and accessible picker, without a second badge or trailing icon.
+		   The provider's full identity remains in that picker on both devices. */
+		min-width: 0;
+		flex: 0 1 auto;
+		height: max(var(--writing-hit), 1.45em);
+		gap: 4px;
+		justify-content: flex-start;
+		overflow: hidden;
+		padding-inline: 2px 5px;
+		font-size: max(14px, .875rem);
+	}
+	.writing-surface .writing-model > .truncate { font-weight: 600; }
+	.writing-surface .writing-model > .shrink-0 { flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; }
+	.writing-surface .writing-mic { margin-inline-start: auto; }
+	.writing-surface:not([data-has-message]) .writing-send,
+	.writing-surface[data-has-message] .writing-mic,
+	.writing-surface > form[data-working] .writing-mic { display: none; }
+
+	/* The glyph disc is smaller than its thumb target and replaces the mic in that slot. */
+	.writing-surface .prompt-toolbar :is(.writing-send, .writing-stop) {
+		isolation: isolate;
+		color: var(--primary-ink);
+	}
+	.writing-surface :is(.writing-send, .writing-stop)::before {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset: 5px;
+		border-radius: 50%;
+		background: var(--primary-fill);
+	}
+	.writing-surface .writing-send:disabled::before { opacity: 0.36; }
+	.writing-surface .writing-stop > span { inset: 5px; }
+	.writing-surface .kit-composer-loader { display: none; } /* The turn has one Stop control, not a second moving perimeter. */
+
+	/* Idle: the very same +/textarea/mic laid side by side; no invisible competing Send. */
+	.writing-surface[data-compact]:not(:has(textarea:focus)) {
+		& > form {
+			display: grid;
+			grid-template-columns: var(--writing-hit) minmax(0, 1fr) var(--writing-hit);
+			align-items: center;
+			min-height: var(--phone-field-height, 50px);
+			padding-inline: 2.5px;
+		}
+		& .prompt-toolbar, & .prompt-options { display: contents; }
+		& .prompt-tools { order: -1; }
+		& .prompt-controls { display: none; }
+		& .prompt-field textarea {
+			display: block;
+			height: var(--writing-hit) !important; /* overrides the one shared textarea's line-growth measurement */
+			min-height: 0;
+			margin: 0;
+			padding: 0;
+			overflow: hidden;
+			text-align: center;
+			line-height: var(--writing-hit);
+			white-space: nowrap;
+			text-overflow: ellipsis;
+		}
+	}
+
+	/* The keyboard may still be open when + or Model is tapped. The native popover
+	   sits in the top layer, so pin it expressly to the visible, not layout, viewport. */
+	@media (width < 48rem) {
+		html[data-phone-keyboard] .writing-surface [popover]:popover-open {
+			bottom: max(0px, calc(100dvh - var(--app-height, 100dvh)));
+			max-height: min(85dvh, calc(var(--app-height, 100dvh) - 16px));
+		}
+	}
+
+	.writing-surface .writing-attachments {
+		max-height: min(11rem, calc(var(--app-height, 100dvh) * .25));
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.writing-surface :is(.writing-attachments, .writing-voice) button {
+		min-width: 44px;
+		min-height: 44px;
+	}
+
+	/* Settings are the pre-existing shelf, revealed only on request on phones. */
+	.writing-surface .prompt-dock { display: none; }
+	.writing-surface:has(.writing-settings[data-open]) .prompt-dock {
+		display: flex;
+		order: -1;
+		padding: 0 0 6px;
+	}
+	.writing-settings {
+		border: 1px solid var(--phone-edge, var(--kit-line-strong));
+		border-radius: 18px;
+		background: var(--phone-material, var(--kit-surface-raised-solid));
+		padding: 0 10px 7px;
+		max-height: min(32dvh, 12rem);
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+	.writing-settings > div:not(.writing-settings-heading) { flex-wrap: wrap; }
+	.writing-settings button { min-height: 44px; }
+	.writing-settings-heading { display: flex; align-items: center; justify-content: space-between; }
+	.writing-settings-heading h2 { padding-inline-start: 4px; font-size: 15px; font-weight: 600; }
+	.writing-close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; }
+
+	:root[data-motion="reduced"] .writing-surface > form,
+	:root[data-motion="reduced"] .writing-surface .prompt-toolbar button { transition: none; }
+	@media (prefers-reduced-motion: reduce) {
+		.writing-surface > form, .writing-surface .prompt-toolbar button { transition: none; }
+	}
+	@media (forced-colors: active) {
+		.writing-surface > form { border-color: CanvasText; }
+		.writing-surface :is(.writing-send, .writing-stop)::before { border: 1px solid ButtonText; }
+	}
+}

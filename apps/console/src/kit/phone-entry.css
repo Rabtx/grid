@@ -1,0 +1,23 @@
+/* One identity header and the original sign-in/setup/invite form, including deep links.
+   With a short screen or software keyboard this is a scrolling document, never a fixed sheet. */
+@media (width < 48rem) {
+	.phone-entry { background-color: var(--phone-canvas, var(--kit-surface-sunken)); }
+	.phone-entry > header {
+		padding-inline: max(var(--phone-gutter, 18px), env(safe-area-inset-left)) max(var(--phone-gutter, 18px), env(safe-area-inset-right));
+	}
+	.phone-entry > header > span { background: transparent; border-color: transparent; padding-inline-end: 0; }
+	.phone-entry .surface-auth {
+		padding: 27px max(21px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(21px,env(safe-area-inset-left));
+		border: 0; border-block-start: 1px solid var(--phone-edge, var(--kit-line));
+		border-radius: calc(26px * var(--kit-radius-scale)) calc(26px * var(--kit-radius-scale)) 0 0;
+		box-shadow: none;
+	}
+	.phone-entry .surface-auth h1 {
+		font-size: 1.6rem; line-height: 1.16; letter-spacing: -.035em; font-weight: 540;
+	}
+	.phone-entry .surface-auth button { min-height: 44px; }
+	.phone-entry .surface-auth input:is([type=email],[type=text],[type=password]) { min-height: 46px; font-size: 1rem; }
+	@media (max-height: 32rem) {
+		.phone-entry .surface-auth { padding-block-start: 18px; gap: 16px; }
+	}
+}

@@ -1,0 +1,200 @@
+/* Touch layout belongs to the existing PWA. A tile is a destination; search accepts input;
+   a record belongs to its list. Preserve the desktop order and the user's colours/corners. */
+@media (width < 64rem) {
+	.phone-work-heading h1 {
+		color: var(--phone-fg-primary, var(--kit-fg));
+		font-size: 1.625rem;
+		line-height: 1.14;
+		font-weight: 600;
+		letter-spacing: -0.03em;
+		overflow-wrap: anywhere;
+	}
+	.phone-work-heading p {
+		margin-block-start: 0.375rem;
+		font-size: 0.875rem;
+		line-height: 1.4;
+		color: var(--phone-fg-muted, var(--kit-fg-muted));
+		overflow-wrap: anywhere;
+	}
+	.phone-work-heading > button,
+	.phone-filter-empty > button,
+	.phone-memory-menu > button {
+		min-block-size: var(--phone-hit, 46px);
+		min-inline-size: var(--phone-hit, 46px);
+		flex-shrink: 0;
+	}
+	:root:not([data-corners="soft"], [data-corners="square"]) .phone-work-heading > button {
+		border-radius: 9999px;
+	}
+	.phone-work-heading > button {
+		padding-inline: 1.1rem;
+		border-radius: var(--kit-radius-pill);
+		background: var(--phone-selected, var(--kit-fill-strong));
+		color: var(--phone-fg-primary, var(--kit-fg));
+	}
+	.phone-records,
+	.project-pull-list,
+	.project-file-list,
+	.project-note-list {
+		min-inline-size: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+	.phone-section-title,
+	.project-file-list > p,
+	.project-file-list > div > p,
+	.phone-inbox-day > h3 {
+		color: var(--phone-fg-primary, var(--kit-fg));
+		font-size: 1.0625rem;
+		font-weight: 600;
+		line-height: 1.3;
+		letter-spacing: -0.018em;
+	}
+	.project-file-list > a + a,
+	.project-pull-list > a + a,
+	.phone-records:not(.divide-y) > :not(:first-child) {
+		border-block-start: 1px solid var(--phone-edge, var(--kit-line));
+	}
+	:is(.phone-records, .phone-inbox-day, .project-file-list, .project-note-list, .project-pull-list) :is(a,button):focus-visible {
+		outline: 2px solid var(--signal-accent);
+		outline-offset: -3px;
+	}
+	.phone-settings-index {
+		padding-inline: max(0px, calc(var(--phone-gutter, 18px) - var(--kit-gutter)));
+		row-gap: 1.65rem;
+	}
+	.phone-settings-index > .phone-settings-section {
+		gap: .4rem;
+	}
+	.phone-setting-link {
+		min-block-size: 3.75rem;
+		padding-inline: 0.25rem;
+		padding-block: .72rem;
+		column-gap: .85rem;
+	}
+	.phone-setting-link > span:has(> svg:only-child) {
+		background: transparent;
+		color: var(--phone-fg-primary, var(--kit-fg));
+	}
+	.phone-setting-link > span > svg:only-child {
+		inline-size: var(--phone-symbol, 20px);
+		block-size: var(--phone-symbol, 20px);
+	}
+	.phone-record-title {
+		color: var(--phone-fg-primary, var(--kit-fg));
+		font-size: 1rem;
+		line-height: 1.3;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.phone-record-meta {
+		margin-block-start: .15rem;
+		color: var(--phone-fg-muted, var(--kit-fg-muted));
+		line-height: 1.4;
+		font-size: .8125rem;
+		overflow-wrap: anywhere;
+	}
+	.phone-tool-search > input,
+	.project-tools input[type="search"],
+	.project-notes input[type="search"] {
+		min-block-size: var(--phone-field-height, 50px);
+		min-width: 0;
+		padding-inline-start: 2.75rem;
+		font-size: 1rem;
+	}
+	.phone-tool-search > span,
+	.project-tools :has(> input[type="search"]) > span,
+	.project-notes :has(> input[type="search"]) > span {
+		inset-inline-start: .9rem;
+		color: var(--phone-fg-muted, var(--kit-fg-muted));
+	}
+	.phone-tool-search > span > svg,
+	.project-tools :has(> input[type="search"]) > span > svg {
+		inline-size: var(--phone-symbol, 20px);
+		block-size: var(--phone-symbol, 20px);
+	}
+	.project-note-list > li > a {
+		padding-inline: .2rem;
+	}
+	.project-note-list > li > a .text-body-lg,
+	.project-file-list > a .text-body-lg,
+	.project-pull-list > a .text-body-lg {
+		font-size: 1rem;
+		line-height: 1.35;
+	}
+	.project-file-list > a .truncate,
+	.project-pull-list > a .truncate {
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.project-pins > a .text-body-lg {
+		font-size: 1rem;
+		line-height: 1.3;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.project-memory .phone-memory-row {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+		padding: .9rem .15rem .9rem .3rem;
+	}
+	.phone-memory-meta {
+		min-width: 0;
+		flex-wrap: wrap;
+		gap: .35rem .5rem;
+	}
+	.phone-memory-text {
+		font-size: 1.0625rem;
+		line-height: 1.5;
+	}
+	.phone-inbox-toolbar button,
+	.project-file-list > div > button {
+		min-block-size: var(--phone-hit, 46px);
+		min-inline-size: var(--phone-hit, 46px);
+	}
+	.phone-inbox-day > h3 {
+		padding-block: .7rem .4rem;
+	}
+	.phone-inbox-day > div:has(> button) + div:has(> button) {
+		border-block-start: 1px solid var(--phone-edge, var(--kit-line));
+	}
+	.phone-inbox-day > div > button > span > span > .truncate:first-child {
+		font-size: 1rem;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	/* Four neighboring measures form one section. Preserve both the labels and sources
+	   (reading them is how a user differentiates "Live" from "Latest runs"). */
+	.phone-operations .work-metrics {
+		gap: 0;
+		border-block: 1px solid var(--phone-edge, var(--kit-line));
+	}
+	.phone-operations .work-metrics > .surface-card {
+		background: transparent;
+		box-shadow: none;
+		border: 0;
+		border-radius: 0;
+		padding: .8rem .5rem;
+		gap: .35rem;
+	}
+	.phone-operations .work-metrics > .surface-card:nth-child(n+3) {
+		border-block-start: 1px solid var(--phone-edge, var(--kit-line));
+	}
+	.phone-operations .work-metrics > .surface-card > div:first-child {
+		flex-direction: column;
+		align-items: start;
+		gap: .1rem;
+	}
+	.phone-operations .work-metrics > .surface-card > div:first-child > :first-child {
+		font-size: .9375rem;
+		color: var(--phone-fg-primary, var(--kit-fg));
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+	.phone-operations .work-metrics > .surface-card > div:first-child > :last-child {
+		color: var(--phone-fg-muted, var(--kit-fg-muted));
+	}
+}

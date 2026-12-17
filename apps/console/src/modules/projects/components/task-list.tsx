@@ -113,7 +113,7 @@ function Row(props: { task: Task; states: readonly WorkflowState[] }): JSX.Eleme
 	}
 
 	return (
-		<li class="flex h-11 min-w-0 items-center gap-1 px-gutter transition-colors duration-fast hover:bg-fill pointer-coarse:h-13">
+		<li class="board-list-row flex h-11 min-w-0 items-center gap-1 px-gutter transition-colors duration-fast hover:bg-fill pointer-coarse:h-13">
 			<Menu
 				label={`Status of ${props.task.key}: ${state()?.name ?? props.task.status}`}
 				trigger={<StatusIcon status={props.task.status} category={state()?.category} />}
@@ -138,12 +138,14 @@ function Row(props: { task: Task; states: readonly WorkflowState[] }): JSX.Eleme
 				href={workspaceHref(
 					`/board/${workspace.activeSlug()}/tasks/${props.task.number}${location.search}`,
 				)}
-				class="focus-ring flex h-full min-w-0 flex-1 items-center gap-3"
+				class="board-list-link focus-ring flex h-full min-w-0 flex-1 items-center gap-3"
 			>
-				<span class="hidden w-16 shrink-0 font-mono text-caption text-fg-subtle sm:block">
+				<span class="board-list-key hidden w-16 shrink-0 font-mono text-caption text-fg-subtle sm:block">
 					{props.task.key}
 				</span>
-				<span class="min-w-0 flex-1 truncate text-body text-fg">{props.task.title}</span>
+				<span class="board-list-title min-w-0 flex-1 truncate text-body text-fg">
+					{props.task.title}
+				</span>
 				<Show when={props.task.owner}>
 					<OwnerMark task={props.task} />
 				</Show>

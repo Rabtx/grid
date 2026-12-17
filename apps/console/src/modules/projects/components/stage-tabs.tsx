@@ -21,9 +21,21 @@ export function StageTabs(props: {
 	createEffect(
 		() => props.active,
 		(active) => {
-			Array.from(strip?.querySelectorAll<HTMLButtonElement>("button[aria-controls]") ?? [])
-				.find((button) => button.getAttribute("aria-controls") === boardLaneId(active))
-				?.scrollIntoView({ block: "nearest", inline: "nearest" });
+			if (!strip) return;
+			const target = Array.from(
+				strip.querySelectorAll<HTMLButtonElement>("button[aria-controls]"),
+			).find((button) => button.getAttribute("aria-controls") === boardLaneId(active));
+			if (!target) return;
+			const frame = strip.getBoundingClientRect();
+			const button = target.getBoundingClientRect();
+			// Moving a tab must not scroll the page or change the user's reading position.
+			const delta =
+				button.left < frame.left
+					? button.left - frame.left
+					: button.right > frame.right
+						? button.right - frame.right
+						: 0;
+			if (delta) strip.scrollBy?.({ left: delta, behavior: "instant" });
 		},
 	);
 

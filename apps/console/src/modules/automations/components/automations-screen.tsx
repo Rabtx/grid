@@ -508,7 +508,7 @@ export function AutomationsScreen(): JSX.Element {
 											</Text>
 										}
 									>
-										<div class="phone-card flex flex-col px-2">
+										<div class="phone-records phone-card flex flex-col px-2">
 											<For each={shown()} keyed={(item) => item.id}>
 												{(item) => (
 													<AutomationListRow
@@ -547,7 +547,7 @@ export function AutomationsScreen(): JSX.Element {
 								</Show>
 								<Show when={templates().length}>
 									<AutomationGroupLabel phone>Start from a template</AutomationGroupLabel>
-									<div class="phone-card flex flex-col px-2">{templateRows()}</div>
+									<div class="phone-records phone-card flex flex-col px-2">{templateRows()}</div>
 								</Show>
 							</Show>
 						</div>

@@ -1,4 +1,4 @@
-import { useMatch, useNavigate } from "@solidjs/router";
+import { useMatch, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
 
@@ -11,6 +11,11 @@ import {
 	EmptyState,
 	Field,
 	IdeaIcon,
+	EditIcon,
+	MoreIcon,
+	Menu,
+	iconButton,
+	TrashIcon,
 	PlusIcon,
 	SearchIcon,
 	SearchInput,
@@ -66,7 +71,10 @@ export function MemoryScreen(): JSX.Element {
 	const [entries, setEntries] = createSignal<MemoryEntry[] | null>(null);
 	const [members, setMembers] = createSignal<Member[]>([]);
 	const [query, setQuery] = createSignal("");
-	const [filter, setFilter] = createSignal<Filter>("all");
+	const [search, setSearch] = useSearchParams<{ kind?: string }>();
+	const filter = (): Filter =>
+		MEMORY_KINDS.find((kind) => kind.value === search.kind)?.value ?? "all";
+	const setFilter = (next: Filter) => setSearch({ kind: next === "all" ? undefined : next });
 	const [error, setError] = createSignal<string | null>(null);
 	const [draftError, setDraftError] = createSignal<string | null>(null);
 	const [draft, setDraft] = createSignal<Draft | null>(null);
@@ -164,13 +172,20 @@ export function MemoryScreen(): JSX.Element {
 	);
 
 	return (
-		<div class="project-record min-h-0 flex-1 overflow-y-auto overscroll-contain">
+		<div class="project-record project-memory min-h-0 flex-1 overflow-y-auto overscroll-contain">
 			<ShipPage>
 				<ShipHeading
 					title="Memory"
 					meta="What this project's threads and people kept for later work. A new thread starts with what its first message is about."
 					actions={add()}
 				/>
+				<header class="phone-work-heading flex items-center justify-between gap-3 md:hidden">
+					<div class="min-w-0">
+						<h1>Memory</h1>
+						<p>Decisions, conventions and fixes for this project.</p>
+					</div>
+					{add()}
+				</header>
 				<div class="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center lg:flex-nowrap">
 					<div class="project-tools flex min-w-0 flex-1 items-center gap-2">
 						<SearchInput
@@ -181,7 +196,6 @@ export function MemoryScreen(): JSX.Element {
 							value={query()}
 							onInput={(event) => setQuery(event.currentTarget.value)}
 						/>
-						<span class="shrink-0 md:hidden">{add()}</span>
 					</div>
 					<div class="project-scroll-filters min-w-0 max-w-full overflow-x-auto">
 						<Segmented<Filter>
@@ -222,16 +236,35 @@ export function MemoryScreen(): JSX.Element {
 										? "Try other words, or every kind."
 										: "Agents keep what their work settles as they go. Add a decision or convention here, and the next thread about it starts knowing it."
 								}
-								action={query() || filter() !== "all" ? undefined : add()}
+								action={
+									query() || filter() !== "all" ? (
+										<Button
+											onClick={() => {
+												setQuery("");
+												setFilter("all");
+											}}
+										>
+											Clear filters
+										</Button>
+									) : (
+										<span class="hidden md:inline-flex">{add()}</span>
+									)
+								}
 							/>
 						}
 					>
 						<ShipRows>
 							<For each={shown()}>
 								{(entry) => (
-									<div class="flex min-w-0 flex-col gap-2 p-4 md:flex-row md:items-start md:justify-between md:gap-4 md:px-5">
+									<div class="phone-memory-row flex min-w-0 flex-col gap-2 p-4 md:flex-row md:items-start md:justify-between md:gap-4 md:px-5">
 										<Stack gap={1} class="min-w-0">
-											<div class="flex items-center gap-2">
+											<Text
+												tone="strong"
+												class="phone-memory-text break-words whitespace-pre-wrap md:order-2"
+											>
+												{entry.text}
+											</Text>
+											<div class="phone-memory-meta flex items-center gap-2">
 												<Badge tone={KIND_TONE[entry.kind]}>
 													{MEMORY_KINDS.find((kind) => kind.value === entry.kind)?.label ??
 														entry.kind}
@@ -243,11 +276,32 @@ export function MemoryScreen(): JSX.Element {
 														: ""}
 												</Text>
 											</div>
-											<Text tone="strong" class="break-words whitespace-pre-wrap">
-												{entry.text}
-											</Text>
 										</Stack>
-										<div class="flex shrink-0 items-center gap-1">
+										<div class="phone-memory-menu md:hidden">
+											<Menu
+												label="Memory actions"
+												title="Memory actions"
+												trigger={<MoreIcon />}
+												triggerClass={iconButton({ variant: "ghost", size: "lg" })}
+												groups={[
+													{
+														items: [
+															...(entry.sessionId ? [{ id: "thread", label: "Open thread" }] : []),
+															{ id: "edit", label: "Edit", icon: <EditIcon /> },
+															{ id: "remove", label: "Remove", icon: <TrashIcon />, danger: true },
+														],
+													},
+												]}
+												onSelect={(id) => {
+													if (id === "thread" && entry.sessionId)
+														navigate(`/chat/${slug()}/${entry.sessionId}`);
+													else if (id === "edit")
+														openDraft({ id: entry.id, kind: entry.kind, text: entry.text });
+													else if (id === "remove") setRemoving(entry);
+												}}
+											/>
+										</div>
+										<div class="hidden shrink-0 items-center gap-1 md:flex">
 											<Show when={entry.sessionId}>
 												{(id) => (
 													<Button

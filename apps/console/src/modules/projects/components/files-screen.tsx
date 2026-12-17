@@ -801,6 +801,10 @@ function FolderView(props: {
 	return (
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 			<div class="project-record mx-auto flex w-full max-w-4xl flex-col gap-4 px-gutter pt-4 pb-8 md:pt-10">
+				<header class="phone-work-heading md:hidden">
+					<h1>{props.path ? baseName(props.path) : "Files"}</h1>
+					<p>{props.path ? `Files / ${props.path}` : "Browse files and review changes."}</p>
+				</header>
 				<header class="hidden items-center gap-3 md:flex">
 					<ProjectTile>
 						<EntryIcon name={props.name} folder open />
@@ -1018,15 +1022,28 @@ function FolderView(props: {
 						</Table>
 					</div>
 					<Show when={shown().length === 0}>
-						<Text tone="subtle" class="py-6 text-center">
-							{filter()
-								? `Nothing here matches “${filter()}”.`
-								: props.show === "mine"
-									? "Nothing here was last changed by you."
-									: props.show === "changed"
-										? "Nothing here is changed since the last commit."
-										: "This folder is empty."}
-						</Text>
+						<div class="phone-filter-empty flex flex-col items-center gap-2 py-5">
+							<Text tone="subtle" class="text-center">
+								{filter()
+									? `Nothing here matches “${filter()}”.`
+									: props.show === "mine"
+										? "Nothing here was last changed by you."
+										: props.show === "changed"
+											? "Nothing here is changed since the last commit."
+											: "This folder is empty."}
+							</Text>
+							<Show when={filter() || props.show !== "all"}>
+								<Button
+									variant="ghost"
+									onClick={() => {
+										setFilter("");
+										props.onShow("all");
+									}}
+								>
+									Clear filters
+								</Button>
+							</Show>
+						</div>
 					</Show>
 				</Show>
 

@@ -126,7 +126,17 @@ test.describe("team room on a phone", () => {
 		await expect(chat.getByRole("button", { name: "Voice input" })).toBeVisible();
 		await expect(dock).toBeVisible();
 		const idle = await chat.getByRole("form").boundingBox();
-		expect(idle?.height).toBeLessThan(66);
+		expect(idle?.height).toBe(50);
+		if (!idle) throw new Error("Team composer did not render.");
+		expect(Math.abs(idle.x - 18.5)).toBeLessThanOrEqual(1.5);
+		for (const button of [
+			settings,
+			recipient,
+			message.getByRole("button", { name: "Message actions" }),
+		]) {
+			const rect = await button.boundingBox();
+			expect(Math.min(rect?.width ?? 0, rect?.height ?? 0)).toBeGreaterThanOrEqual(44);
+		}
 		await screenshot(page, "mobile-team-room");
 		await settings.tap();
 		await expect(settings).toHaveAttribute("aria-expanded", "true");
@@ -258,6 +268,31 @@ test.describe("team room on a phone", () => {
 			startThread: true,
 			project: "demo",
 		});
+	});
+
+	test("keeps a targeted draft and keyboard affordance through desktop and phone layouts", async ({
+		page,
+	}) => {
+		const calls = await room(page);
+		await page.goto("/studio/team/chat");
+		const chat = page.getByRole("region", { name: "Team chat" });
+		const editor = chat.getByRole("textbox", { name: "Team message" });
+		await chat.getByRole("button", { name: "Choose teammate" }).tap();
+		await page.locator("[popover]:popover-open").getByRole("button", { name: /Robin/ }).tap();
+		await editor.tap();
+		await editor.fill("Same room, same draft");
+		await expect(editor).toHaveAccessibleDescription("To Robin");
+		await expect(editor).toHaveCSS("outline-style", "none");
+		await page.setViewportSize({ width: 1280, height: 840 });
+		await expect(chat.getByRole("button", { name: "Choose teammate" })).toContainText("Robin");
+		await expect(editor).toHaveValue("Same room, same draft");
+		await page.setViewportSize({ width: 390, height: 806 });
+		await editor.press("Tab");
+		await page.keyboard.press("Shift+Tab");
+		await expect(editor).toBeFocused();
+		await expect(editor).toHaveCSS("outline-style", "solid");
+		await expect(editor).toHaveValue("Same room, same draft");
+		expect(calls).toEqual([]);
 	});
 
 	test("viewers keep the full conversation without posting or changing replies", async ({

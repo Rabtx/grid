@@ -38,6 +38,7 @@ import { sectionTitle, Sidebar } from "./sidebar";
 function RecentThreads(props: { onOpen: () => void }): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
+	const location = useLocation();
 	const slug = () => workspace.currentSlug() ?? "";
 	const threads = () =>
 		threadsStore
@@ -84,7 +85,8 @@ function RecentThreads(props: { onOpen: () => void }): JSX.Element {
 			>
 				{(thread) => (
 					<a
-						class="phone-pill focus-ring -mx-2 flex min-h-12 items-center px-2 text-ui-lg hover:bg-fill-strong active:bg-selection"
+						aria-current={location.pathname === `/chat/${slug()}/${thread.id}` ? "page" : undefined}
+						class="phone-recent-link phone-pill focus-ring -mx-2 flex min-h-12 items-center px-2 text-ui-lg hover:bg-fill-strong active:bg-selection"
 						href={workspaceHref(`/chat/${slug()}/${thread.id}`)}
 						onClick={props.onOpen}
 					>
@@ -118,8 +120,8 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 	return (
 		<Dialog open={shell.drawerOpen()} onClose={close} title="Navigation" kind="sidebar" bare>
 			<Show when={shell.drawerOpen() && !shell.desktop()}>
-				<div class="flex h-full min-h-0 flex-col">
-					<header class="flex h-16 shrink-0 items-center justify-between px-4">
+				<div class="phone-wayfinder flex h-full min-h-0 flex-col">
+					<header class="phone-drawer-head flex h-16 shrink-0 items-center justify-between px-4">
 						<Show
 							when={page() === "navigation"}
 							fallback={
@@ -152,7 +154,7 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 							</div>
 						}
 					>
-						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-4">
+						<div class="phone-drawer-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-4">
 							<nav aria-label="Destinations" class="phone-links flex flex-col">
 								<For
 									each={[
@@ -171,7 +173,7 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 														? "location"
 														: undefined
 											}
-											class={`phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2 text-title hover:bg-fill-strong active:bg-selection ${selected() === item.path ? "bg-selection" : ""}`}
+											class="phone-drawer-link phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2"
 										>
 											{item.icon()}
 											{item.label}
@@ -218,8 +220,17 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 									{sectionTitle(location.pathname)} menu <ChevronRightIcon />
 								</button>
 							</Show>
-							<div class="mt-5 mb-1 flex min-w-0 items-center justify-between gap-2">
-								<h2 class="min-w-0 truncate text-ui font-medium">Recent threads</h2>
+							<div class="phone-history-heading mt-5 mb-1 flex min-w-0 items-center justify-between gap-2">
+								<div class="min-w-0">
+									<h2 class="text-ui font-medium">Recent threads</h2>
+									<Show when={workspace.currentProject()?.name}>
+										{(name) => (
+											<p class="truncate text-caption text-fg-muted" title={name()}>
+												{name()}
+											</p>
+										)}
+									</Show>
+								</div>
 								<Button variant="ghost" size="xl" onClick={() => setPage("projects")}>
 									Projects <ChevronRightIcon />
 								</Button>
@@ -228,7 +239,7 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 								<RecentThreads onOpen={close} />
 							</Loading>
 						</div>
-						<footer class="flex shrink-0 items-center justify-between gap-2 p-4">
+						<footer class="phone-drawer-foot flex shrink-0 items-center justify-between gap-2 p-4">
 							<a
 								href={workspaceHref(
 									workspace.currentSlug() ? `/chat/${workspace.currentSlug()}` : "/chat",
@@ -236,14 +247,14 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 								class={button({
 									variant: "accent",
 									size: "xl",
-									class: "phone-pill min-h-12 gap-2.5 text-ui-lg",
+									class: "phone-drawer-new phone-pill min-h-12 gap-2.5 text-ui-lg",
 								})}
 								aria-label="New thread"
 								onClick={close}
 							>
 								<EditIcon size="lg" /> New
 							</a>
-							<div class="phone-plate phone-pill flex items-center p-0.5">
+							<div class="phone-drawer-utilities phone-plate phone-pill flex items-center p-0.5">
 								<IconButton
 									variant="bare"
 									label="Search"

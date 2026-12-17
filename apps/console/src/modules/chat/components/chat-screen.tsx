@@ -867,7 +867,7 @@ function NewChat(props: {
 	);
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-2 lg:justify-center lg:px-gutter lg:pt-12 lg:pb-24">
+		<div class="new-writing-frame flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-2 lg:justify-center lg:px-gutter lg:pt-12 lg:pb-24">
 			{/* Keep the starter prompts in reach without filling the empty phone screen. */}
 			<Show when={!shell.desktop()}>
 				<ShellSlot name="trailing">
@@ -893,66 +893,68 @@ function NewChat(props: {
 					</Joined>
 				</ShellSlot>
 			</Show>
-			<Stack gap={4} class="mx-auto w-full max-w-160 flex-1 lg:flex-none">
-				<Show
-					when={ready() && !shell.desktop()}
-					fallback={
-						<>
-							{/* The project the thread starts in (Figma "First thread"): its tile, where it lives and
+			<Stack gap={4} class="writing-column mx-auto w-full max-w-160 flex-1 lg:flex-none">
+				<div class="writing-intro contents">
+					<Show
+						when={ready() && !shell.desktop()}
+						fallback={
+							<>
+								{/* The project the thread starts in (Figma "First thread"): its tile, where it lives and
 									  how many threads it has, and its name. */}
-							<Show
-								when={project()}
-								fallback={
-									<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
-										What should we work on?
-									</Text>
-								}
-							>
-								{(current) => (
-									<div class="flex items-center gap-3 px-1">
-										<ProjectTile>
-											<ProjectIcon project={current()} class="size-5" />
-										</ProjectTile>
-										<div class="flex min-w-0 flex-col">
-											<Text size="caption" tone="subtle" truncate>
-												{[
-													threadsStore.total(current().slug)
-														? `${threadsStore.total(current().slug)} threads`
-														: "No threads yet",
-													props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
-												]
-													.filter(Boolean)
-													.join(" · ")}
-											</Text>
-											<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
-												{current().name}
-											</Text>
+								<Show
+									when={project()}
+									fallback={
+										<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
+											What should we work on?
+										</Text>
+									}
+								>
+									{(current) => (
+										<div class="flex items-center gap-3 px-1">
+											<ProjectTile>
+												<ProjectIcon project={current()} class="size-5" />
+											</ProjectTile>
+											<div class="flex min-w-0 flex-col">
+												<Text size="caption" tone="subtle" truncate>
+													{[
+														threadsStore.total(current().slug)
+															? `${threadsStore.total(current().slug)} threads`
+															: "No threads yet",
+														props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
+													]
+														.filter(Boolean)
+														.join(" · ")}
+												</Text>
+												<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
+													{current().name}
+												</Text>
+											</div>
 										</div>
-									</div>
-								)}
-							</Show>
-						</>
-					}
-				>
-					<div class="flex flex-1 flex-col justify-center py-4 text-center text-title">
-						<h1 class="break-words text-fg">{hello()}</h1>
-						<p class="text-fg-muted">What should we build?</p>
-					</div>
-				</Show>
-				<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
-				<Show when={!props.folder && props.project}>
-					<Alert
-						tone="accent"
-						title="Choose this project's folder"
-						action={
-							<Button variant="primary" size="sm" onClick={() => props.onChooseFolder()}>
-								Choose folder
-							</Button>
+									)}
+								</Show>
+							</>
 						}
 					>
-						A project is a folder: its threads work inside it.
-					</Alert>
-				</Show>
+						<div class="writing-greeting flex flex-1 flex-col justify-center py-4 text-center text-title">
+							<h1 class="break-words text-fg">{hello()}</h1>
+							<p class="text-fg-muted">What should we build?</p>
+						</div>
+					</Show>
+					<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
+					<Show when={!props.folder && props.project}>
+						<Alert
+							tone="accent"
+							title="Choose this project's folder"
+							action={
+								<Button variant="primary" size="sm" onClick={() => props.onChooseFolder()}>
+									Choose folder
+								</Button>
+							}
+						>
+							A project is a folder: its threads work inside it.
+						</Alert>
+					</Show>
+				</div>
 				{/* Phones keep the same prompts in the header menu. */}
 				<Stack gap={3}>
 					<Show when={ready() && shell.desktop()}>
@@ -970,6 +972,7 @@ function NewChat(props: {
 						}
 					>
 						<Composer
+							phone={!shell.desktop()}
 							roomy
 							draftKey={props.project ? `new:${props.project}` : undefined}
 							project={props.project}

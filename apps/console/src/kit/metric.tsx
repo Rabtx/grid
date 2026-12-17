@@ -73,7 +73,9 @@ export function MetricCard(props: {
 
 /** Four numbers across on desktop, two on phones. */
 export function MetricGrid(props: { children: JSX.Element }): JSX.Element {
-	return <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{props.children}</div>;
+	return (
+		<div class="work-metrics grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{props.children}</div>
+	);
 }
 
 /** Numbers side by side, each with what it counts under it. */

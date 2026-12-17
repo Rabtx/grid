@@ -19,7 +19,6 @@ import { linkFor } from "@/lib/runner-link";
 import { quietReconnects } from "@/lib/quiet-reconnects";
 import { runnerStartedAt } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
-import { environmentsStore } from "@/modules/environments";
 import { placementsStore } from "@/modules/environments/stores/placements";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
 import { NewThreadButton, ShellSlot, useShell } from "@/modules/shell";
@@ -41,13 +40,11 @@ import {
 	Badge,
 	Banner,
 	Button,
-	ChatIcon,
 	ChevronDownIcon,
 	ConfirmDialog,
 	ComposerBannerRow,
 	CrewPanel,
 	ContextMeter,
-	IconButton,
 	TimelineMinimap,
 	ThreadHeader,
 	notify,
@@ -1133,7 +1130,7 @@ export function Conversation(props: {
 					</div>
 				</Show>
 			</div>
-			<div class="shrink-0 px-3 pt-1 pb-safe sm:px-gutter md:pb-4">
+			<div class="thread-writing-frame shrink-0 px-3 pt-1 pb-safe sm:px-gutter md:pb-4">
 				<div class="mx-auto w-full max-w-160">
 					<Show when={error()}>
 						{(message) => (
@@ -1220,6 +1217,7 @@ export function Conversation(props: {
 						)}
 					</Show>
 					<Composer
+						phone={!shell.desktop()}
 						draftKey={`thread:${props.id}`}
 						project={session()?.project}
 						placeholder={

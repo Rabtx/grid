@@ -585,9 +585,14 @@ function NotesHome(props: {
 								</ul>
 							</Show>
 							<Show when={props.pinned.length + props.recent.length === 0}>
-								<Text tone="subtle" class="px-4 py-6 text-center">
-									No notes match “{props.query.trim()}”.
-								</Text>
+								<div class="phone-filter-empty flex flex-col items-center gap-2 px-4 py-5">
+									<Text tone="subtle" class="text-center">
+										No notes match “{props.query.trim()}”.
+									</Text>
+									<Button variant="ghost" onClick={() => props.onQuery("")}>
+										Clear search
+									</Button>
+								</div>
 							</Show>
 						</Show>
 					</Show>

@@ -160,6 +160,8 @@ test("a phone can correct a search, create and assign a task, and move it withou
 	await options.tap();
 	await page.getByRole("menuitem", { name: "Given to agents" }).tap();
 	await expect(page).toHaveURL(/owner=agents/);
+	const clearOwner = page.getByRole("button", { name: "Clear owner filter: Given to agents" });
+	await expect(clearOwner).toBeInViewport();
 	const actions = page.getByRole("button", { name: "Actions for TASK-3" });
 	await expect(actions).toBeInViewport();
 	const box = await actions.boundingBox();
@@ -173,12 +175,45 @@ test("a phone can correct a search, create and assign a task, and move it withou
 	await expect(cardLink).toBeInViewport();
 	await expect(cardLink).toHaveAttribute("href", /owner=agents/);
 	await page.screenshot({ path: testInfo.outputPath("phone-board.png") });
+	await expect(page).toHaveURL(/lane=review/);
+	await page.setViewportSize({ width: 1280, height: 840 });
+	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeVisible();
+	await page.setViewportSize({ width: 390, height: 806 });
+	await expect(stages.getByRole("button", { name: /In review/ })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(cardLink).toBeInViewport();
+	await cardLink.tap();
+	await expect(detail).toBeVisible();
+	await expect(page).toHaveURL(/tasks\/3.*lane=review/);
+	await page.reload();
+	await expect(detail).toBeVisible();
+	await detail.getByRole("button", { name: "Close task" }).tap();
+	await expect(stages.getByRole("button", { name: /In review/ })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(clearOwner).toBeVisible();
+	await expect(cardLink).toBeInViewport();
+	await page.screenshot({ path: testInfo.outputPath("board-filtered-390.png") });
+	await options.tap();
+	await page.getByRole("menuitem", { name: "Project activity", exact: true }).tap();
+	const activity = page.locator(".board-project-activity");
+	await expect(activity.getByRole("heading", { name: "Project activity" })).toBeVisible();
+	await expect(activity.getByText(/done in the last 7 days/)).toBeVisible();
+	await activity.getByRole("button", { name: "Close", exact: true }).tap();
+	await expect(activity).toBeHidden();
+	await expect(clearOwner).toBeVisible();
 	await options.tap();
 	await page.getByRole("menuitem", { name: "List", exact: true }).tap();
 	await expect(page.getByRole("button", { name: "Status of TASK-3: In review" })).toBeVisible();
 	await options.tap();
 	await page.getByRole("menuitem", { name: "By owner" }).tap();
 	await expect(stages.getByRole("button", { name: /Riley/ })).toBeVisible();
+	await clearOwner.tap();
+	await expect(page).not.toHaveURL(/owner=agents/);
+	await expect(page.getByText("By owner view", { exact: true })).toBeVisible();
 
 	for (const width of [320, 375, 768, 1280]) {
 		await page.setViewportSize({ width, height: 760 });

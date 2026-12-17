@@ -1,6 +1,6 @@
 import "./team-room.css";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, onSettled, Show } from "solid-js";
+import { createEffect, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 
 import { Alert, AtIcon, Button, ChatIcon, RoleMark, Select, SendIcon } from "@/kit";
 import { useAuth } from "@/modules/auth";
@@ -24,6 +24,7 @@ export function TeamComposer(props: {
 	const workspace = useWorkspace();
 	const shell = useShell();
 	const voiceOwner = {};
+	const recipientHint = createUniqueId();
 	const speaking = () => dictation.owner() === voiceOwner;
 	const projects = () =>
 		workspace
@@ -32,6 +33,7 @@ export function TeamComposer(props: {
 	const team = () => rolesStore.roles(props.scope);
 	const [text, setText] = createSignal("");
 	const [writing, setWriting] = createSignal(false);
+	const [pointerEntry, setPointerEntry] = createSignal(false);
 	const [target, setTarget] = createSignal("");
 	const [project, setProject] = createSignal("");
 	const [sending, setSending] = createSignal(false);
@@ -60,6 +62,10 @@ export function TeamComposer(props: {
 		focus: () => editor.focus(),
 	};
 	onSettled(() => {
+		const keyboardEntry = (event: KeyboardEvent) => {
+			if (event.key === "Tab") setPointerEntry(false);
+		};
+		document.addEventListener("keydown", keyboardEntry, true);
 		const unregister = registerDictationTarget(editor, {
 			...voiceTarget,
 			get floatingMic() {
@@ -71,6 +77,7 @@ export function TeamComposer(props: {
 		});
 		return () => {
 			unregister();
+			document.removeEventListener("keydown", keyboardEntry, true);
 			if (speaking()) dictation.cancel();
 		};
 	});
@@ -118,7 +125,7 @@ export function TeamComposer(props: {
 	}
 
 	return (
-		<div class="flex shrink-0 flex-col gap-2 pt-2 pb-2 lg:pb-4">
+		<div class="team-room-writing-area flex shrink-0 flex-col gap-2 pt-2 pb-2 lg:pb-4">
 			<Show when={error()}>
 				<Alert title={error()} tone="danger" />
 			</Show>
@@ -136,11 +143,12 @@ export function TeamComposer(props: {
 			<form
 				aria-label="Post to team chat"
 				data-writing={writing() ? "" : undefined}
+				data-pointer-entry={pointerEntry() ? "" : undefined}
 				onFocusOut={(event) => {
 					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setWriting(false);
 				}}
 				data-compact={!text() && !target() && !props.selection && !speaking() ? "" : undefined}
-				class="team-room-compose surface-card max-lg:phone-card flex min-w-0 flex-col gap-2 p-2 focus-within:ring-1 focus-within:ring-accent"
+				class="team-room-compose surface-card max-lg:phone-card flex min-w-0 flex-col gap-2 p-2 lg:focus-within:ring-1 lg:focus-within:ring-accent"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void send();
@@ -166,7 +174,9 @@ export function TeamComposer(props: {
 					readonly={sending()}
 					aria-label="Team message"
 					placeholder={starting() ? "What should the agent work on?" : "Message the team…"}
+					aria-describedby={target() ? recipientHint : undefined}
 					class="min-w-0 max-h-40 min-h-11 w-full resize-none bg-transparent px-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle lg:min-h-12 lg:resize-y lg:pr-14 lg:text-body xl:pr-2"
+					onPointerDown={() => setPointerEntry(true)}
 					onFocus={() => setWriting(true)}
 					onInput={(event) => setText(event.currentTarget.value)}
 					onKeyDown={(event) => {
@@ -181,6 +191,11 @@ export function TeamComposer(props: {
 						}
 					}}
 				/>
+				<Show when={target()}>
+					<span id={recipientHint} class="sr-only">
+						To {team().find((item) => item.id === target())?.name ?? target()}
+					</span>
+				</Show>
 				<div class="team-room-tools flex min-w-0 flex-wrap items-center gap-2 lg:pr-14 xl:pr-0">
 					<Show when={!(props.canStart && team().length)}>
 						<span aria-hidden="true" class="team-room-no-recipient hidden">
@@ -230,7 +245,7 @@ export function TeamComposer(props: {
 						<Show when={!sending()}>
 							<span class={{ "lg:hidden": !speaking() }}>
 								<MicButton
-									class="phone-pill phone-glyph focus-ring grid size-11 place-items-center text-fg aria-pressed:text-danger"
+									class="team-room-mic phone-pill phone-glyph focus-ring grid size-11 place-items-center text-fg aria-pressed:text-danger"
 									target={() => voiceTarget}
 								/>
 							</span>
@@ -239,7 +254,9 @@ export function TeamComposer(props: {
 							type="submit"
 							variant="primary"
 							aria-label={sending() ? "Sending…" : starting() ? "Start thread" : "Send"}
-							class={`min-h-11 max-lg:phone-pill max-lg:min-w-11 max-lg:px-3 lg:min-h-8 ${!text() && !starting() && !sending() ? "max-lg:hidden" : ""}`}
+							data-hidden-on-phone={!text() && !starting() && !sending() ? "" : undefined}
+							data-with-text={starting() || sending() ? "" : undefined}
+							class={`team-room-send min-h-11 max-lg:phone-pill max-lg:min-w-11 max-lg:px-3 lg:min-h-8 ${!text() && !starting() && !sending() ? "max-lg:hidden" : ""}`}
 							disabled={!allowed()}
 						>
 							<Show when={!starting() && !sending()}>

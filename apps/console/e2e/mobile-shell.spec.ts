@@ -94,6 +94,13 @@ test("mobile navigation, scoped pins, recent threads and the keyboard share one 
 	).toHaveAccessibleName("Notes pinned");
 
 	await expect(page.getByRole("heading", { name: "Pinned", exact: true })).toBeVisible();
+	// Special-case only a single pin: a compact shortcut row, not a half-empty pair of tiles.
+	const one = await page.getByRole("button", { name: "Notes pinned", exact: true }).boundingBox();
+	const normal = await page.getByRole("button", { name: "Board", exact: true }).boundingBox();
+	if (!one || !normal) throw Error("Missing launcher tile");
+	expect(one.width).toBeGreaterThan(normal.width * 1.9);
+	expect(one.height).toBeGreaterThanOrEqual(44);
+	expect(one.height).toBeLessThan(normal.height);
 	await page.getByRole("button", { name: "Open navigation" }).tap();
 	const saved = page
 		.getByRole("navigation", { name: "Pinned tools" })
@@ -261,4 +268,107 @@ test("narrow thread headers show the start of a long title beside the full actio
 	}
 	await open.tap();
 	await expect(page.getByRole("menuitem", { name: title })).toBeVisible();
+});
+
+test("the first permitted pin gets one dock shortcut without hiding tools or changing project", async ({
+	page,
+}) => {
+	await workspaceFixture(page, [
+		{ slug: "demo", name: "Demo", status: "active" },
+		{ slug: "research", name: "Research", status: "active" },
+	]);
+	await page.goto("/studio/home/more");
+	const dock = page.getByRole("navigation", { name: "Main" });
+	const launcher = page.getByRole("region", { name: "More", exact: true });
+	await page.getByRole("button", { name: "Edit pinned tools" }).press("Enter");
+	// Use a different order from the canonical tool catalogue; this is the person's order.
+	await launcher.getByRole("button", { name: "Notes", exact: true }).press("Space");
+	await launcher.getByRole("button", { name: "Board", exact: true }).press("Space");
+	await page.getByRole("button", { name: "Done pinning" }).press("Enter");
+	await page.reload();
+	await expect(dock.getByRole("link")).toHaveCount(4);
+	await expect(dock.getByRole("link", { name: "Notes", exact: true })).toHaveAttribute(
+		"href",
+		"/studio/notes/demo",
+	);
+	await expect(launcher.getByRole("button").first()).toHaveAccessibleName("Notes pinned");
+	await page.goto("/studio/board/research");
+	await expect(dock.getByRole("link", { name: "Notes", exact: true })).toHaveAttribute(
+		"href",
+		"/studio/notes/research",
+	);
+	await dock.getByRole("link", { name: "Notes", exact: true }).tap();
+	await expect(page).toHaveURL(/\/studio\/notes\/research$/);
+	await expect(dock.locator("[aria-current]")).toHaveCount(1);
+	await expect(dock.getByRole("link", { name: "Notes", exact: true })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(page.getByRole("navigation", { name: "Destinations" })).toBeVisible();
+	await expect(dock).toBeHidden();
+	await expect(page).toHaveURL(/\/studio\/notes\/research$/);
+	await page.setViewportSize({ width: 320, height: 568 });
+	await dock.getByRole("link", { name: "More" }).tap();
+	await expect(dock.getByRole("link")).toHaveCount(4);
+	for (const link of await dock.getByRole("link").all()) {
+		const rect = await link.boundingBox();
+		expect(rect?.width).toBeGreaterThanOrEqual(44);
+		expect(rect?.height).toBeGreaterThanOrEqual(44);
+	}
+	await page.getByRole("button", { name: "Edit pinned tools" }).press("Enter");
+	await launcher.getByRole("button", { name: "Notes", exact: true }).press("Space");
+	await page.getByRole("button", { name: "Done pinning" }).press("Enter");
+	await expect(dock.getByRole("link", { name: "Board", exact: true })).toHaveAttribute(
+		"href",
+		"/studio/board/research",
+	);
+	await expect(launcher.getByRole("button", { name: "Notes", exact: true })).toBeVisible();
+	await page.goto("/other/home/more");
+	await expect(dock.getByRole("link")).toHaveCount(3);
+	await expect(launcher.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
+});
+
+test("the launcher and active-project drawer keep ink, touch targets, and keyboard focus distinct", async ({
+	page,
+}) => {
+	await workspaceFixture(page);
+	await page.emulateMedia({ colorScheme: "dark" });
+	await page.goto("/studio/home/more");
+	const launch = page.getByRole("region", { name: "More", exact: true });
+	const menu = page.getByRole("button", { name: "Open navigation" });
+	const edit = page.getByRole("button", { name: "Edit pinned tools" });
+	const inbox = launch.getByRole("button", { name: /Inbox/ });
+	const next = launch.getByRole("button", { name: "Threads", exact: true });
+	for (const [width, height] of [
+		[320, 568],
+		[390, 803],
+		[768, 900],
+	]) {
+		await page.setViewportSize({ width, height });
+		await expect(menu).toBeVisible();
+		const [circle, first, adjacent, hint] = await Promise.all(
+			[menu, inbox, next, edit].map((e) => e.boundingBox()),
+		);
+		if (!circle || !first || !adjacent || !hint) throw Error("Missing launcher surface");
+		expect(circle.width).toBeGreaterThanOrEqual(44);
+		expect(circle.height).toBeGreaterThanOrEqual(44);
+		expect(Math.abs(first.y - adjacent.y)).toBeLessThan(1);
+		expect(Math.abs(first.width - adjacent.width)).toBeLessThan(1);
+		expect(adjacent.x - first.x - first.width).toBeGreaterThanOrEqual(12);
+		expect(first.height).toBeGreaterThanOrEqual(96);
+		expect(Math.abs(hint.x + hint.width / 2 - width / 2)).toBeLessThanOrEqual(2);
+	}
+	await page.setViewportSize({ width: 390, height: 803 });
+	await menu.press("Enter");
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await expect(drawer.getByRole("heading", { name: "Recent threads" })).toBeVisible();
+	await expect(drawer.getByText("Demo", { exact: true })).toBeVisible();
+	await expect(drawer.getByRole("link", { name: "Refresh the invitation flow" })).toHaveAttribute(
+		"href",
+		"/studio/chat/demo/thread",
+	);
+	await page.keyboard.press("Escape");
+	await expect(drawer).toBeHidden();
+	await expect(menu).toBeFocused();
 });

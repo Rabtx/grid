@@ -12,6 +12,7 @@ import {
 	SettingsLinkRow,
 	StatusDot,
 } from "@/kit";
+import { workspaceHref } from "@/lib/active-workspace";
 import { runnerUp } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
 import { ShellSlot, useShell } from "@/modules/shell";
@@ -55,7 +56,6 @@ export function SettingsRoute(): JSX.Element {
  */
 function PhoneSettings(): JSX.Element {
 	const auth = useAuth();
-	const navigate = useNavigate();
 	const [me, setMe] = createSignal<{ name: string | null; photo: string | null } | null>(null);
 	onSettled(() => {
 		const token = untrack(auth.token);
@@ -77,8 +77,6 @@ function PhoneSettings(): JSX.Element {
 			}),
 		})).filter((section) => section.pages.length),
 	);
-	// The router adds the workspace itself: a path given with it would carry it twice.
-	const open = (href: SettingsHref) => navigate(href);
 	const value = (href: SettingsHref): JSX.Element =>
 		href === "/settings/machines" ? (
 			<span class="flex items-center gap-1.5">
@@ -92,14 +90,14 @@ function PhoneSettings(): JSX.Element {
 		) : undefined;
 
 	return (
-		<div class="mx-auto flex w-full max-w-180 flex-col gap-5">
+		<div class="phone-settings-index mx-auto flex w-full max-w-180 flex-col gap-5">
 			<SearchInput
 				aria-label="Search settings"
 				placeholder="Search settings"
 				icon={<SearchIcon size="sm" />}
 				value={query()}
 				onInput={(event) => setQuery(event.currentTarget.value)}
-				class="[&_input]:phone-plate [&_input]:phone-pill [&_input]:h-12"
+				class="phone-tool-search [&_input]:phone-plate [&_input]:phone-pill [&_input]:h-12"
 			/>
 			<Show when={!terms().length}>
 				<SettingsGroup title="Account">
@@ -107,7 +105,7 @@ function PhoneSettings(): JSX.Element {
 						label={name()}
 						description={auth.user()?.email}
 						mark={<Avatar name={name()} src={me()?.photo ?? null} size="lg" />}
-						onClick={() => open("/settings/profile")}
+						href={workspaceHref("/settings/profile")}
 					/>
 				</SettingsGroup>
 			</Show>
@@ -128,7 +126,7 @@ function PhoneSettings(): JSX.Element {
 									description={page.description}
 									leading={settingsIcon(page.href)}
 									value={value(page.href)}
-									onClick={() => open(page.href)}
+									href={workspaceHref(page.href)}
 								/>
 							)}
 						</For>

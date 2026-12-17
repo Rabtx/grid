@@ -280,7 +280,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 							? machine()
 								? `${machine()?.info.system} · ${machine()?.info.cores} cores · ${gb(machine()?.info.memory.totalBytes ?? 0)} · Runner ${machine()?.info.runnerVersion}`
 								: "Computers where your agents work"
-							: `${providerIds().length} agents · ${live().filter((run) => !run.waiting).length} at work right now`
+							: `${providerIds().length} agent${providerIds().length === 1 ? "" : "s"} · ${live().filter((run) => !run.waiting).length} at work right now`
 					}
 					actions={
 						<ButtonLink
@@ -562,7 +562,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 
 function OperationsPage(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col max-lg:[&_.surface-card]:phone-card">
+		<div class="phone-operations flex min-h-0 min-w-0 flex-1 flex-col max-lg:[&_.surface-card]:phone-card">
 			<Page width="lg">{props.children}</Page>
 		</div>
 	);
