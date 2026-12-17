@@ -166,6 +166,12 @@ export class TeammateStore {
 			CREATE INDEX IF NOT EXISTS runs_by_workspace ON teammate_runs (workspace_id, created_at);
 			CREATE INDEX IF NOT EXISTS runs_by_task ON teammate_runs (workspace_id, project, task_number);
 		`);
+		// Old sessions are not proof that anyone approved their plans.
+		const columns = this.db.query<{ name: string }, []>("PRAGMA table_info(teammate_runs)").all();
+		if (!columns.some((column) => column.name === "resume_phase"))
+			this.db.exec(
+				"ALTER TABLE teammate_runs ADD COLUMN resume_phase TEXT NOT NULL DEFAULT 'planning'",
+			);
 	}
 
 	lessons(workspaceId: string, teammateId: string): TeammateLesson[] {
@@ -269,8 +275,8 @@ export class TeammateStore {
 		this.db
 			.query(
 				`INSERT INTO teammate_runs (id, workspace_id, teammate_id, project, task_number, task_key, task_title,
-				   task_body, owner_id, session_id, state, branch, from_run, error, created_at, updated_at, ended_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL)`,
+				   task_body, owner_id, session_id, state, branch, from_run, error, created_at, updated_at, ended_at, resume_phase)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, NULL, 'queued')`,
 			)
 			.run(
 				run.id,
@@ -297,6 +303,16 @@ export class TeammateStore {
 		return row ? toRun(row) : null;
 	}
 
+	/** Only a fresh card consults the role. Failed and stopped turns keep their checkpoint. */
+	resumePhase(id: string): "queued" | "planning" | "working" {
+		const phase = this.db
+			.query<{ resume_phase: string }, [string]>(
+				"SELECT resume_phase FROM teammate_runs WHERE id = ?",
+			)
+			.get(id)?.resume_phase;
+		return phase === "working" || phase === "queued" ? phase : "planning";
+	}
+
 	/** Changes a run; an end state stamps when it ended. The run as it now is, or null. */
 	updateRun(
 		id: string,
@@ -310,10 +326,19 @@ export class TeammateStore {
 		next.endedAt = ended ? (current.endedAt ?? now) : null;
 		this.db
 			.query(
-				`UPDATE teammate_runs SET state = ?, session_id = ?, branch = ?, error = ?, updated_at = ?, ended_at = ?
-				 WHERE id = ?`,
+				`UPDATE teammate_runs SET state = ?, session_id = ?, branch = ?, error = ?, updated_at = ?, ended_at = ?,
+				 resume_phase = COALESCE(?, resume_phase) WHERE id = ?`,
 			)
-			.run(next.state, next.sessionId, next.branch, next.error, now, next.endedAt, id);
+			.run(
+				next.state,
+				next.sessionId,
+				next.branch,
+				next.error,
+				now,
+				next.endedAt,
+				patch.state === "planning" || patch.state === "working" ? patch.state : null,
+				id,
+			);
 		return next;
 	}
 

@@ -120,6 +120,7 @@ function handoffBody(from: TeammateRun, name: string, summary?: string | null): 
 export class TeammateWork {
 	/** Runs whose turn is under way in this process: a second turn on one is refused. */
 	private readonly busy = new Set<string>();
+	private readonly launching = new Set<string>();
 
 	constructor(private readonly deps: TeammateWorkDeps) {}
 
@@ -170,8 +171,8 @@ export class TeammateWork {
 	/** Stops a run where it is; the card stays with the teammate until someone gives it again. */
 	stop(workspace: string, runId: string): TeammateRun {
 		const run = this.owned(workspace, runId);
-		if (run.sessionId && this.busy.has(run.id)) this.deps.chat.cancel(workspace, run.sessionId);
 		const next = this.deps.store.updateRun(run.id, { state: "stopped" }) ?? run;
+		if (run.sessionId && this.busy.has(run.id)) this.deps.chat.cancel(workspace, run.sessionId);
 		this.pump(workspace, run.teammateId);
 		return next;
 	}
@@ -181,13 +182,22 @@ export class TeammateWork {
 		const run = this.owned(workspace, runId);
 		if (run.state !== "needs_you" && run.state !== "stopped")
 			throw new TeammateError("This card is not stuck");
+		// A stopped attempt may still own its session or be waiting for a worktree.
+		if (this.launching.has(run.id) || this.busy.has(run.id))
+			throw new TeammateError("This card is still stopping. Retry when it has stopped.");
 		if (!run.sessionId) {
 			const queued = this.deps.store.updateRun(run.id, { state: "queued", error: null }) ?? run;
 			this.pump(workspace, run.teammateId);
 			return queued;
 		}
-		const next = this.deps.store.updateRun(run.id, { state: "working", error: null }) ?? run;
-		void this.turn(next, `Carry on with ${describe(run)} where you stopped. ${FINISH}`);
+		const state = this.deps.store.resumePhase(run.id) === "working" ? "working" : "planning";
+		const next = this.deps.store.updateRun(run.id, { state, error: null }) ?? run;
+		void this.turn(
+			next,
+			state === "planning"
+				? planPrompt(next)
+				: `Carry on with ${describe(run)} where you stopped. ${FINISH}`,
+		);
 		return next;
 	}
 
@@ -253,7 +263,10 @@ export class TeammateWork {
 			busy++;
 			// Marked before it is launched, so a second pump does not launch it again.
 			const marked = this.deps.store.updateRun(run.id, {
-				state: role.planFirst ? "planning" : "working",
+				state:
+					role.planFirst || this.deps.store.resumePhase(run.id) === "planning"
+						? "planning"
+						: "working",
 			});
 			if (marked) void this.launch(marked, role);
 		}
@@ -262,6 +275,7 @@ export class TeammateWork {
 	/** A run's thread, in a worktree of its own (from the branch it was handed on from, if any). */
 	private async launch(run: TeammateRun, role: Role): Promise<void> {
 		const workspace = run.workspaceId;
+		this.launching.add(run.id);
 		let current = run;
 		try {
 			const from = run.fromRun ? this.deps.store.run(run.fromRun) : null;
@@ -278,6 +292,7 @@ export class TeammateWork {
 					role: { id: role.id, name: role.name, icon: role.icon, brief: role.brief },
 				},
 			);
+			if (this.deps.store.run(run.id)?.state !== run.state) return;
 			this.deps.chat.rename(workspace, session.id, describe(run));
 			current =
 				this.deps.store.updateRun(run.id, {
@@ -292,13 +307,16 @@ export class TeammateWork {
 				current.state === "planning" ? planPrompt(current) : workPrompt(current, false),
 			);
 		} catch (cause) {
-			this.stuck(current, cause instanceof Error ? cause.message : String(cause));
+			if (this.deps.store.run(run.id)?.state === run.state)
+				this.stuck(current, cause instanceof Error ? cause.message : String(cause));
+		} finally {
+			this.launching.delete(run.id);
 		}
 	}
 
 	/** One turn of a run: the message, then what its end means for the card. */
 	private async turn(run: TeammateRun, text: string): Promise<void> {
-		if (!run.sessionId) return;
+		if (!run.sessionId || this.deps.store.run(run.id)?.state !== run.state) return;
 		if (this.busy.has(run.id)) return;
 		this.busy.add(run.id);
 		const workspace = run.workspaceId;
@@ -306,7 +324,7 @@ export class TeammateWork {
 			await this.deps.chat.prompt(workspace, run.sessionId, text);
 			const now = this.deps.store.run(run.id);
 			// Stopped while it worked: that is where it stays.
-			if (!now || now.state === "stopped") return;
+			if (!now || now.state !== run.state) return;
 			const outcome = this.deps.chat.turnOutcome(workspace, run.sessionId);
 			if (!outcome || outcome.reason !== "done") {
 				this.stuck(now, outcome?.error ?? "The agent's turn did not finish");
@@ -319,8 +337,8 @@ export class TeammateWork {
 			}
 			this.finished(now);
 		} catch (cause) {
-			const now = this.deps.store.run(run.id) ?? run;
-			if (now.state !== "stopped")
+			const now = this.deps.store.run(run.id);
+			if (now?.state === run.state)
 				this.stuck(now, cause instanceof Error ? cause.message : String(cause));
 		} finally {
 			this.busy.delete(run.id);
