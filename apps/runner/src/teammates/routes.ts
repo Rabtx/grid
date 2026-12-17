@@ -3,6 +3,7 @@ import type { GridTool } from "../chat/hub";
 import type { InboxDraft } from "../inbox/store";
 import { may } from "../permissions";
 import type { RoleStore } from "../roles/store";
+import type { ChatWork } from "./chat-work";
 import type { Planning } from "./planning";
 import type { TeamRoom } from "./room";
 import type { TeammateStore } from "./store";
@@ -11,6 +12,7 @@ import { type CardInput, TeammateError, type TeammateWork } from "./work";
 export type TeammateDeps = {
 	work: TeammateWork;
 	room?: TeamRoom;
+	chatWork?: ChatWork;
 	planning?: Planning;
 	store: TeammateStore;
 	roles: Pick<RoleStore, "get">;
@@ -73,15 +75,22 @@ export async function teammateRequest(
 	const workspace = who.workspace;
 	const body = async () => (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	try {
+		if (url.pathname === "/teammates/chat/work" && deps.chatWork)
+			return await deps.chatWork.request(request, url, who);
 		if (url.pathname === "/teammates/runs" && request.method === "GET") {
 			const task = Number(url.searchParams.get("task") ?? "");
 			return Response.json({
-				data: work.runs(workspace, {
-					project: url.searchParams.get("project") || undefined,
-					teammateId: url.searchParams.get("teammate") || undefined,
-					...(Number.isSafeInteger(task) && task > 0 ? { taskNumber: task } : {}),
-					limit: 100,
-				}),
+				data: work
+					.runs(workspace, {
+						project: url.searchParams.get("project") || undefined,
+						teammateId: url.searchParams.get("teammate") || undefined,
+						...(Number.isSafeInteger(task) && task > 0 ? { taskNumber: task } : {}),
+						limit: 100,
+					})
+					.map((run) => {
+						const verdict = task > 0 ? deps.chatWork?.verdict(run) : null;
+						return verdict ? { ...run, verdict } : run;
+					}),
 			});
 		}
 		if (url.pathname === "/teammates/stats" && request.method === "GET")

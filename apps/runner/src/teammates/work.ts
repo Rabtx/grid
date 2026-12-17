@@ -219,6 +219,14 @@ export class TeammateWork {
 		return this.deps.store.runs(workspace, filter);
 	}
 
+	/** Read-only: recheck live evidence without retrying or handing off a run. */
+	async reviewProof(run: TeammateRun): Promise<Verification> {
+		const policy = this.deps.verification;
+		if (!policy?.enabled(run))
+			throw new TeammateError("Required checks are not configured for this project.");
+		return policy.check(run);
+	}
+
 	/** Each teammate's scorecard, from its last 200 runs. */
 	stats(workspace: string): TeammateStats[] {
 		return this.deps.roles.list(workspace).map((role) => {

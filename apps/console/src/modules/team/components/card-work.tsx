@@ -111,7 +111,11 @@ export function CardWork(props: {
 								{(run) => (
 									<span class="flex shrink-0 items-center gap-1.5 text-caption text-fg-subtle">
 										<StatusDot status={RUN_STATE[run().state].dot} />
-										{RUN_STATE[run().state].label}
+										{run().verdict
+											? run().verdict?.decision === "accept"
+												? "Accepted revision"
+												: "Changes requested"
+											: RUN_STATE[run().state].label}
 									</span>
 								)}
 							</Show>
@@ -142,13 +146,29 @@ export function CardWork(props: {
 				<Show when={latest()}>
 					{(run) => (
 						<div class="flex flex-col gap-3">
+							<Show when={run().verdict}>
+								{(verdict) => (
+									<div class="flex flex-col gap-1 wrap-anywhere text-body text-fg">
+										<p>
+											Human QA ·{" "}
+											{verdict().decision === "accept" ? "Accepted" : "Changes requested"} on{" "}
+											<code>{verdict().head.slice(0, 12)}</code> · PR #{verdict().pullNumber}
+										</p>
+										<p class="whitespace-pre-wrap">{verdict().note}</p>
+									</div>
+								)}
+							</Show>
 							<Text size="caption" tone={run().state === "needs_you" ? "danger" : "subtle"}>
 								{run().state === "plan_ready"
 									? `${nameOf(run().teammateId)?.name ?? "It"} wrote a plan. Read it in the thread, then approve it to start.`
 									: run().state === "needs_you"
 										? (run().error ?? "It got stuck.")
 										: run().state === "review"
-											? `Done in ${duration((Date.parse(run().endedAt ?? run().updatedAt) - Date.parse(run().createdAt)) / 60_000)}${run().branch ? ` on ${run().branch}` : ""}: ready for review.`
+											? run().verdict
+												? run().verdict?.decision === "accept"
+													? "This decision did not merge or deploy the work."
+													: "Revise the task before starting another round."
+												: `Done in ${duration((Date.parse(run().endedAt ?? run().updatedAt) - Date.parse(run().createdAt)) / 60_000)}${run().branch ? ` on ${run().branch}` : ""}: ready for review.`
 											: run().state === "queued"
 												? "Up next: it starts when one of its other cards is done."
 												: run().state === "stopped"

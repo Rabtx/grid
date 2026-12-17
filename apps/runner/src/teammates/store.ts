@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { openPrivateDatabase } from "../private-database";
+import { ChatWorkStore, type Revision } from "./chat-work-store";
 
 /**
  * What a teammate has learned: a lesson is one line the team wants it to keep ("Use Badge, not
@@ -128,6 +129,7 @@ const toRun = (row: RunRow): TeammateRun => ({
 /** Teammates' lessons and card runs, in the runner's chat database beside their threads. */
 export class TeammateStore {
 	private readonly db: Database;
+	readonly cards: ChatWorkStore;
 
 	constructor(path: string) {
 		if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
@@ -172,6 +174,7 @@ export class TeammateStore {
 			CREATE INDEX IF NOT EXISTS runs_by_workspace ON teammate_runs (workspace_id, created_at);
 			CREATE INDEX IF NOT EXISTS runs_by_task ON teammate_runs (workspace_id, project, task_number);
 		`);
+		this.cards = new ChatWorkStore(this.db);
 		// Old sessions are not proof that anyone approved their plans.
 		const columns = this.db.query<{ name: string }, []>("PRAGMA table_info(teammate_runs)").all();
 		if (!columns.some((column) => column.name === "resume_phase"))
@@ -409,6 +412,15 @@ export class TeammateStore {
 			)
 			.all()
 			.map(toRun);
+	}
+
+	verifiedRevision(runId: string): Revision | null {
+		return this.db
+			.query<Revision, [string]>(
+				`SELECT verified_head AS head, pull_number AS pullNumber FROM teammate_verification
+			 WHERE run_id = ? AND verified_head IS NOT NULL AND pull_number > 0`,
+			)
+			.get(runId);
 	}
 
 	close(): void {
