@@ -1,10 +1,14 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import type { ChatEvent } from "../agents/events";
 import type { InboxDraft } from "../inbox/store";
 import { RoleStore } from "../roles/store";
 import { teammateBrief } from "./brief";
-import { rememberTool } from "./routes";
+import { rememberTool, teammateRequest } from "./routes";
 import { TeammateStore } from "./store";
 import { TeammateWork } from "./work";
 
@@ -56,9 +60,9 @@ function fakeChat(outcome: () => "done" | "error" = () => "done") {
 	};
 }
 
-function setup(outcome?: () => "done" | "error") {
+function setup(outcome?: () => "done" | "error", path = ":memory:") {
 	const roles = new RoleStore(":memory:");
-	const store = new TeammateStore(":memory:");
+	const store = new TeammateStore(path);
 	const inbox: InboxDraft[] = [];
 	const moves: string[] = [];
 	const updates: string[] = [];
@@ -165,6 +169,121 @@ describe("a teammate on a card", () => {
 		await settle();
 		expect(store.run(run.id)?.state).toBe("stopped");
 		expect(() => work.approve("w1", run.id)).toThrow("no plan waiting");
+	});
+
+	it("retries a failed plan in its own thread without starting work", async () => {
+		let fail = true;
+		const { work, mate, store, fake, moves } = setup(() => (fail ? "error" : "done"));
+		const run = work.start(who, mate("Sam")?.id ?? "", "grid", card(1));
+		await settle();
+		fail = false;
+		expect(work.retry("w1", run.id).state).toBe("planning");
+		await settle();
+		expect(fake.prompts[1]).toEqual(fake.prompts[0]);
+		expect(store.run(run.id)?.state).toBe("plan_ready");
+		expect(moves).toEqual(["1:in_progress"]);
+		work.stop("w1", run.id);
+		expect(work.retry("w1", run.id).state).toBe("planning");
+		await settle();
+		expect(store.run(run.id)?.state).toBe("plan_ready");
+		expect(fake.prompts[2]?.text).toContain("Do not change any files yet");
+	});
+
+	it("keeps an approved work checkpoint through a failed turn", async () => {
+		let fail = false;
+		const { work, mate, store, fake } = setup(() => (fail ? "error" : "done"));
+		const run = work.start(who, mate("Sam")?.id ?? "", "grid", card(2));
+		await settle();
+		fail = true;
+		work.approve("w1", run.id);
+		await settle();
+		expect(store.run(run.id)?.state).toBe("needs_you");
+		fail = false;
+		expect(work.retry("w1", run.id).state).toBe("working");
+		await settle();
+		expect(fake.prompts[2]?.text).toContain("Carry on with GRID-2");
+		expect(store.run(run.id)?.state).toBe("review");
+	});
+
+	for (const phase of ["planning", "working", "legacy"] as const) {
+		it(`recovers a ${phase} session from disk without inferring approval from a thread`, async () => {
+			const dir = mkdtempSync(join(tmpdir(), "grid-checkpoint-"));
+			const path = join(dir, "runs.sqlite");
+			try {
+				const first = setup(undefined, path);
+				const run = first.work.start(who, first.mate("Sam")?.id ?? "", "grid", card(3));
+				await settle();
+				// The last durable write before a restart, without leaving a real turn running.
+				first.store.updateRun(run.id, { state: phase === "planning" ? "planning" : "working" });
+				first.store.close();
+				if (phase === "legacy") {
+					const old = new Database(path);
+					old.exec("ALTER TABLE teammate_runs DROP COLUMN resume_phase");
+					old.close();
+				}
+				const { work, fake, store } = setup(undefined, path);
+				work.recover();
+				expect(store.run(run.id)?.state).toBe("needs_you");
+				const planning = phase !== "working";
+				expect(work.retry("w1", run.id).state).toBe(planning ? "planning" : "working");
+				await settle();
+				expect(fake.prompts[0]?.text).toContain(planning ? "First write your plan" : "Carry on");
+				expect(store.run(run.id)?.state).toBe(planning ? "plan_ready" : "review");
+				store.close();
+			} finally {
+				rmSync(dir, { recursive: true, force: true });
+			}
+		});
+	}
+
+	for (const fail of [false, true]) {
+		it(`ignores a stopped launch that later ${fail ? "fails" : "succeeds"}`, async () => {
+			const { work, mate, store, fake, roles, inbox, moves } = setup();
+			const original = fake.chat.createAutomation;
+			const gate = Promise.withResolvers<void>();
+			fake.chat.createAutomation = async (...args) => {
+				await gate.promise;
+				if (fail) throw new Error("Startup failed");
+				return original(...args);
+			};
+			const run = work.start(who, mate("Sam")?.id ?? "", "grid", card(4));
+			work.stop("w1", run.id);
+			const url = new URL(`http://localhost/teammates/runs/${run.id}/retry`);
+			const response = await teammateRequest(new Request(url.href, { method: "POST" }), url, who, {
+				work,
+				roles,
+				store,
+			});
+			expect(response?.status).toBe(409);
+			gate.resolve();
+			await settle();
+			expect(store.run(run.id)).toMatchObject({ state: "stopped", sessionId: null });
+			expect(fake.prompts).toHaveLength(0);
+			expect(moves).toEqual([]);
+			expect(inbox).toEqual([]);
+			fake.chat.createAutomation = original;
+			work.retry("w1", run.id);
+			await settle();
+			expect(fake.prompts).toHaveLength(1);
+			expect(store.run(run.id)?.state).toBe("plan_ready");
+		});
+	}
+
+	it("refuses retries until the previous turn settles and ignores late completion", async () => {
+		const { work, mate, store, fake, updates } = setup();
+		fake.hold(true);
+		const run = work.start(who, mate("Sam")?.id ?? "", "grid", card(7));
+		await settle();
+		work.stop("w1", run.id);
+		expect(() => work.retry("w1", run.id)).toThrow("still stopping");
+		fake.hold(false);
+		await settle();
+		expect(store.run(run.id)?.state).toBe("stopped");
+		expect(updates).toEqual([]);
+		work.retry("w1", run.id);
+		await settle();
+		expect(fake.prompts[1]).toEqual(fake.prompts[0]);
+		expect(store.run(run.id)?.state).toBe("plan_ready");
 	});
 
 	it("keeps a scorecard of what it finished and what it got stuck on", async () => {
