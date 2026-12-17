@@ -301,11 +301,24 @@ must have GitHub access for the run owner. No automatic merge or deployment is a
 
 A successful agent turn is only a candidate. To enter review, Grid requires a clean worktree
 and one open, same-repository pull request at that exact revision, with all named checks
-successful. Missing or pending evidence keeps the run in Needs you; Retry rechecks without
-starting another builder turn. A confirmed failed check allows one repair in the original
-thread per run, including across restarts. Changes to verification workflows require human
-review. Verification outcomes are recorded in Settings → Audit log. A verified run is ready
-for review, not accepted or shipped.
+successful. When a named job is queued, running or not yet registered, the run stays
+`working`. Grid saves the PR URL, number and head, then rechecks on the two-minute PR
+watch cadence (up to four runs per tick). This wait survives a runner restart. Polling does
+not send the agent a message. Stop cancels the wait; after six hours without a verdict,
+Grid asks a person. A changed PR or head, ambiguous, skipped, cancelled or inconclusive
+jobs, missing worktree or workflow edits also require a person. Retry rechecks evidence
+without replaying the build. Only a confirmed failure after all named jobs finish permits
+one repair in the original thread per run, including across restarts. Verification outcomes
+are recorded in Settings → Audit log. A verified run is ready for review, not accepted or shipped.
+
+### Runner Inbox decisions
+
+`GET /runner/inbox` returns `{ items, unread, github }`. A live approval, unanswered question
+or owner-visible teammate plan carries `pending: true` even after the viewer has read it.
+`POST /runner/inbox/read` with `{ id }`, `{ path }` or `{}` records that viewer's receipt;
+`readAt` and `GET /runner/inbox/unread` reflect that receipt. Pending rows are prioritized
+before the list limit and protected from removal and expiry. They leave Needs you only
+when the thread request or plan is no longer pending. Ordinary activity is unchanged.
 
 
 ### Runner team chat

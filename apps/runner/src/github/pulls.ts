@@ -26,6 +26,8 @@ export type Check = {
 	/** The workflow it belongs to, for GitHub Actions. */
 	workflow: string | null;
 	state: "success" | "failure" | "pending" | "skipped" | "neutral";
+	/** Cancelled, timed out or otherwise not an explicit test failure. */
+	inconclusive?: true;
 	url: string | null;
 };
 
@@ -188,6 +190,7 @@ export function readCheck(item: Rollup): Check {
 			name,
 			workflow,
 			url,
+			...(state === "ERROR" ? { inconclusive: true } : {}),
 			state:
 				state === "SUCCESS"
 					? "success"
@@ -206,7 +209,13 @@ export function readCheck(item: Rollup): Check {
 				: conclusion === "NEUTRAL"
 					? "neutral"
 					: "failure";
-	return { name, workflow, url, state };
+	return {
+		name,
+		workflow,
+		url,
+		state,
+		...(state === "failure" && conclusion !== "FAILURE" ? { inconclusive: true } : {}),
+	};
 }
 
 /** All of a pull request's checks as one state: any failure fails it, then any pending. */

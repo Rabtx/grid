@@ -101,9 +101,14 @@ describe("a teammate on a card", () => {
 		expect(fake.prompts[0]?.text).toContain("First write your plan");
 		expect(fake.prompts[0]?.text).toContain("GRID-12: Card 12");
 		expect(inbox.at(-1)?.body).toBe("Its plan is ready for you to approve");
+		expect(work.pendingPlans("w1")).toMatchObject([
+			{ id: `teammate:${run.id}:plan`, ownerId: who.userId },
+		]);
+		expect(work.pendingPlans("other")).toHaveLength(0);
 		expect(moves).toEqual(["12:in_progress"]);
 
 		work.approve("w1", run.id, "Keep it small");
+		expect(work.pendingPlans("w1")).toHaveLength(0);
 		await settle();
 		expect(fake.prompts[1]?.text).toContain("A note from the team: Keep it small");
 		expect(store.run(run.id)?.state).toBe("review");
@@ -347,6 +352,172 @@ describe("a teammate’s verification loop", () => {
 		checks: ["test"],
 	};
 	const pending: Verification = { status: "blocked", reason: "Waiting for required checks." };
+
+	const waiting: Verification = { status: "pending", head: failed.head, pull: failed.pull };
+	const green: Verification = { ...waiting, status: "passed" };
+
+	it("rechecks on watcher ticks without extra prompts, duplicate in-flight checks or review moves", async () => {
+		const gate = Promise.withResolvers<Verification>();
+		const recorded: string[] = [];
+		let checks = 0;
+		const { work, mate, store, moves, fake, inbox } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: async () =>
+				++checks === 1
+					? waiting
+					: checks === 2
+						? { status: "blocked", temporary: true, reason: "offline" }
+						: gate.promise,
+			record: (_run, result) => recorded.push(result),
+		});
+		const run = work.start(who, mate("Riley", { planFirst: false })!.id, "grid", card(5));
+		await settle();
+		expect(store.pendingChecks()).toMatchObject([{ id: run.id, head: waiting.head, pull: 15 }]);
+		expect(store.run(run.id)?.state).toBe("working");
+		expect(inbox).toHaveLength(0);
+		work.recheckPending();
+		await settle();
+		work.recheckPending();
+		work.recheckPending();
+		expect(checks).toBe(3);
+		gate.resolve(green);
+		await settle();
+		work.recheckPending();
+		expect(checks).toBe(3);
+		expect(fake.prompts).toHaveLength(1);
+		expect(moves).toEqual(["5:in_progress", "5:review"]);
+		expect(recorded).toEqual(["pending", "passed"]);
+		expect(store.pendingChecks()).toHaveLength(0);
+		expect(store.run(run.id)?.state).toBe("review");
+	});
+
+	it("pins a fresh repair head, limiting the same thread to a single confirmed repair", async () => {
+		const sequence: Verification[] = [
+			waiting,
+			waiting,
+			failed,
+			{ ...passed, status: "pending" },
+			{ ...failed, head: passed.head },
+		];
+		const { work, mate, store, moves, fake } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: async () => sequence.shift()!,
+		});
+		const run = work.start(who, mate("Riley", { planFirst: false })!.id, "grid", card(6));
+		await settle();
+		work.recheckPending();
+		await settle();
+		expect(fake.prompts).toHaveLength(1);
+		work.recheckPending();
+		await settle();
+		expect(store.pendingChecks()[0]?.head).toBe(passed.head);
+		work.recheckPending();
+		await settle();
+		work.recheckPending();
+		expect(store.run(run.id)?.state).toBe("needs_you");
+		expect(fake.prompts).toHaveLength(2);
+		expect(fake.prompts[1]?.id).toBe(fake.prompts[0]?.id);
+		expect(moves).toEqual(["6:in_progress"]);
+		expect(store.pendingChecks()).toHaveLength(0);
+	});
+
+	it("refuses swapped PRs, switched repositories and stale heads without repair or review", async () => {
+		for (const proof of [
+			passed,
+			{ ...failed, pull: 16 },
+			{ ...failed, url: "https://github.com/x/y/pull/15" },
+		]) {
+			let checks = 0;
+			const { work, mate, store, moves, fake } = setup(undefined, ":memory:", {
+				enabled: () => true,
+				check: async () => (++checks === 1 ? waiting : proof),
+			});
+			const run = work.start(who, mate("Riley", { planFirst: false })!.id, "grid", card(7));
+			await settle();
+			work.recheckPending();
+			await settle();
+			work.recheckPending();
+			expect(checks).toBe(2);
+			expect(store.run(run.id)?.state).toBe("needs_you");
+			expect(fake.prompts).toHaveLength(1);
+			expect(moves).toEqual(["7:in_progress"]);
+		}
+	});
+
+	it("does not accept a different PR returned by the repair turn", async () => {
+		let checks = 0;
+		const { work, mate, store, fake, moves } = setup(undefined, ":memory:", {
+			enabled: () => true,
+			check: async () => (++checks === 1 ? failed : { ...passed, pull: 99 }),
+		});
+		const run = work.start(who, mate("Riley", { planFirst: false })!.id, "grid", card(10));
+		await settle();
+		expect(fake.prompts).toHaveLength(2);
+		expect(store.run(run.id)?.state).toBe("needs_you");
+		expect(moves).toEqual(["10:in_progress"]);
+	});
+
+	it("lets Stop win during a poll without a late repair, new wait or review", async () => {
+		for (const proof of [green, failed, waiting]) {
+			const gate = Promise.withResolvers<Verification>();
+			let checks = 0;
+			const { work, mate, store, fake, moves } = setup(undefined, ":memory:", {
+				enabled: () => true,
+				check: async () => (++checks === 1 ? waiting : gate.promise),
+			});
+			const run = work.start(who, mate("Riley", { planFirst: false })!.id, "grid", card(8));
+			await settle();
+			work.recheckPending();
+			work.stop("w1", run.id);
+			expect(() => work.retry("w1", run.id)).toThrow("still stopping");
+			gate.resolve(proof);
+			await settle();
+			work.recheckPending();
+			expect(checks).toBe(2);
+			expect(store.run(run.id)?.state).toBe("stopped");
+			expect(store.pendingChecks()).toHaveLength(0);
+			expect(fake.prompts).toHaveLength(1);
+			expect(moves).toEqual(["8:in_progress"]);
+		}
+	});
+
+	it("resumes only pending evidence across restart and times out a missing job safely", async () => {
+		for (const expired of [false, true]) {
+			const folder = mkdtempSync(join(tmpdir(), "grid-ci-wait-"));
+			try {
+				const file = join(folder, "runner.db");
+				const first = setup(undefined, file, { enabled: () => true, check: async () => waiting });
+				const run = first.work.start(
+					who,
+					first.mate("Riley", { planFirst: false })!.id,
+					"grid",
+					card(9),
+				);
+				await settle();
+				first.store.close();
+				if (expired) {
+					const old = new Database(file);
+					old.exec("UPDATE teammate_pending_checks SET since = 1");
+					old.close();
+				}
+				const { work, fake, moves, store } = setup(undefined, file, {
+					enabled: () => true,
+					check: async () => green,
+				});
+				work.recover();
+				expect(store.run(run.id)?.state).toBe("working");
+				work.recheckPending();
+				await settle();
+				expect(fake.prompts).toHaveLength(0);
+				expect(moves).toEqual(expired ? [] : ["9:review"]);
+				expect(store.run(run.id)?.state).toBe(expired ? "needs_you" : "review");
+				expect(store.pendingChecks()).toHaveLength(0);
+				store.close();
+			} finally {
+				rmSync(folder, { recursive: true, force: true });
+			}
+		}
+	});
 
 	it("repairs exactly once using the same card and thread before moving to review", async () => {
 		let checks = 0;

@@ -133,6 +133,57 @@ test("links a project folder and starts a thread the agent answers", async () =>
 	threads.first = page.url().split("/").pop() ?? "";
 });
 
+test("keeps a seen approval in Inbox and Home until answered, including on mobile", async () => {
+	await page.goto("/acme/chat/demo");
+	await dismissTour(page);
+	await send("APPROVE an inbox check");
+	await expect(page).toHaveURL(/\/acme\/chat\/demo\/[\w-]+$/);
+	const id = page.url().split("/").pop();
+	const waiting = async () =>
+		(await call("/runner/chat/waiting")).body.data.find(
+			(request: { sessionId: string }) => request.sessionId === id,
+		);
+	await expect.poll(waiting).toBeTruthy();
+	const { approval } = await waiting();
+	const row = page.locator(`[data-feed-id="approval:${id}:${approval.id}"]`);
+	const pending = async () =>
+		(await call("/runner/inbox")).body.data.items.find(
+			(item: { id: string }) => item.id === `approval:${id}:${approval.id}`,
+		);
+	await page.goto("/acme/inbox");
+	await expect(row).toContainText("Awaiting response");
+	await page.getByRole("button", { name: "Mark all read" }).first().click();
+	await expect.poll(async () => Boolean((await pending())?.readAt)).toBe(true);
+	await expect(row).toBeVisible();
+	await page.goto("/acme/home");
+	await expect(page.getByRole("button", { name: /^Answer: APPROVE an inbox/ })).toBeVisible();
+	const desktop = page.viewportSize()!;
+	await page.setViewportSize({ width: 390, height: 844 });
+	try {
+		await page.goto("/acme/inbox");
+		await expect(row).toBeVisible();
+		await row.click();
+		await expect(page).toHaveURL(new RegExp(`/acme/chat/demo/${id}$`));
+		await page.goto("/acme/inbox");
+		await expect(row).toBeVisible();
+		const deny = approval.options.find((option: { kind: string }) => option.kind === "deny");
+		expect(
+			(
+				await call(`/runner/chat/sessions/${id}/approve`, {
+					method: "POST",
+					body: { approvalId: approval.id, optionId: deny.id },
+				})
+			).status,
+		).toBeLessThan(300);
+		await expect.poll(async () => Boolean((await pending())?.pending)).toBe(false);
+		await page.reload();
+		await expect(page.getByRole("button", { name: "Refresh" }).first()).toBeVisible();
+		await expect(row).toHaveCount(0);
+	} finally {
+		await page.setViewportSize(desktop);
+	}
+});
+
 test("draws the visual an agent writes into its reply, with the minimap beside the thread", async () => {
 	await page.goto(`/acme/chat/demo/${threads.first}`);
 	await dismissTour(page);

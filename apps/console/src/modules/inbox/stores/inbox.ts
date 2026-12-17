@@ -4,6 +4,7 @@ import { playChime } from "@/lib/chime";
 import { localStore } from "@/lib/local-store";
 import { placementsStore } from "@/modules/environments";
 
+import { needsAttention } from "../lib/state";
 import { inboxService } from "../services/inbox.service";
 import type { InboxItem } from "../types/inbox.types";
 
@@ -44,6 +45,7 @@ localStore.onUserChange(() => {
 	counting = null;
 	counted = false;
 	readWhileLoading = [];
+	removedHere.clear();
 	setItems([]);
 	setUnread(0);
 	setLoading(false);
@@ -84,6 +86,12 @@ function markRead(list: InboxItem[], matches: (item: InboxItem) => boolean): Inb
 export const inboxStore = {
 	items,
 	unread,
+	// Keep the unread badge honest. A read request still counts on Home and in Needs you.
+	needCount: () =>
+		Math.max(
+			unread() + items().filter((item) => item.pending && item.readAt !== null).length,
+			items().filter(needsAttention).length,
+		),
 	loading,
 	loaded,
 	error,
@@ -104,7 +112,10 @@ export const inboxStore = {
 				const answers = await Promise.all(
 					scopes.map((scope) =>
 						inboxService.list(token, scope, refresh).then(
-							(view) => ({ view, reason: null }),
+							(view) =>
+								Array.isArray(view?.items) && Number.isInteger(view.unread)
+									? { view, reason: null }
+									: { view: null, reason: "The runner returned an incomplete inbox." },
 							(cause: unknown) => ({
 								view: null,
 								reason: cause instanceof Error ? cause.message : "The inbox did not answer",
@@ -114,13 +125,21 @@ export const inboxStore = {
 				);
 				if (ticket !== latestLoad) return;
 				const answered = answers.filter((answer) => answer.view !== null);
-				// Nothing answering at all is a failure to show; one machine being down is not.
+				// An unreachable runner cannot confirm a decision was resolved.
 				if (answered.length === 0) {
 					setError(answers[0]?.reason ?? "The inbox did not answer");
 				} else {
-					let next = newestFirst(answered.flatMap((answer) => answer.view?.items ?? [])).filter(
-						(item) => !removedHere.has(item.id),
-					);
+					if (answers.length !== answered.length)
+						setError("Some runners are unavailable. Pending decisions may be out of date.");
+					const previous = untrack(items);
+					let next = newestFirst(
+						answers.flatMap((answer, index) => {
+							const scope = scopes[index];
+							if (!answer.view)
+								return previous.filter((item) => item.pending && item.scope === scope);
+							return answer.view.items.map((item) => ({ ...item, scope }));
+						}),
+					).filter((item) => item.pending || !removedHere.has(item.id));
 					for (const matches of readWhileLoading) next = markRead(next, matches);
 					const readHere = readWhileLoading.length > 0;
 					version += 1;
@@ -176,8 +195,7 @@ export const inboxStore = {
 	},
 
 	/**
-	 * Follows an item: everything waiting about that thread is dealt with, because the person is
-	 * going there to deal with it.
+	 * Opening a page marks its notifications seen. It never resolves a live request.
 	 */
 	async open(token: string, item: InboxItem): Promise<void> {
 		await inboxStore.readPage(token, pageOf(item));
@@ -203,7 +221,13 @@ export const inboxStore = {
 
 	/** Deletes items, here at once and on every machine they could be on. */
 	async remove(token: string, ids: readonly string[]): Promise<void> {
-		const gone = new Set(ids);
+		const protectedIds = new Set(
+			untrack(items)
+				.filter((row) => row.pending)
+				.map((row) => row.id),
+		);
+		const gone = new Set(ids.filter((id) => !protectedIds.has(id)));
+		if (!gone.size) return;
 		for (const id of gone) removedHere.add(id);
 		version += 1;
 		setItems(untrack(items).filter((item) => !gone.has(item.id)));
@@ -217,9 +241,9 @@ export const inboxStore = {
 
 	/** Deletes everything already dealt with. */
 	async clearDone(token: string): Promise<void> {
-		for (const item of untrack(items)) if (item.readAt !== null) removedHere.add(item.id);
+		for (const item of untrack(items)) if (!needsAttention(item)) removedHere.add(item.id);
 		version += 1;
-		setItems(untrack(items).filter((item) => item.readAt === null));
+		setItems(untrack(items).filter(needsAttention));
 		await Promise.all(
 			untrack(placementsStore.scopes).map((scope) =>
 				inboxService.remove(token, { read: true }, scope).catch(() => null),
@@ -228,7 +252,7 @@ export const inboxStore = {
 		await inboxStore.count(token);
 	},
 
-	/** Everything dealt with, from the page's own action. */
+	/** Acknowledge every notification without answering any pending decision. */
 	async readAll(token: string): Promise<void> {
 		markReadLocally(() => true);
 		await Promise.all(untrack(placementsStore.scopes).map((scope) => ask(token, scope, {})));

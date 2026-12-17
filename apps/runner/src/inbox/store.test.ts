@@ -30,6 +30,65 @@ describe("InboxStore", () => {
 		store.close();
 	});
 
+	it("keeps a read decision visible for everyone until the live owner settles it", () => {
+		const store = new InboxStore(":memory:");
+		const request = draft({ id: "approval:s1:a1", kind: "approval" });
+		const plan = draft({
+			id: "teammate:r1:plan",
+			kind: "teammate",
+			ownerId: "maya",
+			url: "/board/grid/tasks/1",
+		});
+		store.keep(draft());
+		store.syncDecisions("acme", [request, plan]);
+		expect(store.readAt("acme", "maya", "/chat/grid/s1")).toBe(2);
+		expect(store.read("acme", "maya", request.id)).toBe(0);
+		expect(store.read("acme", "maya")).toBe(1);
+		expect(store.unread("acme", "maya")).toBe(0);
+		expect(store.unread("acme", "sam")).toBe(1);
+		expect(store.remove("acme", "maya", { ids: [request.id, plan.id] })).toBe(0);
+		expect(store.remove("acme", "maya", { read: true })).toBe(1);
+		expect(store.list("acme", "maya", 0).items).toHaveLength(2);
+		for (const row of store.list("acme", "maya").items) {
+			expect(row.pending).toBe(true);
+			expect(row.readAt).not.toBeNull();
+		}
+		expect(store.list("acme", "sam").items).toMatchObject([
+			{ id: request.id, pending: true, readAt: null },
+		]);
+		store.syncDecisions("other", []);
+		expect(store.unread("acme", "sam")).toBe(1);
+		store.syncDecisions("acme", [plan]);
+		expect(store.unread("acme", "sam")).toBe(0);
+		expect(
+			store
+				.list("acme", "maya")
+				.items.filter((item) => item.pending)
+				.map((item) => item.id),
+		).toEqual([plan.id]);
+		store.syncDecisions("acme", []);
+		expect(store.list("acme", "maya").items.some((item) => item.pending)).toBe(false);
+		store.close();
+	});
+
+	it("restores live legacy rows even after deletion and prioritizes them before the page limit", () => {
+		const store = new InboxStore(":memory:");
+		const request = draft({
+			id: "approval:s1:a1",
+			kind: "approval",
+			createdAt: "2020-01-01T00:00:00.000Z",
+		});
+		store.keep(request);
+		store.settle(request.id);
+		store.remove("acme", "me", { read: true });
+		for (let i = 0; i < 205; i++) store.keep(draft({ id: `turn_done:${i}` }));
+		store.syncDecisions("acme", [request]);
+		store.read("acme", "me", request.id);
+		expect(store.list("acme", "me", 0).items[0]).toMatchObject({ id: request.id, pending: true });
+		expect(store.unread("acme", "me")).toBe(205);
+		store.close();
+	});
+
 	it("settles an answered approval for everyone who could see it, once", () => {
 		const store = new InboxStore(":memory:");
 		store.keep(draft({ id: "approval:s1:a1", kind: "approval", ownerId: "maya" }));

@@ -179,6 +179,10 @@ export class PullWatches {
 		private readonly options: {
 			/** The GitHub remote of a thread's folder; `git remote get-url origin` by default. */
 			remoteOf?: (cwd: string) => string | null;
+			/** Poll pinned teammate checks on the same cadence, never through the agent-wake path. */
+			recheck?: () => void;
+			/** An existing watch on this same builder/PR still tracks remarks, but not CI news. */
+			checksManaged?: (sessionId: string, url: string) => boolean;
 		} = {},
 	) {
 		hub.onStopped((session) => this.store.dropPullWatch(session.id));
@@ -305,6 +309,12 @@ export class PullWatches {
 		this.checking = true;
 		try {
 			const watches = this.store.pullWatches();
+			// Capture ownership before polling: verification can finish while the chat watch reads.
+			const managed = new Set(
+				watches.filter((watch) => this.options.checksManaged?.(watch.sessionId, watch.url)),
+			);
+			this.options.recheck?.();
+			if (!watches.length) return;
 			const byPull = new Map<string, PullWatch[]>();
 			for (const watch of watches) {
 				const key = `${watch.repo}#${watch.number}`;
@@ -315,7 +325,7 @@ export class PullWatches {
 				const [first] = group;
 				if (!first) continue;
 				const view = await this.read(first.repo, first.number);
-				for (const watch of group) await this.apply(watch, view, me);
+				for (const watch of group) await this.apply(watch, view, me, managed.has(watch));
 			}
 		} finally {
 			this.checking = false;
@@ -326,6 +336,7 @@ export class PullWatches {
 		watch: PullWatch,
 		view: PullView | { error: string; rateLimited: boolean },
 		me: string | null,
+		managed: boolean,
 	): Promise<void> {
 		const session = this.hub.sessionRow(watch.sessionId);
 		if (!session) {
@@ -333,6 +344,7 @@ export class PullWatches {
 			return;
 		}
 		const label = `#${watch.number} in ${watch.repo}`;
+		const quietCI = managed || this.options.checksManaged?.(watch.sessionId, watch.url);
 		if ("error" in view) {
 			if (view.rateLimited) return;
 			const failures = watch.failures + 1;
@@ -341,6 +353,7 @@ export class PullWatches {
 				return;
 			}
 			this.store.dropPullWatch(watch.sessionId, watch.repo, watch.number);
+			if (quietCI) return;
 			this.wake(session, label, watch.title, watch.url, [
 				`Grid stopped watching it: ${MAX_FAILURES} reads in a row failed (${cut(view.error)}).`,
 			]);
@@ -352,10 +365,21 @@ export class PullWatches {
 			this.store.updatePullWatch(watch, { snapshot: after, failures: 0, title: view.title });
 			return;
 		}
-		const news = newsOf(view, before, after, me);
+		// Suppress only CI results for a managed PR. Keep the watch's snapshot current so
+		// those checks do not wake the builder on a later tick after verification ended.
+		const news = newsOf(
+			view,
+			before,
+			quietCI ? { ...after, passed: false, failing: [] } : after,
+			me,
+		);
 		if (news.ended) {
 			this.store.dropPullWatch(watch.sessionId, watch.repo, watch.number);
-			this.wake(session, label, view.title, view.url, [...news.lines, "Grid stopped watching it."]);
+			if (!quietCI)
+				this.wake(session, label, view.title, view.url, [
+					...news.lines,
+					"Grid stopped watching it.",
+				]);
 			return;
 		}
 		if (!news.lines.length) {

@@ -195,7 +195,7 @@ const teammateWork = new TeammateWork({
 				return { status: "blocked", reason: "Verification needs the project's original worktree." };
 			try {
 				return await verifyRevision(run, checks, {
-					revision: () => cleanRevision(session.cwd),
+					revision: () => cleanRevision(session.cwd, session.worktree?.branch),
 					pulls: () => pulls.list(run.ownerId, folder, "open"),
 					view: (number) => pulls.view(run.ownerId, folder, number),
 				});
@@ -203,6 +203,7 @@ const teammateWork = new TeammateWork({
 				return {
 					status: "blocked",
 					reason: "GitHub verification is unavailable for this project's runner.",
+					temporary: true,
 				};
 			}
 		},
@@ -566,7 +567,10 @@ chat.setAccounts(accounts);
 const autonomyStore = new AutonomyStore(config.chatDb);
 const limits = new LimitResumes(chat, autonomyStore, { accounts });
 const goals = new Goals(chat, autonomyStore);
-const pullWatches = new PullWatches(chat, autonomyStore, gh);
+const pullWatches = new PullWatches(chat, autonomyStore, gh, {
+	recheck: () => teammateWork.recheckPending(),
+	checksManaged: (thread, url) => teammateStore.ownsCheckWatch(thread, url),
+});
 const compaction = new IdleCompaction(chat, {
 	enabled: (session) =>
 		chat.projectSettings(session.workspaceId, session.project).idleCompact === true,
@@ -708,7 +712,17 @@ const server = startServer(config, store, verify, chat, {
 	environments,
 	github,
 	pulls,
-	inbox: { store: inbox, github: githubInbox, projectsDir: config.projectsDir },
+	inbox: {
+		store: inbox,
+		github: githubInbox,
+		projectsDir: config.projectsDir,
+		decisions: (workspace) => [
+			...chat
+				.pendingRequests(workspace)
+				.flatMap(({ session, event }) => inboxItem(session, event, session.updatedAt) ?? []),
+			...teammateWork.pendingPlans(workspace),
+		],
+	},
 	automations,
 	roles: {
 		store: roles,

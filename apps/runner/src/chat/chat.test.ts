@@ -1273,9 +1273,11 @@ describe("agents on this machine", () => {
 			return [...live.asks.keys()][0] ?? "";
 		})();
 		expect(events).toContain("approval:Postgres: drop table");
+		expect(chat.pendingRequests("w").map((request) => request.event.id)).toEqual([approvalId]);
 		chat.approve("w", session.id, approvalId, "allow");
 		expect(await answer).toBe(true);
 		expect(events).toContain("approval_resolved");
+		expect(chat.pendingRequests("w")).toEqual([]);
 		expect(await chat.ask("missing", { title: "x" })).toBe(false);
 	});
 	it("lets only so many agents work at once", async () => {

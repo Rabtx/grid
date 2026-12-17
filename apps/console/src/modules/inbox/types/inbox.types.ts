@@ -26,6 +26,10 @@ export type InboxItem = {
 	url: string;
 	createdAt: string;
 	readAt: string | null;
+	/** A live request or plan, still waiting even when this viewer has read it. */
+	pending?: boolean;
+	/** Runner that last confirmed this item, attached locally for partial outages. */
+	scope?: string;
 };
 
 /** What the page reads in one go. */

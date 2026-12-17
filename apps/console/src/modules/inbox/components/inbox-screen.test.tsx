@@ -194,6 +194,36 @@ describe("InboxScreen", () => {
 		expect(container.querySelector("[data-crumb]")?.textContent).toBe("All activity");
 	});
 
+	it("keeps pending approvals in Needs you after mark all, and never offers Done or Delete", async () => {
+		const request = item({
+			kind: "approval",
+			id: "approval:s1:one",
+			pending: true,
+			title: "Approve action",
+		});
+		runner({ items: [request, item()] });
+		mount();
+		await settle();
+		const all = [...container.querySelectorAll("button")].find(
+			(button) => button.textContent === "Mark all read",
+		);
+		expect(all).toBeTruthy();
+		all?.click();
+		await settle();
+		expect(titles()).toEqual(["Approve action"]);
+		expect(rows()[0]?.textContent).toContain("Awaiting response");
+		expect(container.querySelector("[data-subtitle]")?.textContent).toBe("1 needs you");
+		expect(container.querySelector('button[aria-label="Mark done"]')).toBeNull();
+		expect(container.querySelector('button[aria-label="Delete"]')).toBeNull();
+		expect(inboxStore.unread()).toBe(0);
+		dispose();
+
+		runner({ items: [{ ...request, readAt: NOW }, item({ readAt: NOW })] });
+		mount("/inbox?view=done");
+		await settle();
+		expect(titles()).toEqual(["Fix the login"]);
+	});
+
 	it("marks the item read and follows it when a row is tapped", async () => {
 		const calls = runner({});
 		mount();

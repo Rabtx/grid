@@ -1,10 +1,12 @@
 import type { Who } from "../auth";
 
 import type { GithubInbox } from "./github";
-import type { InboxStore } from "./store";
+import type { InboxDraft, InboxStore } from "./store";
 
 export type InboxDeps = {
 	store: InboxStore;
+	/** Full local decision snapshot. A failed read must not be mistaken for an empty one. */
+	decisions?: (workspace: string) => InboxDraft[];
 	/** Null when this runner has no GitHub at all; the page then says so instead of failing. */
 	github: GithubInbox | null;
 	/** The projects directory, so a refresh only looks at folders inside it. */
@@ -39,6 +41,9 @@ export async function inboxRequest(
 ): Promise<Response | null> {
 	const { store, github, projectsDir } = deps;
 	const { userId, workspace } = who;
+	const reconcile = () => {
+		if (deps.decisions) store.syncDecisions(workspace, deps.decisions(workspace));
+	};
 
 	if (url.pathname === "/inbox" && request.method === "GET") {
 		// `?refresh=1` is the page's own Refresh: it asks GitHub sooner than the throttle would, but
@@ -51,11 +56,13 @@ export async function inboxRequest(
 				await github.sync(userId, workspace, projectsDir);
 			}
 		}
+		reconcile();
 		const { items, unread } = store.list(workspace, userId);
 		return Response.json({ data: { items, unread, github: connected } });
 	}
 
 	if (url.pathname === "/inbox/unread" && request.method === "GET") {
+		reconcile();
 		return Response.json({ data: { unread: store.unread(workspace, userId) } });
 	}
 
@@ -68,6 +75,7 @@ export async function inboxRequest(
 		if (id !== undefined && path !== undefined) return failure(400, "One item or one page");
 		if (path !== undefined && !PAGE.test(path)) return failure(400, "That is not a page");
 		// An id that is not here, or was already read, is not an error: the page is asking twice.
+		reconcile();
 		const changed =
 			id !== undefined ? store.read(workspace, userId, id) : store.readAt(workspace, userId, path);
 		return Response.json({ data: { changed, unread: store.unread(workspace, userId) } });
@@ -80,6 +88,7 @@ export async function inboxRequest(
 			? body.ids.filter((id): id is string => typeof id === "string").slice(0, 500)
 			: [];
 		if (body.read !== true && ids.length === 0) return failure(400, "Say which items");
+		reconcile();
 		const removed = store.remove(workspace, userId, body.read === true ? { read: true } : { ids });
 		return Response.json({ data: { removed, unread: store.unread(workspace, userId) } });
 	}

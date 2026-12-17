@@ -2,10 +2,12 @@ import { git } from "../folders/project-git";
 import type { PullDetail, PullSummary } from "../github/pulls";
 import type { TeammateRun } from "./store";
 
+export type VerificationTarget = { head: string; pull: number; url?: string };
 export type Verification =
-	| { status: "passed"; head: string; pull: number }
-	| { status: "blocked"; reason: string }
-	| { status: "failed"; head: string; pull: number; checks: string[] };
+	| ({ status: "passed" } & VerificationTarget)
+	| ({ status: "pending" } & VerificationTarget)
+	| { status: "blocked"; reason: string; temporary?: boolean }
+	| ({ status: "failed"; checks: string[] } & VerificationTarget);
 
 /** Runner-owner configuration, scoped to a workspace and project; never comes from chat. */
 export function verificationPolicy(raw?: string): ReadonlyMap<string, readonly string[]> {
@@ -55,6 +57,8 @@ export async function verifyRevision(
 		return blocked("Verification needs one open pull request for the current commit.");
 	const pull = await evidence.view(candidates[0]!.number);
 	if (
+		pull.number !== candidates[0]!.number ||
+		pull.url !== candidates[0]!.url ||
 		pull.head !== head ||
 		pull.branch !== run.branch ||
 		pull.state !== "OPEN" ||
@@ -64,21 +68,36 @@ export async function verifyRevision(
 		return blocked("The worktree or pull request changed; verify its current commit.");
 	if (pull.files.some((file) => file.path.startsWith(".github/workflows/")))
 		return blocked("A person must review changes to the verification workflows.");
+	const target = { head, pull: pull.number, ...(pull.url ? { url: pull.url } : {}) };
 	const failed: string[] = [];
+	let pending = false;
 	for (const check of required) {
 		const matches = pull.checkList.filter((job) => job.name === check);
-		const match = matches.length === 1 ? matches[0] : undefined;
-		if (!match || (match.state !== "success" && match.state !== "failure"))
-			return blocked("Required checks are missing, ambiguous, pending, or did not run.");
-		if (match.state === "failure") failed.push(check);
+		const match = matches[0];
+		if (
+			matches.length > 1 ||
+			match?.inconclusive ||
+			match?.state === "skipped" ||
+			match?.state === "neutral"
+		)
+			return blocked("Required checks are ambiguous or did not run to completion.");
+		// Actions jobs can appear a little after the push. Do not repair a partial rollup.
+		if (!match || match.state === "pending") pending = true;
+		else if (match.state === "failure") failed.push(check);
+		else if (match.state !== "success") return blocked("Unknown required check result.");
 	}
+	if (pending) return { status: "pending", ...target };
 	return failed.length
-		? { status: "failed", head, pull: pull.number, checks: failed }
-		: { status: "passed", head, pull: pull.number };
+		? { status: "failed", ...target, checks: failed }
+		: { status: "passed", ...target };
 }
 
 /** Read Git metadata only; do not run project commands as part of the verification gate. */
-export async function cleanRevision(cwd: string): Promise<string | null> {
+export async function cleanRevision(cwd: string, branch?: string): Promise<string | null> {
+	if (branch) {
+		const ref = await git(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
+		if (!ref.ok || ref.out.trim() !== "refs/heads/" + branch) return null;
+	}
 	const state = await git(cwd, [
 		"-c",
 		"core.fsmonitor=false",

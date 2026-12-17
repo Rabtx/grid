@@ -51,7 +51,7 @@ import { providersStore } from "@/modules/chat/stores/providers";
 import { rolesStore } from "@/modules/chat/stores/roles";
 import { threadsStore } from "@/modules/chat/stores/threads";
 import { cardRunsStore } from "@/modules/team/stores/card-runs";
-import { inboxStore } from "@/modules/inbox";
+import { inboxStore, needsAttention } from "@/modules/inbox";
 import { ShellSlot } from "@/modules/shell";
 
 import { useWorkspace } from "../context/workspace-context";
@@ -119,12 +119,12 @@ export function BoardScreen(): JSX.Element {
 	);
 	const agentName = (id: string) =>
 		providersStore.providers(scope()).find((provider) => provider.id === id)?.name ?? id;
-	// What waits on you here: the Inbox's unread items for this project.
+	// What waits on you here: live approvals, including requests already seen.
 	const waiting = createMemo(() =>
 		inboxStore
 			.items()
 			.filter(
-				(item) => item.project === slug() && item.readAt === null && item.kind === "approval",
+				(item) => item.project === slug() && needsAttention(item) && item.kind === "approval",
 			),
 	);
 

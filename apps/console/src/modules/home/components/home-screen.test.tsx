@@ -295,6 +295,29 @@ describe("HomeScreen", () => {
 		expect(container.textContent).not.toContain("tasks moving");
 	});
 
+	it("keeps a seen plan under Needs you rather than recent activity", async () => {
+		serve({
+			inbox: [
+				{
+					id: "teammate:r1:plan",
+					kind: "teammate",
+					project: "alpha",
+					title: "Review the plan",
+					body: "Approve this plan",
+					url: "/board/alpha/tasks/1",
+					createdAt: NOW,
+					readAt: NOW,
+					pending: true,
+				},
+			],
+		});
+		mount();
+		await settle();
+		expect(container.textContent).toContain("1 thing needs you");
+		expect(rowTitles("Needs you")).toEqual(["Review the plan"]);
+		expect(section("While you were away")?.textContent).not.toContain("Review the plan");
+	});
+
 	it("does not claim nothing needs you when the inbox fails, and retries it", async () => {
 		const answers: Answers = { inbox: "fail" };
 		serve(answers);

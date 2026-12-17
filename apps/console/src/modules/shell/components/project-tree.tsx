@@ -50,7 +50,7 @@ import {
 } from "@/modules/chat/lib/snooze";
 import { chatService } from "@/modules/chat/services/chat.service";
 import { threadsStore } from "@/modules/chat/stores/threads";
-import { inboxStore } from "@/modules/inbox";
+import { inboxStore, needsAttention } from "@/modules/inbox";
 import { placementsStore } from "@/modules/environments/stores/placements";
 import type { ChatSession, ProjectChatSettings } from "@/modules/chat/types/chat.types";
 import { type Project, ProjectIcon, useWorkspace } from "@/modules/projects";
@@ -568,13 +568,13 @@ function ThreadRow(props: {
 	const [error, setError] = createSignal<string | null>(null);
 	const active = () => inThread()?.params.id === props.session.id;
 	const running = () => threadsStore.isRunning(props.session.id);
-	// Something in the Inbox points at this thread and is unread: an approval, a finished run.
+	// An unanswered decision or unread activity points at this thread.
 	const waiting = () =>
 		inboxStore
 			.items()
 			.some(
 				(item) =>
-					item.readAt === null && item.url === `/chat/${props.session.project}/${props.session.id}`,
+					needsAttention(item) && item.url === `/chat/${props.session.project}/${props.session.id}`,
 			);
 	let menu: PopoverControl | undefined;
 

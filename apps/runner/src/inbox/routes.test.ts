@@ -61,9 +61,42 @@ describe("inboxRequest", () => {
 		const response = await inboxRequest(get("/inbox"), new URL("http://runner.test/inbox"), me, d);
 		expect(response?.status).toBe(200);
 		const body = (await response?.json()) as { data: { items: { id: string }[] } & InboxView };
-		expect(body.data.items.map((item) => item.id)).toEqual([draft().id, "approval:s1:a1"]);
+		expect(body.data.items.map((item) => item.id)).toEqual(["approval:s1:a1", draft().id]);
 		expect(body.data.unread).toBe(2);
 		expect(body.data.github).toBe(true);
+		store.close();
+	});
+
+	it("uses the live decision snapshot on list, count, read and remove, even after opening", async () => {
+		const { store, deps: d } = deps(null);
+		const plan = draft({
+			id: "teammate:r1:plan",
+			kind: "teammate",
+			ownerId: me.userId,
+			url: "/board/grid/tasks/2",
+		});
+		let live = [plan];
+		const read = async (req: Request) =>
+			(
+				await inboxRequest(req, new URL(req.url), me, {
+					...d,
+					decisions: (workspace) => (workspace === me.workspace ? live : []),
+				})
+			)?.json();
+		expect(await read(get("/inbox/unread"))).toMatchObject({ data: { unread: 1 } });
+		expect(await read(post("/inbox/read", { path: plan.url }))).toMatchObject({
+			data: { unread: 0, changed: 1 },
+		});
+		expect(await read(post("/inbox/remove", { read: true }))).toMatchObject({
+			data: { removed: 0 },
+		});
+		expect(await read(get("/inbox"))).toMatchObject({
+			data: { items: [{ id: plan.id, pending: true }] },
+		});
+		live = [];
+		expect(await read(post("/inbox/remove", { read: true }))).toMatchObject({
+			data: { removed: 1 },
+		});
 		store.close();
 	});
 

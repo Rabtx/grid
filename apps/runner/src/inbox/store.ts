@@ -37,6 +37,8 @@ export type InboxItem = {
 	url: string;
 	createdAt: string;
 	readAt: string | null;
+	/** Still waiting on a decision, independently of this viewer having read it. */
+	pending?: boolean;
 };
 
 /**
@@ -44,13 +46,20 @@ export type InboxItem = {
  * narrows it to one person: a GitHub item is what that person's own GitHub sign-in answered, so
  * nobody else in the workspace sees it. Left out, the item is the workspace's, like its threads.
  */
-export type InboxDraft = Omit<InboxItem, "readAt"> & { ownerId?: string | null };
+export type InboxDraft = Omit<InboxItem, "readAt" | "pending"> & { ownerId?: string | null };
 
 /** The most rows one list answers with. The unread count is still counted in full. */
 const LIST_LIMIT = 200;
 
 /** The rows a person may see in a workspace: the workspace's own, and those that are theirs. */
 const VISIBLE = "workspace_id = ? AND (owner_id IS NULL OR owner_id = ?)";
+
+// The decision owner (thread or teammate run) settles read_at for everyone. Until then,
+// opening the item records only a per-person receipt, never an answer.
+const DECISION = "(kind = 'approval' OR (kind = 'teammate' AND id GLOB 'teammate:*:plan'))";
+const PENDING = `(read_at IS NULL AND ${DECISION})`;
+const SEEN =
+	"(SELECT seen_at FROM inbox_decision_seen WHERE item_id = inbox_items.id AND viewer = ?)";
 
 type Row = {
 	id: string;
@@ -62,6 +71,8 @@ type Row = {
 	url: string;
 	created_at: string;
 	read_at: string | null;
+	seen_at: string | null;
+	pending: number;
 };
 
 function toItem(row: Row): InboxItem {
@@ -74,7 +85,8 @@ function toItem(row: Row): InboxItem {
 		body: row.body,
 		url: row.url,
 		createdAt: row.created_at,
-		readAt: row.read_at,
+		readAt: row.seen_at ?? row.read_at,
+		...(row.pending ? { pending: true } : {}),
 	};
 }
 
@@ -104,6 +116,12 @@ export class InboxStore {
 				owner_id TEXT
 			);
 			CREATE INDEX IF NOT EXISTS inbox_by_workspace ON inbox_items (workspace_id, created_at);
+			CREATE TABLE IF NOT EXISTS inbox_decision_seen (
+				item_id TEXT NOT NULL REFERENCES inbox_items(id) ON DELETE CASCADE,
+				viewer TEXT NOT NULL,
+				seen_at TEXT NOT NULL,
+				PRIMARY KEY (item_id, viewer)
+			);
 			CREATE TABLE IF NOT EXISTS inbox_removed (
 				id TEXT PRIMARY KEY,
 				removed_at TEXT NOT NULL
@@ -142,8 +160,34 @@ export class InboxStore {
 	}
 
 	/**
-	 * A workspace's items, newest first, and whether the person has read them. Two items from the
-	 * same moment (a review and a failing check on one pull request) fall back to the id, so the
+	 * Reconcile from one complete local snapshot, not the read timestamp. This also restores
+	 * live items hidden or deleted by an older console and retires interrupted/ended threads.
+	 */
+	syncDecisions(workspace: string, live: readonly InboxDraft[]): void {
+		const previous = new Set(
+			this.db
+				.query<{ id: string }, [string]>(
+					`SELECT id FROM inbox_items WHERE workspace_id = ? AND ${PENDING}`,
+				)
+				.all(workspace)
+				.map((row) => row.id),
+		);
+		this.db.transaction(() => {
+			for (const draft of live) {
+				if (draft.workspaceId !== workspace || previous.delete(draft.id)) continue;
+				this.db.query("DELETE FROM inbox_removed WHERE id = ?").run(draft.id);
+				this.keep(draft);
+				this.db
+					.query("UPDATE inbox_items SET read_at = NULL WHERE id = ? AND workspace_id = ?")
+					.run(draft.id, workspace);
+			}
+			for (const id of previous) this.settle(id);
+		})();
+	}
+
+	/**
+	 * Pending decisions before ordinary activity, newest first, with this viewer’s read state.
+	 * Two items from the same moment (a review and a failing check on one pull request) fall back to the id, so the
 	 * list does not reorder itself between two reads of the same page. A row is dropped once it is
 	 * old and read: the list is what is waiting, not a history. At most `LIST_LIMIT` rows, so a
 	 * workspace that never reads its inbox does not answer with all of it.
@@ -158,10 +202,11 @@ export class InboxStore {
 	} {
 		this.prune(workspaceId, keepReadFor);
 		const rows = this.db
-			.query<Row, [string, string, number]>(
-				`SELECT * FROM inbox_items WHERE ${VISIBLE} ORDER BY created_at DESC, id DESC LIMIT ?`,
+			.query<Row, [string, string, string, number]>(
+				`SELECT *, ${PENDING} AS pending, ${SEEN} AS seen_at FROM inbox_items
+				 WHERE ${VISIBLE} ORDER BY pending DESC, created_at DESC, id DESC LIMIT ?`,
 			)
-			.all(workspaceId, viewer, LIST_LIMIT);
+			.all(viewer, workspaceId, viewer, LIST_LIMIT);
 		return { items: rows.map(toItem), unread: this.unread(workspaceId, viewer) };
 	}
 
@@ -169,10 +214,10 @@ export class InboxStore {
 	unread(workspaceId: string, viewer: string): number {
 		return (
 			this.db
-				.query<{ n: number }, [string, string]>(
-					`SELECT COUNT(*) AS n FROM inbox_items WHERE ${VISIBLE} AND read_at IS NULL`,
+				.query<{ n: number }, [string, string, string]>(
+					`SELECT COUNT(*) AS n FROM inbox_items WHERE ${VISIBLE} AND read_at IS NULL AND ${SEEN} IS NULL`,
 				)
-				.get(workspaceId, viewer)?.n ?? 0
+				.get(workspaceId, viewer, viewer)?.n ?? 0
 		);
 	}
 
@@ -182,17 +227,28 @@ export class InboxStore {
 	 * many rows it actually changed.
 	 */
 	read(workspaceId: string, viewer: string, id?: string): number {
+		return this.mark(
+			workspaceId,
+			viewer,
+			id === undefined ? "" : "AND id = ?",
+			id === undefined ? [] : [id],
+		);
+	}
+
+	private mark(workspace: string, viewer: string, filter: string, values: string[]): number {
 		const now = new Date().toISOString();
-		const result = id
-			? this.db
-					.query(
-						`UPDATE inbox_items SET read_at = ? WHERE ${VISIBLE} AND id = ? AND read_at IS NULL`,
-					)
-					.run(now, workspaceId, viewer, id)
-			: this.db
-					.query(`UPDATE inbox_items SET read_at = ? WHERE ${VISIBLE} AND read_at IS NULL`)
-					.run(now, workspaceId, viewer);
-		return result.changes;
+		const where = `${VISIBLE} AND read_at IS NULL ${filter}`;
+		return this.db.transaction(() => {
+			const seen = this.db
+				.query(`INSERT OR IGNORE INTO inbox_decision_seen (item_id, viewer, seen_at)
+				SELECT id, ?, ? FROM inbox_items WHERE ${where} AND ${DECISION}`)
+				.run(viewer, now, workspace, viewer, ...values);
+			const read = this.db
+				.query(`UPDATE inbox_items SET read_at = ?
+				WHERE ${where} AND NOT ${DECISION}`)
+				.run(now, workspace, viewer, ...values);
+			return seen.changes + read.changes;
+		})();
 	}
 
 	/**
@@ -217,7 +273,7 @@ export class InboxStore {
 			let removed = 0;
 			for (const id of ids) {
 				const gone = this.db
-					.query(`DELETE FROM inbox_items WHERE ${VISIBLE} AND id = ?`)
+					.query(`DELETE FROM inbox_items WHERE ${VISIBLE} AND id = ? AND NOT ${PENDING}`)
 					.run(workspaceId, viewer, id).changes;
 				if (!gone) continue;
 				removed += gone;
@@ -238,6 +294,7 @@ export class InboxStore {
 	 * waiting on anybody. Unlike `read`, not scoped to a viewer, since the runner settles it.
 	 */
 	settle(id: string): boolean {
+		this.db.query("DELETE FROM inbox_decision_seen WHERE item_id = ?").run(id);
 		return (
 			this.db
 				.query("UPDATE inbox_items SET read_at = ? WHERE id = ? AND read_at IS NULL")
@@ -251,15 +308,9 @@ export class InboxStore {
 	 * it means.
 	 */
 	readAt(workspaceId: string, viewer: string, path?: string): number {
-		const now = new Date().toISOString();
 		if (path === undefined) return this.read(workspaceId, viewer);
 		// An item points at `/pulls/grid?pr=12`, so a page matches it whole or with a query after it.
-		return this.db
-			.query(
-				`UPDATE inbox_items SET read_at = ?
-				 WHERE ${VISIBLE} AND read_at IS NULL AND (url = ? OR url LIKE ?)`,
-			)
-			.run(now, workspaceId, viewer, path, `${path}?%`).changes;
+		return this.mark(workspaceId, viewer, "AND (url = ? OR url LIKE ?)", [path, `${path}?%`]);
 	}
 
 	/**
