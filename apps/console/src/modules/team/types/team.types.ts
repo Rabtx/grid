@@ -19,6 +19,7 @@ export type TeammateRun = {
 	ownerId: string;
 	sessionId: string | null;
 	state: RunState;
+	verdict?: WorkVerdict;
 	branch: string | null;
 	fromRun: string | null;
 	error: string | null;
@@ -75,3 +76,27 @@ export type TeamPost = {
 	target?: string;
 	project?: string;
 };
+
+export type WorkRevision = { head: string; pullNumber: number };
+export type WorkVerdict = WorkRevision & {
+	decision: "accept" | "send_back";
+	checks: string[];
+	note: string;
+	userId: string;
+	at: string;
+};
+export type TrackedWork = {
+	message: number;
+	project: string;
+	number: number;
+	key: string;
+	title: string;
+	createdAt: string;
+	owner: string | null;
+	run: (Pick<TeammateRun, "id" | "state" | "error" | "sessionId"> & { verifying: boolean }) | null;
+	revision: WorkRevision | null;
+	verdict: WorkVerdict | null;
+	canReview: boolean;
+};
+export type ReviewTarget = WorkRevision & { message: number; runId: string };
+export type ReviewEvidence = WorkRevision & { checks: string[]; description: string | null };

@@ -92,6 +92,7 @@ import { startServer } from "./server";
 import { TerminalStore } from "./terminals";
 import { SkillStore } from "./skills/store";
 import { teammateBrief } from "./teammates/brief";
+import { ChatWork, readBoardTask } from "./teammates/chat-work";
 import { Planning } from "./teammates/planning";
 import { PlanningStore } from "./teammates/planning-store";
 import { roadmapBoard } from "./teammates/roadmap";
@@ -207,7 +208,11 @@ const teammateWork = new TeammateWork({
 			}
 		},
 	},
-	cardDone: (...args) => teamRoom.cardDone(...args),
+	cardDone: (run, ...args) => {
+		// Tracked cards update in place instead of posting another room message per handoff.
+		if (!teammateStore.cards.tracks(run.workspaceId, run.project, run.taskNumber, run.createdAt))
+			teamRoom.cardDone(run, ...args);
+	},
 	chat,
 	roles,
 	store: teammateStore,
@@ -446,6 +451,17 @@ const teamRoom = new TeamRoom(roomStore, chat, roles, threadTools, {
 		budgets.spent(billed, ledger.report(billed, usd));
 	},
 	forget: (id) => ledger.forget(id),
+});
+const chatWork = new ChatWork({
+	room: roomStore,
+	store: teammateStore,
+	task: readBoardTask(boardApi),
+	linked: (workspace, slug) => Boolean(chat.projectFolders(workspace)[slug]),
+	name: (workspace, id) => roles.get(workspace, id)?.name,
+	verify: (run) => teammateWork.reviewProof(run),
+	checks: teammateChecks,
+	inbox,
+	audit,
 });
 const planning = new Planning({
 	store: new PlanningStore(config.chatDb),
@@ -715,7 +731,14 @@ const server = startServer(config, store, verify, chat, {
 		knownProvider: (id) => chat.knowsProvider(id),
 		onRemoved: (workspace, id) => teammateStore.forget(workspace, id),
 	},
-	teammates: { planning, room: teamRoom, work: teammateWork, store: teammateStore, roles },
+	teammates: {
+		planning,
+		room: teamRoom,
+		chatWork,
+		work: teammateWork,
+		store: teammateStore,
+		roles,
+	},
 	crews,
 	autonomy: { goals, limits },
 	outside,

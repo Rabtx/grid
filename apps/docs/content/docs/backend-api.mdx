@@ -340,13 +340,46 @@ against the caller and workspace, under project `team` or the source agent's pro
 Only `startThread: true` together with `target` and a `project` slug explicitly starts
 a thread as that teammate under the caller's permissions, with up to five quoted messages for
 context. Its first answer or a failure notice returns to the room. Further turns stay in the
-thread. Completed board cards also post a short update with the source thread and any handoff.
+thread. Completed board cards post a short update with the source thread and any handoff unless
+the room already tracks that task, in which case the linked card updates in place.
 
 Profile threads can use `team_read` for 20 full messages (page back with `before`) and profile IDs and `team_post` with
 the same fields during their turn. Agent handoffs stay in the source project and follow the
 thread tools' delegation, permission and budget limits. A plain message never starts work.
 Errors return `{ message }` with 400 for invalid input, 402 for budget refusal, 403 for insufficient
 access, 404 for an unknown message or teammate, 409 for unavailable project setup or 429 when the room queue is full.
+
+### Track and review board work in Team chat
+
+Use **Message actions → Track work** to link an existing task in a project on the room's
+machine. This does not create a card, assign it, invoke a teammate or open a thread.
+The runner needs its normal board API grant. Keep the runner and console up to date.
+The runner creates its link and verdict tables in the local chat database on startup.
+
+- `GET /runner/teammates/chat/work?first=ID&last=ID` lists linked cards in the inclusive
+  message range, scoped to the caller's workspace. Viewers can read them. Each item has
+  `message`, `project`, `key`, `number`, `createdAt` (the task), `title`, `owner`, latest `run`
+  or null, recorded `revision` or null, `canReview` and `verdict` or null. This is a local
+  projection, not a live GitHub check. Before the first run the title and owner are the
+  values at link time.
+- `POST /runner/teammates/chat/work` accepts `{action:"attach",message,project,number,createdAt}`
+  from a signed-in non-viewer. The runner checks the source, project folder and current
+  board task. The same link is idempotent; a different link on that message or task is refused.
+- At the same endpoint, `{action:"inspect",message,runId,head,pullNumber}` refreshes the
+  board and required GitHub checks. It returns the exact revision and PR, check names and
+  task description. `action:"accept"` or `"send_back"` takes the same fields plus a
+  nonblank `note` (up to 1000 characters) and rechecks before saving. Only the assigning
+  person or an owner/admin, with `approveCommands` permission, may review. The latest run
+  must be in review, the original task unchanged and in `review` or `qa`, and its exact PR
+  and commit verified under the current opt-in policy. Stale, ambiguous or missing evidence
+  never authorizes a decision.
+- The first decision wins for that run and revision. The attributed note is visible to the
+  workspace in chat and on the same task (`GET /runner/teammates/runs?project=SLUG&task=N`).
+  The runner also records an audit event and notifies the assigning person in Inbox. Send back
+  shows **Changes requested**; start any new round explicitly on the original task. Acceptance
+  applies only to the named commit. Neither action moves board columns, starts work, merges or
+  deploys. Responses use `{data}`; errors use `{message}` with 400 for invalid fields, 403 for
+  access, 404 for missing work, 409 for conflicts or failed checks and 503 for board outage.
 
 ### Team profiles, ideas and roadmaps
 
@@ -836,6 +869,7 @@ Record every public API change, newest first, so consumers can see what moved.
 
 | Date | Change | Breaking |
 | --- | --- | --- |
+| 2026-12-17 | Team chat tracked work and revision-specific human QA verdicts | no |
 | 2026-12-16 | Team chat participation, full messages and explicit work threads | yes. Deploy runner and console together. Clients and `team_post` must send `startThread: true` to delegate work. |
 | 2026-12-16 | Team planning, profiles and atomic roadmap publication | no |
 | 2026-12-16 | Runner team chat, linked teammate threads and the `team_read` and `team_post` tools | no |

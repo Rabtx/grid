@@ -486,6 +486,53 @@ test("team chat keeps a discussion and starts a linked teammate thread", async (
 	await expect(page.getByText(/The projects API is ready/).first()).toBeVisible();
 });
 
+test("tracks a board task from a Team Chat message without starting work", async () => {
+	const task = await call("/api/v1/workspaces/acme/projects/demo/tasks", {
+		method: "POST",
+		body: { title: "Check the registration flow", description: "Verify on a narrow screen." },
+	});
+	expect(task.status).toBe(201);
+	const posted = await call("/runner/teammates/chat", {
+		method: "POST",
+		body: { text: "Please keep the signup work here", requestId: "track-signup" },
+	});
+	expect(posted.status).toBe(201);
+	await page.setViewportSize({ width: 375, height: 800 });
+	await page.goto("/acme/team/chat");
+	const source = page
+		.getByRole("article")
+		.filter({ hasText: "Please keep the signup work here" })
+		.first();
+	await source.getByRole("button", { name: "Message actions" }).click();
+	await page.getByRole("menuitem", { name: /Track work/ }).click();
+	const dialog = page.getByRole("dialog", { name: "Track work" });
+	await expect(dialog.getByRole("button", { name: "Link task" })).toBeDisabled();
+	await dialog.getByRole("button", { name: "Choose board task" }).click();
+	await page
+		.locator("[popover]:popover-open")
+		.getByText(/Check the registration flow/)
+		.click();
+	await dialog.getByRole("button", { name: "Link task" }).click();
+	const card = source.getByRole("region", { name: "Tracked work" });
+	await expect(card).toContainText("Check the registration flow");
+	await expect(card.getByRole("button", { name: "Review work" })).toHaveCount(0);
+	await page.reload();
+	await expect(card).toHaveCount(1);
+	for (const width of [320, 375, 768, 1280]) {
+		await page.setViewportSize({ width, height: 800 });
+		await card.scrollIntoViewIfNeeded();
+		await expect(card.getByRole("link", { name: "Open task" })).toBeInViewport();
+		expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width,
+		);
+	}
+	const runs = await call(`/runner/teammates/runs?project=demo&task=${task.body.data.number}`);
+	expect(runs.body.data).toEqual([]);
+	await card.getByRole("link", { name: "Open task" }).click();
+	await expect(page).toHaveURL(`/acme/board/demo/tasks/${task.body.data.number}`);
+});
+
 test("turns a chat idea into an agreed project with real board cards", async () => {
 	await page.goto("/acme/team");
 	await page.getByRole("button", { name: "Edit my team profile" }).click();
@@ -507,10 +554,21 @@ test("turns a chat idea into an agreed project with real board cards", async () 
 	await page.getByRole("button", { name: "Save profile" }).click();
 	await expect(page.getByText("Check the empty state first.")).toBeVisible();
 	await page.goto("/acme/team/chat");
-	await expect(
-		page.getByRole("log", { name: "Team messages" }).locator('img[src^="data:image/jpeg"]').first(),
-	).toBeVisible();
+	const log = page.getByRole("log", { name: "Team messages" });
 	const composer = page.getByRole("textbox", { name: "Team message" });
+	const franReplies = log
+		.getByRole("article")
+		.filter({ hasText: /Fran/ })
+		.filter({ hasText: /No projects yet/ });
+	await expect(log.getByText("It includes the status field").first()).toBeVisible();
+	const before = await franReplies.count();
+	// Assert on a fresh reply, not an older portrait that may be outside the visible room window.
+	await page.getByRole("button", { name: "Choose teammate" }).click();
+	await page.locator("[popover]:popover-open").getByText("Fran", { exact: true }).click();
+	await composer.fill("What would you put in this empty state?");
+	await composer.press("Enter");
+	await expect(franReplies).toHaveCount(before + 1, { timeout: 15_000 });
+	await expect(franReplies.last().locator('img[src^="data:image/jpeg"]')).toBeVisible();
 	await composer.fill("Let teachers follow up on missed classes");
 	await composer.press("Enter");
 	const message = page.getByRole("article").filter({ hasText: "Let teachers follow up" });

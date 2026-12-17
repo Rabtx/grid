@@ -2,6 +2,10 @@ import { runnerCall } from "@/lib/runner-client";
 
 import type {
 	TeamMessage,
+	TrackedWork,
+	ReviewTarget,
+	ReviewEvidence,
+	WorkVerdict,
 	TeamPost,
 	Participation,
 	CardInput,
@@ -17,6 +21,36 @@ const post = (body: unknown = {}): RequestInit => ({ method: "POST", body: JSON.
  * given to them and where each stands, their scorecards, and what they have learned.
  */
 export const teamService = {
+	tracked: (token: string, scope: string, first: number, last: number) =>
+		runnerCall<TrackedWork[]>(`${scope}/teammates/chat/work?first=${first}&last=${last}`, token),
+	attach: (
+		token: string,
+		scope: string,
+		task: Pick<TrackedWork, "message" | "project" | "number" | "createdAt">,
+	) =>
+		runnerCall<TrackedWork>(
+			scope + "/teammates/chat/work",
+			token,
+			post({ action: "attach", ...task }),
+		),
+	inspect: (token: string, scope: string, target: ReviewTarget) =>
+		runnerCall<ReviewEvidence>(
+			scope + "/teammates/chat/work",
+			token,
+			post({ action: "inspect", ...target }),
+		),
+	review: (
+		token: string,
+		scope: string,
+		target: ReviewTarget,
+		action: WorkVerdict["decision"],
+		note: string,
+	) =>
+		runnerCall<TrackedWork>(
+			scope + "/teammates/chat/work",
+			token,
+			post({ ...target, action, note }),
+		),
 	participation: (token: string, scope: string, change?: { mode: string } | { checkIn: true }) =>
 		runnerCall<Participation>(
 			scope + "/teammates/chat?participation=1",

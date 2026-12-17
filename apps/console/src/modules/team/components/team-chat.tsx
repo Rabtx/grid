@@ -22,6 +22,7 @@ import {
 	Text,
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
+import { RunnerError } from "@/lib/runner-client";
 import { useAuth } from "@/modules/auth";
 import { threadsStore } from "@/modules/chat/stores/threads";
 import { placementsStore, scopeFor } from "@/modules/environments";
@@ -31,8 +32,10 @@ import { mayDo } from "@/modules/workspaces/lib/members";
 import type { Member } from "@/modules/workspaces/types/workspace.types";
 
 import { teamService } from "../services/team.service";
-import type { ChatAuthor, TeamMessage, Participation } from "../types/team.types";
+import type { ChatAuthor, TeamMessage, Participation, TrackedWork } from "../types/team.types";
 import { TeamComposer } from "./team-composer";
+import { TrackWork } from "./track-work";
+import { WorkCard } from "./work-card";
 
 export function TeamChat(props: { members: Member[]; profiles: ProfileCard[] }): JSX.Element {
 	const [params] = useSearchParams<{ machine?: string }>();
@@ -100,6 +103,10 @@ function Room(props: {
 	const spaces = useWorkspaces();
 	const projects = useWorkspace();
 	const [rows, setRows] = createSignal<TeamMessage[]>([]);
+	const [tracking, setTracking] = createSignal<TeamMessage | null>(null);
+	const [cards, setCards] = createSignal<Record<number, TrackedWork>>({});
+	const [workError, setWorkError] = createSignal("");
+	const [supported, setSupported] = createSignal(true);
 	const [ready, setReady] = createSignal(false);
 	const [error, setError] = createSignal("");
 	const [older, setOlder] = createSignal(false);
@@ -131,6 +138,39 @@ function Room(props: {
 			(author.userId === auth.user()?.id ? "You" : "Team member")
 		);
 	};
+	// Poll one local projection for the loaded window, never one GitHub request per card.
+	let workSequence = 0;
+	let workReadAt = 0;
+	function saved(card: TrackedWork) {
+		if (disposed) return;
+		workSequence++;
+		setTracking(null);
+		setCards((old) => ({ ...old, [card.message]: card }));
+		if (follow) bottom();
+	}
+
+	async function readWork(token: string, messages: TeamMessage[], force = false) {
+		if (!messages.length || !supported() || (!force && Date.now() - workReadAt < 9000)) return;
+		const attempt = ++workSequence;
+		workReadAt = Date.now();
+		try {
+			const items = await teamService.tracked(
+				token,
+				props.scope,
+				messages[0].id,
+				messages[messages.length - 1].id,
+			);
+			if (disposed || attempt !== workSequence) return;
+			const added = items.some((item) => !cards()[item.message]);
+			setCards(Object.fromEntries(items.map((item) => [item.message, item])));
+			setWorkError("");
+			if (added && follow) bottom();
+		} catch (cause) {
+			if (disposed || attempt !== workSequence) return;
+			if (cause instanceof RunnerError && cause.status === 404) setSupported(false);
+			else setWorkError("Work cards may be out of date. Retrying…");
+		}
+	}
 	// A teammate can create a thread after the console has cached the project list.
 	async function openThread(event: MouseEvent, link: NonNullable<TeamMessage["thread"]>) {
 		if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)
@@ -183,6 +223,7 @@ function Room(props: {
 			);
 			if (disposed) return;
 			if (!newest) setOlder(page.length === 50);
+			void readWork(token, [...rows(), ...page], page.length > 0);
 			if (page.length) {
 				newest = page[page.length - 1].id;
 				setRows((old) => [...old, ...page]);
@@ -207,6 +248,7 @@ function Room(props: {
 			if (disposed) return;
 			const height = list.scrollHeight,
 				top = list.scrollTop;
+			void readWork(token, [...page, ...rows()], true);
 			setRows((old) => [...page, ...old]);
 			setOlder(page.length === 50);
 			requestAnimationFrame(() => {
@@ -302,6 +344,20 @@ function Room(props: {
 					</div>
 				)}
 			</Show>
+			<Show when={tracking()} keyed>
+				{(row) => (
+					<TrackWork
+						message={row}
+						scope={props.scope}
+						machine={props.machine}
+						onSave={saved}
+						onClose={() => setTracking(null)}
+					/>
+				)}
+			</Show>
+			<Show when={workError()}>
+				<output class="py-1 text-caption text-fg-muted">{workError()}</output>
+			</Show>
 			<Show when={modeError()}>
 				<Alert tone="danger" title={modeError()} />
 			</Show>
@@ -386,6 +442,16 @@ function Room(props: {
 															{
 																items: [
 																	{ id: "reply", label: "Reply" },
+																	...(supported() && !cards()[row.id]
+																		? [
+																				{
+																					id: "track",
+																					label: "Track work",
+																					description:
+																						"Link a board task without starting an agent",
+																				},
+																			]
+																		: []),
 																	...(!row.idea ? [{ id: "idea", label: "Propose idea" }] : []),
 																	...(canStart()
 																		? [
@@ -400,7 +466,8 @@ function Room(props: {
 															},
 														]}
 														onSelect={(id) => {
-															if (id === "idea") navigate(ideas("from=" + row.id));
+															if (id === "track") setTracking(row);
+															else if (id === "idea") navigate(ideas("from=" + row.id));
 															else select({ row, start: id === "thread" });
 														}}
 													/>
@@ -420,6 +487,17 @@ function Room(props: {
 											</Show>
 											{row.text}
 										</p>
+										<Show when={cards()[row.id]}>
+											{(card) => (
+												<WorkCard
+													work={card()}
+													scope={props.scope}
+													source={row.text}
+													reviewer={(userId) => name({ userId })}
+													onSave={saved}
+												/>
+											)}
+										</Show>
 										<div class="flex flex-wrap items-center gap-x-4 text-caption">
 											<Show when={(!row.replyTo || row.target) && row.thread}>
 												{(link) => (
