@@ -5,22 +5,19 @@ import { useAuth } from "@/modules/auth";
 import { localStore } from "@/lib/local-store";
 import { placementsStore } from "@/modules/environments";
 import {
-	Alert,
 	Button,
 	CloseIcon,
 	CodeEditor,
 	ConfirmDialog,
 	DiffCard,
 	Dialog,
-	EmptyState,
 	IconButton,
 	notify,
-	PanelBar,
 	Segmented,
 	Spinner,
-	StatusDot,
 } from "@/kit";
 import { diffLines } from "@/kit/diff";
+import { ScreenState } from "@/kit/screen-state";
 
 import { filesService, isFileConflict, type ProjectFileContent } from "../services/files.service";
 
@@ -249,26 +246,7 @@ export function FileEditor(props: {
 
 	return (
 		<>
-			<PanelBar
-				actions={
-					<>
-						<Show when={dirty()}>
-							<StatusDot status="busy" size="sm" label="Unsaved changes" />
-						</Show>
-						<Show when={saving()}>
-							<Spinner class="size-4" label="Saving" />
-						</Show>
-						<Show when={dirty() && !saving()}>
-							<Button size="sm" variant="primary" onClick={() => void save()}>
-								Save
-							</Button>
-						</Show>
-						<IconButton size="sm" label="Close the editor" onClick={close}>
-							<CloseIcon />
-						</IconButton>
-					</>
-				}
-			>
+			<div class="project-editor-toolbar">
 				<Segmented<View>
 					size="sm"
 					label="File view"
@@ -279,11 +257,39 @@ export function FileEditor(props: {
 					value={view()}
 					onChange={setView}
 				/>
-			</PanelBar>
+				<div class="flex min-w-0 flex-wrap items-center gap-2">
+					<output class="project-record-meta" aria-label={dirty() ? "Unsaved changes" : undefined}>
+						{saving() ? "Saving…" : dirty() ? "Unsaved changes" : "No unsaved changes"}
+					</output>
+					<Button
+						class="project-record-touch"
+						size="sm"
+						variant="primary"
+						disabled={!dirty() || saving()}
+						icon={saving() ? <Spinner label="Saving" /> : undefined}
+						onClick={() => void save()}
+					>
+						Save
+					</Button>
+					<IconButton
+						class="project-record-touch"
+						size="sm"
+						label="Close the editor"
+						onClick={close}
+					>
+						<CloseIcon />
+					</IconButton>
+				</div>
+			</div>
 			<Show when={error()}>
 				{(text) => (
-					<div class="px-3 pt-3">
-						<Alert tone="danger" title={text()} />
+					<div class="px-gutter">
+						<ScreenState
+							kind="error"
+							title="File was not saved"
+							variant="compact"
+							description={text()}
+						/>
 					</div>
 				)}
 			</Show>
@@ -302,9 +308,11 @@ export function FileEditor(props: {
 					<Show
 						when={dirty()}
 						fallback={
-							<EmptyState
+							<ScreenState
+								kind="empty"
+								variant="detail"
 								title="No unsaved changes"
-								description="What you type shows up here, against the file as it is on disk."
+								description="Edits appear here compared with the version saved on disk."
 							/>
 						}
 					>
@@ -329,21 +337,22 @@ export function FileEditor(props: {
 						open
 						onClose={() => setConflict(null)}
 						title="This file changed on disk"
-						description={`${text()}. Reload to work on what is there now, or overwrite to put this edit on top of it.`}
+						description={text()}
 						width="28rem"
 						footer={
 							<>
 								<Button onClick={() => void reload()} disabled={saving()}>
 									Reload from disk
 								</Button>
-								<Button variant="primary" onClick={() => void overwrite()} disabled={saving()}>
+								<Button variant="danger" onClick={() => void overwrite()} disabled={saving()}>
 									Overwrite
 								</Button>
 							</>
 						}
 					>
 						<p class="text-body text-fg-muted">
-							Your edit is still here. Nothing has been written yet.
+							Your edit has not been written. Reload from disk discards your edit. Overwrite
+							replaces the current file with your edit.
 						</p>
 					</Dialog>
 				)}

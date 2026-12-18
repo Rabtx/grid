@@ -43,6 +43,7 @@ import { splitChooser } from "../stores/chooser";
 import { layoutsStore } from "../stores/layouts";
 import type { ThreadPlace } from "../stores/thread-terminals";
 
+import "./workspace-phone.css";
 import { FilePane } from "./file-pane";
 import { BrowserPane } from "./browser-pane";
 import { PreviewPane } from "./preview-pane";
@@ -87,12 +88,22 @@ function describe(tab: PaneTab): SplitTab {
  * The thread's workspace: one pane in Split, two stacked in Three. Each pane's tabs stay mounted
  * once opened, so a terminal keeps its connection and a preview its page while other tabs show.
  */
-export function Workspace(props: WorkspaceProps): JSX.Element {
+export function Workspace(
+	props: WorkspaceProps & { phoneChoice?: { id: string | null } },
+): JSX.Element {
 	const thread = () => props.place.thread;
 	const layout = () => layoutsStore.of(thread());
 	// A phone shows one pane holding every tab. Which one it shows is its own choice, so using the
 	// phone never rearranges the desktop's layout.
 	const [phoneActive, setPhoneActive] = createSignal<string | null>(null);
+	// Picking a tool via + should reveal it even after manually switching mobile tabs;
+	// only the phone's selection changes, never the desktop arrangement.
+	createEffect(
+		() => props.phoneChoice,
+		(choice) => {
+			if (choice) setPhoneActive(choice.id);
+		},
+	);
 	const merged = createMemo((): Pane => {
 		const tabs = layout().panes.flatMap((pane) => pane.tabs);
 		const wanted = phoneActive();
@@ -263,7 +274,7 @@ function PaneView(
 		<SplitShare share={props.grow} enter={props.index === 1 ? "below" : undefined}>
 			<section
 				aria-label={`Workspace pane ${props.index + 1}`}
-				class="surface-card relative flex min-h-0 flex-1 flex-col overflow-hidden"
+				class="tool-pane surface-card relative flex min-h-0 flex-1 flex-col overflow-hidden"
 			>
 				{/* Its tabs, + to add one (asking what), then the pane's own controls: split down,
 				    maximize or restore, close. No menu to open first: each is one click. */}

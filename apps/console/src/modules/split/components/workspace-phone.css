@@ -1,0 +1,62 @@
+.tool-pane { min-width:0; }
+.tool-pane-toolbar { min-width:0; }
+.tool-pane-body { min-height:0; min-width:0; display:flex; flex:1; flex-direction:column; }
+.tool-pane-state { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.tool-pane-state .screen-state { padding:.75rem; }
+.tool-pane-toolbar { display:flex; align-items:center; gap:.4rem; padding:.3rem .45rem; border-bottom:1px solid var(--kit-line); }
+.tool-pane-toolbar input { min-width:0; }
+@media (width < 64rem) {
+	.tool-pane { background:var(--kit-surface-raised-solid); border:1px solid var(--phone-edge); border-radius:var(--phone-tile-radius); }
+	.tool-pane > header { min-height:48px; height:auto; gap:3px; padding:2px .4rem; }
+	.tool-pane > header > button { flex:none; height:44px; min-width:44px; color:var(--phone-fg-muted); }
+	.tool-pane > header > button:active { color:var(--phone-fg-primary); background:var(--phone-selected); }
+	.tool-pane [role=tablist] { max-width:100%; background:transparent; padding:0; }
+	.tool-pane [role=tab] { min-height:44px; min-width:44px; color:var(--phone-fg-muted); font-size:.875rem; }
+	.tool-pane [role=tab][aria-selected=true] { color:var(--phone-fg-primary); font-weight:600; background:var(--phone-selected); box-shadow:none; }
+	.tool-pane [role=tablist] button[aria-label^=Close] { min-width:44px; min-height:44px; }
+	.tool-pane-toolbar { padding:4px 6px; gap:3px; flex-wrap:wrap; }
+	.tool-pane-toolbar > button, .tool-pane-toolbar > a, .tool-pane-toolbar [role=radio],.tool-pane-toolbar [aria-pressed] { min-width:44px; min-height:44px; }
+	.tool-pane-toolbar input { width:0; min-width:4rem; flex:1; min-height:44px; font-size:max(16px,1rem); border-radius:var(--kit-radius-pill); }
+	.tool-preview-toolbar > [role] { flex:0 0 auto; max-width:100%; overflow-x:auto; }
+	.tool-preview-address { min-width:min(5rem,100%); flex:1; font-size:.8125rem; line-height:1.35; overflow-wrap:anywhere; }
+	.tool-pane-state { padding:.1rem .25rem; }
+	.tool-pane-state .screen-state { margin:0; padding:.7rem; }
+	.tool-pane-state .screen-state-action button { min-height:44px; }
+}
+
+@media (width < 64rem) {
+	/* The thread owns the draft. A dock remains live while composing, but cannot take
+	   a keyboard's space away from Send, especially with 2× text and short phones. */
+	.thread-mobile-dock > div { min-height:0; max-height:calc(var(--app-height, 100dvh) * .43); }
+	html[data-phone-keyboard] .thread-writing-frame:has(.writing-surface textarea:focus) .thread-mobile-dock > div {
+		/* Leave room for enlarged text rather than applying the normal 14rem minimum.
+           The tabs remain selectable even in the shortest supported writing view. */
+        height:clamp(54px,calc(var(--app-height,100dvh) * .27 - 1.6rem),170px);
+        margin-bottom:4px;
+	}
+	/* The chooser uses the same sheet as Settings, but its tools are destinations:
+	   title first, plain language second, a quiet recognisable glyph beneath. */
+	.tool-chooser-host .grid:has(> button[data-choice]) {
+		grid-template-columns:repeat(auto-fit,minmax(min(100%,8.25rem),1fr)); gap:.65rem;
+	}
+	.tool-chooser-host .grid > button[data-choice] {
+		min-height:6.5rem; border:1px solid var(--phone-edge); border-radius:var(--phone-tile-radius);
+		padding:.75rem; gap:.6rem; background:var(--phone-material); color:var(--phone-fg-primary);
+	}
+	.tool-chooser-host .grid > button[data-choice] > :first-child {
+		order:1; margin-top:auto; width:24px; height:24px; background:transparent; box-shadow:none;
+		color:var(--kit-fg-muted);
+	}
+	.tool-chooser-host button[data-choice] .truncate {
+		white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere;
+	}
+	.tool-chooser-host .grid > button[data-choice] .font-medium { font-size:1rem; line-height:1.35; font-weight:600; }
+	.tool-chooser-host .grid > button[data-choice] .text-caption { font-size:.875rem; line-height:1.4; }
+	.tool-chooser-host section h3 { padding:0; font-size:1rem; font-weight:600; color:var(--phone-fg-primary); }
+	.tool-chooser-host section button[data-choice] {
+		display:grid; grid-template-columns:24px minmax(0,1fr); grid-template-rows:auto auto;
+		min-height:44px; height:auto; padding:.48rem 0; column-gap:.5rem; row-gap:0;
+	}
+	.tool-chooser-host section button[data-choice] > svg { grid-row:1 / span 2; }
+	.tool-chooser-host section button[data-choice] > span { grid-column:2; margin-left:0; }
+}

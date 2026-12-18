@@ -18,7 +18,6 @@ import {
 	NavLink,
 	NavSection,
 	FolderIcon,
-	InfoStrip,
 	RestoreIcon,
 	Segmented,
 	Select,
@@ -82,9 +81,10 @@ export function InboxScreen(): JSX.Element {
 	const auth = useAuth();
 	const shell = useShell();
 	const navigate = useNavigate();
-	const [search, setSearch] = useSearchParams<{ view?: string; project?: string }>();
+	const [search, setSearch] = useSearchParams<{ view?: string; project?: string; item?: string }>();
 	const [revision, setRevision] = createSignal(0);
-	const [selectedId, setSelectedId] = createSignal<string | null>(null);
+	const selectItem = (id: string) => setSearch({ item: id }, { replace: true, scroll: false });
+	const [deleting, setDeleting] = createSignal(false);
 	// Picking items to delete many at once.
 	const [selecting, setSelecting] = createSignal(false);
 	const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set<string>());
@@ -98,17 +98,35 @@ export function InboxScreen(): JSX.Element {
 		setSelecting(false);
 		setPicked(new Set<string>());
 	};
-	function remove(ids: readonly string[]): void {
+	async function remove(ids: readonly string[]): Promise<void> {
 		const token = auth.token();
-		if (!token || ids.length === 0) return;
-		void inboxStore.remove(token, ids);
-		notify({ title: ids.length === 1 ? "Deleted" : `Deleted ${ids.length}` });
-		stopSelecting();
+		const visible = new Set(shown().map((row) => row.id));
+		const scoped = ids.filter((id) => visible.has(id));
+		if (!token || !scoped.length || deleting()) return;
+		setDeleting(true);
+		try {
+			await inboxStore.remove(token, scoped);
+			notify({ title: scoped.length === 1 ? "Deleted" : `Deleted ${scoped.length}` });
+			stopSelecting();
+		} catch {
+			notify({
+				title: "Could not delete every selected item. Refresh and try again.",
+				tone: "danger",
+			});
+		} finally {
+			setDeleting(false);
+		}
 	}
 
 	const view = (): View =>
 		search.view === "all" || search.view === "done" ? search.view : "needs";
 	const project = () => search.project ?? null;
+	// The sidebar is another entry into the same filters. Changing it must never carry
+	// a bulk selection into a different queue or project.
+	createEffect(
+		() => [view(), project()] as const,
+		() => stopSelecting(),
+	);
 
 	// Arriving reads the inbox; only the page's own Refresh asks GitHub again.
 	createEffect(
@@ -142,17 +160,24 @@ export function InboxScreen(): JSX.Element {
 			void inboxStore.readItem(token, row.id);
 		}
 	}
-	function clearScope(): void {
+	async function clearScope(): Promise<void> {
 		const token = auth.token();
 		if (!token) return;
 		if (!project()) {
-			void inboxStore.clearDone(token);
+			try {
+				await inboxStore.clearDone(token);
+			} catch {
+				notify({
+					title: "Could not clear every completed item. Refresh and try again.",
+					tone: "danger",
+				});
+			}
 			return;
 		}
 		const done = shown()
 			.filter((row) => row.readAt !== null)
 			.map((row) => row.id);
-		if (done.length) void inboxStore.remove(token, done);
+		if (done.length) await remove(done);
 	}
 	const projects = createMemo(() => {
 		const counts = new Map<string, number>();
@@ -164,7 +189,7 @@ export function InboxScreen(): JSX.Element {
 	});
 	// The one on show beside the list: the one picked, or the first, while it is still listed.
 	const selected = createMemo(
-		() => shown().find((item) => item.id === selectedId()) ?? shown()[0] ?? null,
+		() => shown().find((item) => item.id === search.item) ?? shown()[0] ?? null,
 	);
 
 	function refresh(): void {
@@ -190,16 +215,25 @@ export function InboxScreen(): JSX.Element {
 	});
 	const days = createMemo(() => GROUPS.filter((label) => byDay().has(label)));
 
-	function markDone(item: InboxItem): void {
-		// In Needs you the item leaves the list: the one after it (or before, at the end) is next.
-		if (view() === "needs") {
-			const list = shown();
-			const at = list.findIndex((row) => row.id === item.id);
-			const next = list[at + 1] ?? list[at - 1];
-			if (next) setSelectedId(next.id);
-		}
+	async function markDone(item: InboxItem): Promise<void> {
 		const token = auth.token();
-		if (token) void inboxStore.readItem(token, item.id);
+		if (!token || item.readAt !== null) return;
+		const wasView = view(),
+			wasProject = project(),
+			wasId = search.item;
+		const list = shown(),
+			at = list.findIndex((row) => row.id === item.id),
+			next = list[at + 1] ?? list[at - 1];
+		const confirmed = await inboxStore.readItem(token, item.id);
+		if (
+			confirmed &&
+			next &&
+			wasView === "needs" &&
+			view() === wasView &&
+			project() === wasProject &&
+			search.item === wasId
+		)
+			selectItem(next.id);
 	}
 
 	function step(by: number): void {
@@ -207,21 +241,22 @@ export function InboxScreen(): JSX.Element {
 		const at = list.findIndex((item) => item.id === selected()?.id);
 		const next = list[Math.min(list.length - 1, Math.max(0, at + by))];
 		if (!next) return;
-		setSelectedId(next.id);
+		selectItem(next.id);
 		const row = document.querySelector<HTMLElement>(`[data-feed-id="${CSS.escape(next.id)}"]`);
 		row?.focus();
 		row?.scrollIntoView({ block: "nearest" });
 	}
 
 	// The list's keys act only on the Inbox in view: not under the palette or the drawer.
-	const keysLive = () => shell.desktop() && !shell.paletteOpen() && !shell.drawerOpen();
+	const keysLive = () =>
+		shell.desktop() && !selecting() && !shell.paletteOpen() && !shell.drawerOpen();
 
 	// Desktop keys, as the Figma list's footer shows them: E done, J and K next and previous.
 	useCommand("list.next", () => keysLive() && step(1));
 	useCommand("list.previous", () => keysLive() && step(-1));
 	useCommand("list.done", () => {
 		const item = selected();
-		if (!keysLive() || !item) return false;
+		if (!keysLive() || !item || item.readAt !== null) return false;
 		markDone(item);
 	});
 
@@ -312,9 +347,18 @@ export function InboxScreen(): JSX.Element {
 				</Show>
 			</ShellSlot>
 
-			<div class="flex min-h-0 flex-1">
+			<div class="inbox-workbench flex min-h-0 flex-1">
 				<div class="inbox-activity flex min-h-0 w-full flex-col overflow-y-auto overscroll-contain p-2 lg:w-100 lg:shrink-0 lg:border-line lg:border-r">
-					{/* The list's own 8px and this 4px: the 12px gutter every screen shares. */}
+					<header class="inbox-queue-heading hidden lg:block">
+						<h1>{VIEWS.find((entry) => entry.value === view())?.label}</h1>
+						<p>
+							{project() ?? "All projects"}
+							<Show when={inboxStore.loaded() && !inboxStore.error()}>
+								{" "}
+								· {shown().length} {shown().length === 1 ? "item" : "items"}
+							</Show>
+						</p>
+					</header>
 					<div
 						class={`phone-inbox-toolbar flex flex-col gap-2 px-1 pt-1 pb-2 ${shell.collapsed() ? "" : "lg:hidden"}`}
 					>
@@ -345,7 +389,7 @@ export function InboxScreen(): JSX.Element {
 							value={view()}
 							onChange={(next) => {
 								stopSelecting();
-								setSearch({ view: next === "needs" ? undefined : next });
+								setSearch({ view: next === "needs" ? undefined : next, item: undefined });
 							}}
 							options={VIEWS.map((v) => ({
 								value: v.value,
@@ -371,7 +415,7 @@ export function InboxScreen(): JSX.Element {
 									]}
 									onChange={(slug) => {
 										stopSelecting();
-										setSearch({ project: slug || undefined });
+										setSearch({ project: slug || undefined, item: undefined });
 									}}
 								/>
 							</Show>
@@ -417,7 +461,7 @@ export function InboxScreen(): JSX.Element {
 								size="sm"
 								variant="danger"
 								icon={<TrashIcon size="sm" />}
-								disabled={picked().size === 0}
+								disabled={picked().size === 0 || deleting()}
 								onClick={() => remove([...picked()])}
 							>
 								Delete
@@ -428,6 +472,21 @@ export function InboxScreen(): JSX.Element {
 						</div>
 					</Show>
 
+					<Show when={inboxStore.actionError()}>
+						{(reason) => (
+							<ScreenState
+								kind="error"
+								variant="compact"
+								title="Inbox change not saved"
+								description={reason()}
+								action={
+									<Button size="sm" onClick={refresh}>
+										Refresh activity
+									</Button>
+								}
+							/>
+						)}
+					</Show>
 					<Show when={inboxStore.error()}>
 						{(reason) => (
 							<ScreenState
@@ -506,7 +565,7 @@ export function InboxScreen(): JSX.Element {
 														selecting()
 															? pick(item.id)
 															: shell.desktop()
-																? setSelectedId(item.id)
+																? selectItem(item.id)
 																: open(item)
 													}
 													onLongPress={() => {
@@ -553,7 +612,7 @@ export function InboxScreen(): JSX.Element {
 					</Show>
 				</div>
 
-				<div class="hidden min-w-0 flex-1 overflow-y-auto lg:block">
+				<div class="inbox-inspector hidden min-w-0 flex-1 overflow-y-auto lg:block">
 					<Show when={selected()}>
 						{(item) => (
 							<InboxDetail
@@ -581,54 +640,48 @@ function InboxDetail(props: {
 }): JSX.Element {
 	const kind = () => KINDS[props.item.kind];
 	return (
-		<article class="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6 xl:px-14">
-			<header class="flex items-center gap-3">
-				<ToneTile tone={kind().tone} size="lg">
-					{kind().icon()}
-				</ToneTile>
-				<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-					<Text as="h2" size="headline" tone="strong" weight="medium" truncate>
-						{props.item.title}
+		<article class="inbox-document">
+			<div class="inbox-document-meta">
+				<ToneTile tone={kind().tone}>{kind().icon()}</ToneTile>
+				<div>
+					<Text size="caption" tone="strong" weight="medium">
+						{kind().state}
 					</Text>
-					<Text tone="default" truncate>
+					<Text size="caption" tone="subtle">
 						{props.project}
 					</Text>
 				</div>
+			</div>
+			<header>
+				<Text as="h2" size="headline" tone="strong" weight="medium">
+					{props.item.title}
+				</Text>
+				<Text size="caption" tone="subtle">
+					{props.item.readAt === null ? "Waiting" : "Done"} · {relativeTime(props.item.createdAt)}
+				</Text>
+			</header>
+			<Text size="body-lg" lines>
+				{props.item.body}
+			</Text>
+			<fieldset class="inbox-document-actions">
+				<legend class="sr-only">Item actions</legend>
+				<Button
+					variant="primary"
+					size="sm"
+					icon={<ExternalIcon size="sm" />}
+					onClick={props.onOpen}
+				>
+					{kind().open}
+				</Button>
 				<Show when={props.item.readAt === null}>
-					<IconButton
-						label="Mark done"
-						shortcut="E"
-						variant="secondary"
-						shape="round"
-						onClick={props.onDone}
-					>
-						<CheckIcon />
-					</IconButton>
+					<Button size="sm" variant="ghost" icon={<CheckIcon size="sm" />} onClick={props.onDone}>
+						Mark done
+					</Button>
 				</Show>
 				<IconButton label="Delete" size="sm" onClick={props.onDelete}>
 					<TrashIcon />
 				</IconButton>
-				<Button size="sm" icon={<ExternalIcon size="sm" />} onClick={props.onOpen}>
-					{kind().open}
-				</Button>
-			</header>
-
-			<InfoStrip
-				trailing={`${props.item.readAt === null ? "Waiting" : "Done"} · ${relativeTime(props.item.createdAt)}`}
-			>
-				{kind().state}
-			</InfoStrip>
-
-			<div class="surface-card flex flex-col gap-4 p-6">
-				<Text size="body-lg" tone="strong" lines>
-					{props.item.body}
-				</Text>
-				<div class="flex justify-end">
-					<Button variant="primary" onClick={props.onOpen}>
-						{kind().open}
-					</Button>
-				</div>
-			</div>
+			</fieldset>
 		</article>
 	);
 }

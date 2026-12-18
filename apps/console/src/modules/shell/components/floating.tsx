@@ -1,6 +1,6 @@
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { For, Loading, Show, untrack } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 
 import {
 	BellIcon,
@@ -25,7 +25,7 @@ import {
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
-import { useWorkspaces } from "@/modules/workspaces";
+import { useProjectCreation, useWorkspaces } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
 
@@ -39,9 +39,10 @@ import { Breadcrumb } from "./title-bar";
  * The workspace you are in, as the floating top bar names it: its mark and name, opening the
  * others to move to, a new one, and a folder to open as a project.
  */
-function WorkspaceSwitcher(): JSX.Element {
+export function WorkspaceSwitcher(): JSX.Element {
 	const workspaces = useWorkspaces();
 	const workspace = useWorkspace();
+	const canAdd = useProjectCreation();
 	const name = () => workspaces.current()?.name ?? "Workspace";
 
 	return (
@@ -79,7 +80,15 @@ function WorkspaceSwitcher(): JSX.Element {
 						{ id: "create", label: "Create workspace", icon: <PlusIcon /> },
 					],
 				},
-				{ items: [{ id: "project", label: "Open a folder as a project", icon: <FolderIcon /> }] },
+				...(canAdd()
+					? [
+							{
+								items: [
+									{ id: "project", label: "Open a folder as a project", icon: <FolderIcon /> },
+								],
+							},
+						]
+					: []),
 			]}
 			onSelect={(id) => {
 				if (id.startsWith("ws:")) {

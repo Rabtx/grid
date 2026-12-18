@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import {
 	AgentLogo,
@@ -23,10 +23,10 @@ import {
 	ShipPage,
 	ShipRows,
 	ShipSectionTitle,
-	Skeleton,
 	Text,
 	ToolIcon,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { diffRows } from "@/modules/chat/lib/diff";
@@ -63,36 +63,54 @@ export function PipelineView(props: {
 	// The failed log takes a while to read: it follows the checks.
 	const [log, setLog] = createSignal<{ check: string; excerpt: string } | null | undefined>();
 
+	let identity = "";
 	createEffect(
-		() => [auth.token(), props.project, props.id, revision()] as const,
-		([token, project, id]) => {
+		() => [auth.token(), props.project, props.id, scope(), revision()] as const,
+		([token, project, id, where]) => {
+			let current = true;
+			const target = JSON.stringify([token, project, id, where]);
+			if (target !== identity) {
+				identity = target;
+				setDetail(null);
+				setFixing(false);
+				setBusy(null);
+				setLog(undefined);
+			}
 			setError(null);
-			if (!token) return;
+			if (!token || !project) return;
 			void shipService.pipeline(token, project, id).then(
 				(next) => {
-					if (project === untrack(() => props.project) && id === untrack(() => props.id))
-						setDetail(next);
+					if (current) setDetail(next);
 				},
 				(cause) => {
+					if (!current) return;
 					setDetail(null);
 					setError(message(cause, "Could not read these checks"));
 				},
 			);
+			return () => {
+				current = false;
+			};
 		},
 	);
 
 	createEffect(
-		() => [auth.token(), props.project, props.id, detail()?.failing ?? null] as const,
-		([token, project, id, failing]) => {
+		() => [auth.token(), props.project, props.id, scope(), detail()?.failing ?? null] as const,
+		([token, project, id, , failing]) => {
+			let current = true;
 			setLog(undefined);
 			if (!token || !failing) return;
 			void shipService.failureLog(token, project, id).then(
 				(found) => {
-					if (project === untrack(() => props.project) && id === untrack(() => props.id))
-						setLog(found);
+					if (current) setLog(found);
 				},
-				() => setLog(null),
+				() => {
+					if (current) setLog(null);
+				},
 			);
+			return () => {
+				current = false;
+			};
 		},
 	);
 
@@ -169,20 +187,6 @@ export function PipelineView(props: {
 	return (
 		<>
 			<ShellSlot name="crumb">{detail()?.label ?? props.id}</ShellSlot>
-			<ShellSlot name="heading">
-				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						{detail()?.label ?? (props.id === "main" ? "main" : `PR #${props.id}`)}
-					</Text>
-					<Text size="caption" tone="subtle" truncate>
-						{detail()
-							? detail()?.summary.failed
-								? `${plural(detail()?.summary.failed ?? 0, "check")} failing`
-								: "Checks"
-							: "Ship"}
-					</Text>
-				</div>
-			</ShellSlot>
 			<ShellSlot name="trailing">
 				<Show when={detail()}>
 					{(current) => (
@@ -217,7 +221,14 @@ export function PipelineView(props: {
 				</IconButton>
 			</ShellSlot>
 
-			<ShipPage>
+			<ShipPage operations>
+				<Show when={!detail()}>
+					<ShipHeading
+						context={`${props.project} / Ship`}
+						title={props.id === "main" ? "Main pipeline" : "Pipeline " + props.id}
+						meta="Checks"
+					/>
+				</Show>
 				<Show when={error()}>
 					{(reason) => (
 						<Alert
@@ -235,14 +246,14 @@ export function PipelineView(props: {
 					when={detail()}
 					fallback={
 						<Show when={!error()}>
-							<Skeleton class="h-14 w-96" />
-							<Skeleton class="h-52" />
+							<ScreenState kind="loading" title="Reading pipeline checks" variant="detail" />
 						</Show>
 					}
 				>
 					{(current) => (
 						<>
 							<ShipHeading
+								context={`${props.project} / Ship`}
 								title={title(current())}
 								badge={badge(current())}
 								meta={meta(current())}
@@ -299,7 +310,11 @@ export function PipelineView(props: {
 													when={log() === undefined}
 													fallback={<Text tone="subtle">GitHub kept no log of what failed.</Text>}
 												>
-													<Skeleton class="h-32" />
+													<ScreenState
+														kind="loading"
+														title="Reading the failing check’s log"
+														variant="compact"
+													/>
 												</Show>
 											}
 										>

@@ -106,3 +106,62 @@
 	.team-template-picker >summary {min-height:44px;align-content:center; padding-inline:.1rem;font-size: .9375rem;}
 	.team-template-picker[open] {padding-block-end:.85rem;}
 }
+
+/* Desktop is a shared workroom, not a stretched collection of phone cards. */
+.team-access-note {color:var(--kit-fg-muted);font-size:.875rem;}
+@media (width >= 64rem) {
+	.team-content-scroll {container:teamworkspace / inline-size;}
+	.team-directory,.team-ideas {margin-inline:auto;max-width:72rem;padding:clamp(1.2rem,3.5%,2.8rem);gap:1.4rem;}
+	.team-page-heading {padding-block-end:1rem;border-block-end:1px solid var(--kit-line);}
+	.team-page-heading h1,.team-room-heading h1 {font-size:clamp(1.45rem,2.3vw,1.95rem);font-weight:600;line-height:1.18;letter-spacing:-.035em;}
+	.team-page-heading h1+p {margin-top:.28rem;}
+	.team-section-heading {padding:.15rem 0 .36rem;}
+	.team-section-heading h2 {font-size:.95rem;font-weight:600;color:var(--kit-fg);}
+	.team-directory .team-group {border:0;border-block-start:1px solid var(--kit-line);border-radius:0;box-shadow:none;background:transparent;}
+	.team-directory .team-group >:is(a,div) {padding-inline:.35rem;min-height:3.15rem;}
+	.team-directory .team-action-row >div >:first-child,.team-directory .team-directory-link >div >:first-child,
+	.team-person >div>p:first-child {font-weight:500; color:var(--kit-fg);}
+	.team-group .truncate {white-space:normal;overflow-wrap:anywhere;}
+	.team-directory[data-view=profile] {max-width:63rem;gap:1.12rem;}
+	.team-profile-heading {align-items:center;}
+	.team-profile-notes {gap:.45rem;align-items:flex-start;}
+	.team-fact .team-fact-label {display:block;margin-block-end:.12rem;font-size:.75rem;font-weight:600;color:var(--kit-fg-muted);}
+	.team-fact p {font-size:.875rem;line-height:1.48;max-width:64ch;color:var(--kit-fg);}
+	.team-entry-points {flex-wrap:wrap;justify-content:flex-end;}
+	.team-ideas {max-width:63rem;}
+	.team-idea-list >button {padding:.95rem .35rem;}
+	.team-idea-list >button >span:first-child {font-size:1rem;}
+	.team-idea-list .team-idea-summary,.team-policy p {max-width:72ch;line-height:1.5;}
+	.team-policy {align-self:stretch;}
+	.team-ideas .team-idea-brief {border-block-end:1px solid var(--kit-line);padding-block-end:1.05rem;}
+	.team-idea-brief >h2 {font-size:1.35rem;letter-spacing:-.022em;color:var(--kit-fg);}
+	.team-idea-brief>p {max-width:70ch;line-height:1.56;}
+	.team-idea-form {width:100%;max-width:47rem;}
+	.team-review-panel {background:var(--kit-surface-sunken);border:0;}
+	.teammate-editor .team-editor-section {border-block-start:1px solid var(--kit-line);padding-block-start:1rem;}
+	.teammate-editor .team-editor-section:first-child {border-block-start:0;}
+	.teammate-editor .team-editor-section h3 {font-size:1rem;color:var(--kit-fg);}
+	.team-editor-footer {border-block-start:1px solid var(--kit-line);padding-block-start:.75rem;}
+	.team-room {max-width:61rem;padding-inline:clamp(1.25rem,3.5%,2.5rem);}
+	.team-room .team-room-heading {padding-block:1rem .9rem;}
+	.team-room-preferences>div {min-height:2.5rem;}
+	.team-room .team-room-day {display:flex;align-items:center;gap:.6rem;margin-block:.65rem .25rem;font-size:.75rem;font-weight:600;color:var(--kit-fg-muted);}
+	.team-room-day::after {content:"";height:1px;flex:1;background:var(--kit-line);}
+	.team-room .team-room-message {padding:.65rem .2rem;gap:.67rem;}
+	.team-room .team-room-body {line-height:1.55;max-width:78ch;}
+	.team-room .team-room-sender {align-items:baseline;}
+	.team-room .team-room-compose {border:1px solid var(--kit-line);background:var(--kit-surface-raised);border-radius:var(--radius-kit);padding:.6rem;}
+	.team-room-compose:not([data-pointer-entry]):has(textarea:focus-visible) {outline:2px solid var(--kit-fg-muted);outline-offset:2px;}
+	@media (forced-colors:active) {
+		.team-room-compose:has(textarea:focus-visible) {outline:2px solid Highlight;outline-offset:2px;}
+	}
+	.team-room-writing-area {padding-top:.6rem;}
+	.team-reply-preview {border-inline-start:2px solid var(--kit-fg-muted);padding:.45rem .7rem;}
+	.team-read-only {border-block-start:1px solid var(--kit-line);}
+}
+@container teamworkspace (min-width:46rem) {
+	.team-directory[data-view=everyone] {display:grid;grid-template-columns:minmax(0,1.5fr) minmax(14rem,1fr);align-content:start;align-items:start;gap:1.5rem 2rem;}
+	.team-directory[data-view=everyone] >* {grid-column:1/-1;min-width:0;}
+	.team-directory[data-view=everyone]>section[aria-label=Teammates] {grid-column:1;}
+	.team-directory[data-view=everyone]>section[aria-label=People] {grid-column:2;}
+}

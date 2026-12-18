@@ -10,6 +10,7 @@ import {
 	useContext,
 } from "solid-js";
 
+import { ApiError } from "@/lib/api-client";
 import { localStore } from "@/lib/local-store";
 import { accountStorage } from "@/lib/account-storage";
 import { useAuth } from "@/modules/auth";
@@ -28,6 +29,8 @@ import type {
 
 type WorkspaceState = {
 	projects: () => Project[];
+	/** A failed directory is not an empty workspace. Keep the shell and the requested route alive. */
+	projectProblem: () => string | null;
 	/** Slug from `/board/:slug` or `/board/:slug/tasks/:number`, or null on any other route. */
 	activeSlug: () => string | null;
 	/** The project the URL points at; null when there is no slug or it matches nothing. */
@@ -170,18 +173,35 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 
 	// Projects, their folders and the open project's tasks are kept on the device too: while the
 	// session is confirmed on opening, the app shows the last known ones rather than nothing.
-	const projects = createMemo(async () => {
+	const directory = createMemo(async (): Promise<{ items: Project[]; problem: string | null }> => {
 		projectsRevision();
 		const token = auth.token();
 		const started = localStore.version();
-		if (!token) return (await localStore.get<Project[]>("projects")) ?? [];
-		// Archived projects have been removed from the console.
-		const list = (await projectsService.list(token)).filter(
-			(project) => project.status !== "archived",
-		);
-		if (started === localStore.version()) void localStore.set("projects", list);
-		return list;
+		const empty = { items: [], problem: null };
+		if (!token)
+			return { items: (await localStore.get<Project[]>("projects")) ?? [], problem: null };
+		try {
+			const list = (await projectsService.list(token)).filter(
+				(project) => project.status !== "archived",
+			);
+			if (started !== localStore.version()) return empty;
+			void localStore.set("projects", list);
+			return { items: list, problem: null };
+		} catch (cause) {
+			if (started !== localStore.version()) return empty;
+			// An unavailable or refused directory cannot establish project access. Do not publish
+			// a previous cached list as current; Retry reads the authoritative list again.
+			return {
+				items: [],
+				problem:
+					cause instanceof ApiError && cause.statusCode === 403
+						? "Your account does not have access to this workspace’s project list."
+						: "The project list is unavailable. You can still use workspace navigation.",
+			};
+		}
 	});
+	const projects = () => directory().items;
+	const projectProblem = () => directory().problem;
 
 	// The task URL is the board URL plus a panel, so both spell the same project.
 	const activeSlug = createMemo(() => (taskMatch() ?? boardMatch())?.params.slug ?? null);
@@ -377,6 +397,7 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 
 	const state: WorkspaceState = {
 		projects,
+		projectProblem,
 		activeSlug,
 		activeProject,
 		tasks,

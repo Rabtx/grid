@@ -1,5 +1,6 @@
 export { BoardScreen } from "./components/board-screen";
 export { NewTaskDialog } from "./components/new-task-dialog";
+export { ProjectListNotice } from "./components/project-list-notice";
 export { ProjectRedirect, type ProjectSection } from "./components/project-redirect";
 export {
 	AddProjectSheet,

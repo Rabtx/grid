@@ -10,6 +10,7 @@ import { CommandPalette } from "./command-palette";
 
 vi.mock("@/modules/workspaces", async (original) => ({
 	...(await original<Record<string, unknown>>()),
+	useProjectCreation: () => () => true,
 	useTerminalAccess: () => () => true,
 }));
 vi.mock("@/modules/auth", () => ({ useAuth: () => ({ token: () => "token" }) }));
@@ -131,6 +132,27 @@ describe("CommandPalette", () => {
 		expect(text).toContain("Show ETA on the driver card");
 		expect(text).toContain("Ask Grid about “eta”");
 		expect(text).toContain("Searching Grid");
+	});
+
+	it("clearing the query supersedes a slow machine response instead of restoring an unrelated result", async () => {
+		let resolve: ((value: Awaited<ReturnType<typeof searchService.local>>) => void) | undefined;
+		vi.mocked(searchService.local).mockImplementationOnce(
+			() =>
+				new Promise((done) => {
+					resolve = done;
+				}),
+		);
+		await settle(2);
+		open();
+		await settle(2);
+		type("old query");
+		await vi.waitFor(() => expect(resolve).toBeDefined());
+		type("");
+		await settle(2);
+		resolve?.({ threads: [], files: [{ project: "grid", path: "old-response-marker.md" }] });
+		await settle(2);
+		expect(document.body.textContent).not.toContain("old-response-marker.md");
+		expect(document.body.textContent).not.toContain("Show ETA on the driver card");
 	});
 
 	it("asks Grid and shows the answer with only the sources it cites", async () => {

@@ -1,8 +1,9 @@
 import type { JSX } from "@solidjs/web";
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
 import {
 	BrowserIcon,
+	Button,
 	ChatIcon,
 	CodeIcon,
 	DockedPane,
@@ -28,16 +29,19 @@ import { Workspace, type WorkspaceProps } from "./workspace";
 export function SplitButton(props: { thread: string }): JSX.Element {
 	const open = () => layoutsStore.of(props.thread).mode !== "focus";
 	return (
-		<IconButton
+		<Button
 			size="sm"
-			label={open() ? "Close the split" : "Split view"}
-			shortcut="Mod \\"
+			variant="ghost"
+			icon={<SplitIcon size="sm" />}
+			aria-label={open() ? "Close the split" : "Split view"}
+			data-tooltip={open() ? "Close the split" : "Open workspace beside the thread"}
+			aria-keyshortcuts="Control+Backslash Meta+Backslash"
 			aria-pressed={open() ? "true" : "false"}
-			class={open() ? "text-fg" : ""}
+			class="thread-header-action"
 			onClick={() => toggleSplit(props.thread)}
 		>
-			<SplitIcon />
-		</IconButton>
+			Workspace
+		</Button>
 	);
 }
 
@@ -69,15 +73,18 @@ export function WorkspaceToggle(props: { thread: string }): JSX.Element {
  * It keeps the thread readable above it and the reply box in reach below.
  */
 export function DockedWorkspace(props: WorkspaceProps): JSX.Element {
+	const [choice, setChoice] = createSignal<{ id: string | null } | undefined>(undefined);
 	const open = () => layoutsStore.of(props.place.thread).mode !== "focus";
 	return (
 		<>
 			<Show when={open()}>
-				<DockedPane>
-					<Workspace {...props} single />
-				</DockedPane>
+				<div class="thread-mobile-dock">
+					<DockedPane>
+						<Workspace {...props} single phoneChoice={choice()} />
+					</DockedPane>
+				</div>
 			</Show>
-			<SplitPicker {...props} />
+			<SplitPicker {...props} picked={(id) => setChoice({ id })} />
 		</>
 	);
 }
@@ -108,7 +115,9 @@ const TOOLS: readonly { tab: PaneTab; label: string; detail: string; icon: () =>
  * The chooser for one thread: what to open beside it, under its first pane, or in a pane's tabs,
  * as the request says. A side chat starts a new thread, so the chat module hands that in.
  */
-export function SplitPicker(props: WorkspaceProps): JSX.Element {
+export function SplitPicker(
+	props: WorkspaceProps & { picked?: (id: string | null) => void },
+): JSX.Element {
 	const thread = () => props.place.thread;
 	const asked = () => {
 		const request = splitChooser.request();
@@ -148,12 +157,14 @@ export function SplitPicker(props: WorkspaceProps): JSX.Element {
 
 	function pick(id: string, where: ChooserWhere): void {
 		if (id === "side-chat") {
+			props.picked?.(null);
 			props.onSideChat?.();
 			return;
 		}
 		const tab: PaneTab = id.startsWith("file:")
 			? { kind: "file", path: id.slice("file:".length) }
 			: (TOOLS.find((tool) => tabId(tool.tab) === id)?.tab ?? { kind: "terminal" });
+		props.picked?.(tabId(tab));
 		layoutsStore.update(thread(), (current) =>
 			where === "below"
 				? openBelow(current, tab)
@@ -162,19 +173,21 @@ export function SplitPicker(props: WorkspaceProps): JSX.Element {
 	}
 
 	return (
-		<SplitChooser
-			open={asked() !== null}
-			title={asked() === "below" ? "Open below" : "Open beside the thread"}
-			description={
-				// Keys only help where there is a keyboard to press them on.
-				matchMedia("(pointer: fine)").matches ? "Arrow keys to choose, Enter to open." : undefined
-			}
-			choices={choices()}
-			onPick={(id) => {
-				const where = asked();
-				if (where !== null) pick(id, where);
-			}}
-			onClose={() => splitChooser.close()}
-		/>
+		<div class="tool-chooser-host contents">
+			<SplitChooser
+				open={asked() !== null}
+				title={asked() === "below" ? "Open below" : "Open beside the thread"}
+				description={
+					// Keys only help where there is a keyboard to press them on.
+					matchMedia("(pointer: fine)").matches ? "Arrow keys to choose, Enter to open." : undefined
+				}
+				choices={choices()}
+				onPick={(id) => {
+					const where = asked();
+					if (where !== null) pick(id, where);
+				}}
+				onClose={() => splitChooser.close()}
+			/>
+		</div>
 	);
 }

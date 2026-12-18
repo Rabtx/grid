@@ -1,3 +1,4 @@
+export { DesktopWorkbench } from "./components/desktop-workbench";
 export { CommandPalette } from "./components/command-palette";
 export { PhoneDock } from "./components/phone-dock";
 export { NavDrawer } from "./components/nav-drawer";

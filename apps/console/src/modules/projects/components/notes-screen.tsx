@@ -13,37 +13,25 @@ import {
 
 import {
 	AgentLogo,
-	Alert,
 	BackIcon,
 	Button,
+	EditIcon,
+	SparklesIcon,
 	ConfirmDialog,
-	EditTextButton,
-	DocumentSkeleton,
-	EmptyState,
 	FORMAT_BUTTON,
 	FORMAT_STYLE,
-	FormatAsk,
-	FormatBar,
-	FormatFootBar,
 	FileChoice,
-	FormatSeparator,
 	IconButton,
 	iconButton,
 	Menu,
 	type MenuGroup,
 	MoreIcon,
 	NOTE_FIELD,
-	NOTE_TITLE,
 	NoteAskDock,
 	NoteBlocks,
-	NoteCaption,
-	NoteCard,
-	NoteColumn,
 	NoteGlyphChoices,
 	NoteGroupLabel,
-	NoteIcon,
 	NoteListRow,
-	NoteMeta,
 	NotePanelRow,
 	NoteSearchField,
 	notify,
@@ -57,7 +45,6 @@ import {
 	type NoteAgent,
 	ImageIcon,
 	Skeleton,
-	Spinner,
 	StarIcon,
 	Text,
 	ThreadChip,
@@ -69,6 +56,7 @@ import {
 	LinkIcon,
 	CheckIcon,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { ApiError } from "@/lib/api-client";
 import { useAuth } from "@/modules/auth";
@@ -77,7 +65,8 @@ import { draftsStore } from "@/modules/chat/stores/drafts";
 import { offeredProviders, providersStore } from "@/modules/chat/stores/providers";
 import { threadsStore } from "@/modules/chat/stores/threads";
 import { placementsStore } from "@/modules/environments";
-import { ShellSlot, useShell } from "@/modules/shell";
+import { ShellSlot } from "@/modules/shell";
+import { useWorkspaces } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
 import {
@@ -94,6 +83,8 @@ import { filesService } from "../services/files.service";
 import { projectsService } from "../services/projects.service";
 import { notesStore } from "../stores/notes";
 import type { Note, NoteIcon as NoteGlyph, NotePatch } from "../types/project.types";
+
+import { ProjectRecordHeading } from "./project-record-heading";
 
 export { noteSummary } from "../lib/note-doc";
 
@@ -150,20 +141,24 @@ function quoted(body: string, limit: number): string {
 		.join("\n");
 }
 
-const NOTE_MENU = (note: Note) => [
-	{
-		items: [
-			{ id: "pin", label: note.pinned ? "Unpin" : "Pin to the top" },
-			{ id: "share", label: note.shared ? "Stop sharing with agents" : "Share with agents" },
-		],
-	},
+const NOTE_MENU = (note: Note, writable = true): MenuGroup[] => [
+	...(writable
+		? [
+				{
+					items: [
+						{ id: "pin", label: note.pinned ? "Unpin" : "Pin to the top" },
+						{ id: "share", label: note.shared ? "Stop sharing with agents" : "Share with agents" },
+					],
+				},
+			]
+		: []),
 	{
 		items: [
 			{ id: "copy", label: "Copy text" },
 			{ id: "download", label: "Download as Markdown" },
 		],
 	},
-	{ items: [{ id: "delete", label: "Delete", danger: true }] },
+	...(writable ? [{ items: [{ id: "delete", label: "Delete", danger: true }] }] : []),
 ];
 
 /**
@@ -176,6 +171,11 @@ const NOTE_MENU = (note: Note) => [
 export function NotesScreen(): JSX.Element {
 	const auth = useAuth();
 	const workspace = useWorkspace();
+	const workspaces = useWorkspaces();
+	const writable = () => {
+		const role = workspaces.current()?.role;
+		return Boolean(role && role !== "viewer");
+	};
 	const navigate = useNavigate();
 	const params = useParams<{ slug: string; note?: string }>();
 	const slug = () => params.slug ?? "";
@@ -224,7 +224,7 @@ export function NotesScreen(): JSX.Element {
 
 	async function change(note: Note, patch: NotePatch): Promise<void> {
 		const token = auth.token();
-		if (!token) return;
+		if (!token || !writable()) return;
 		try {
 			await notesStore.update(token, slug(), note.id, patch);
 		} catch (cause) {
@@ -240,7 +240,7 @@ export function NotesScreen(): JSX.Element {
 		else if (id === "share") void change(note, { shared: !note.shared });
 		else if (id === "copy") void copyText(note.body, "Note copied");
 		else if (id === "download") download(note);
-		else if (id === "delete") setDeleting(note);
+		else if (id === "delete" && writable()) setDeleting(note);
 	}
 
 	async function remove(note: Note): Promise<void> {
@@ -269,7 +269,19 @@ export function NotesScreen(): JSX.Element {
 	}
 
 	return (
-		<Show when={project()} fallback={<EmptyState title="Project not found" />}>
+		<Show
+			when={project()}
+			fallback={
+				<div class="project-record-page">
+					<ProjectRecordHeading title="Notes" />
+					<ScreenState
+						kind="error"
+						title="Project not found"
+						description="Choose an available project from the workspace."
+					/>
+				</div>
+			}
+		>
 			<ShellSlot name="panelActions">
 				<IconButton
 					label="Search notes"
@@ -282,9 +294,11 @@ export function NotesScreen(): JSX.Element {
 				>
 					<SearchIcon />
 				</IconButton>
-				<IconButton label="New note" size="sm" onClick={() => open("new")}>
-					<PlusIcon />
-				</IconButton>
+				<Show when={writable()}>
+					<IconButton label="New note" size="sm" onClick={() => open("new")}>
+						<PlusIcon />
+					</IconButton>
+				</Show>
 			</ShellSlot>
 			<ShellSlot name="panel">
 				<Show when={searching()}>
@@ -305,6 +319,9 @@ export function NotesScreen(): JSX.Element {
 						/>
 					</div>
 				</Show>
+				<Show when={notesStore.error(slug())}>
+					<output class="px-2 py-2 project-record-meta">Notes could not refresh.</output>
+				</Show>
 				<Show when={notesStore.loaded(slug())} fallback={<PanelSkeleton />}>
 					<Show when={pinned().length}>
 						<NoteGroupLabel>Pinned</NoteGroupLabel>
@@ -314,6 +331,7 @@ export function NotesScreen(): JSX.Element {
 									note={note}
 									href={href(note.id)}
 									current={note.id === selected()}
+									writable={writable()}
 									onAct={(id) => act(note, id)}
 								/>
 							)}
@@ -327,12 +345,13 @@ export function NotesScreen(): JSX.Element {
 									note={note}
 									href={href(note.id)}
 									current={note.id === selected()}
+									writable={writable()}
 									onAct={(id) => act(note, id)}
 								/>
 							)}
 						</For>
 					</Show>
-					<Show when={found().length === 0}>
+					<Show when={found().length === 0 && !notesStore.error(slug())}>
 						<Text size="caption" tone="subtle" class="px-2 py-2">
 							{query().trim() ? "No notes match." : "No notes yet."}
 						</Text>
@@ -346,6 +365,7 @@ export function NotesScreen(): JSX.Element {
 					<NotesHome
 						slug={slug()}
 						projectName={project()?.name ?? slug()}
+						writable={writable()}
 						notes={notes()}
 						pinned={pinned()}
 						recent={recent()}
@@ -359,16 +379,29 @@ export function NotesScreen(): JSX.Element {
 					/>
 				}
 			>
-				<NoteView
-					id={selected()}
-					slug={slug()}
-					projectName={project()?.name ?? slug()}
-					onOpen={(id) => navigate(`/notes/${slug()}/${encodeURIComponent(id)}`, { replace: true })}
-					onBack={() => open(null)}
-					onAct={act}
-					onChange={change}
-					onAsk={ask}
-				/>
+				{/* A pending write belongs to the project where it was typed. On a project switch
+				    the departing editor flushes against that stable slug, even for two /new links. */}
+				<Show when={slug()} keyed>
+					{(owningProject) => (
+						<NoteView
+							id={selected()}
+							slug={owningProject}
+							projectName={project()?.name ?? slug()}
+							writable={writable()}
+							onRetry={retry}
+							onOpen={(id) => {
+								// Do not pull someone back after they have opened a different document.
+								if (slug() === owningProject && selected() === "new") {
+									navigate(`/notes/${owningProject}/${encodeURIComponent(id)}`, { replace: true });
+								}
+							}}
+							onBack={() => open(null)}
+							onAct={act}
+							onChange={change}
+							onAsk={ask}
+						/>
+					)}
+				</Show>
 			</Show>
 
 			<ConfirmDialog
@@ -404,6 +437,7 @@ function PanelRow(props: {
 	note: Note;
 	href: string;
 	current: boolean;
+	writable: boolean;
 	onAct: (id: string) => void;
 }): JSX.Element {
 	let menu: PopoverControl | undefined;
@@ -428,7 +462,7 @@ function PanelRow(props: {
 					control={(control) => {
 						menu = control;
 					}}
-					groups={NOTE_MENU(props.note)}
+					groups={NOTE_MENU(props.note, props.writable)}
 					onSelect={props.onAct}
 				/>
 			}
@@ -443,6 +477,7 @@ function PanelRow(props: {
 function NotesHome(props: {
 	slug: string;
 	projectName: string;
+	writable: boolean;
 	notes: Note[];
 	pinned: Note[];
 	recent: Note[];
@@ -472,32 +507,76 @@ function NotesHome(props: {
 		props.onAsk(attached ? `${text}\n\nOur project notes:\n\n${attached}` : text);
 	}
 
+	function renderGroup(label: string, notes: readonly Note[]): JSX.Element {
+		return (
+			<Show when={notes.length}>
+				<section class="project-record-group" aria-label={label}>
+					<h2 class="project-record-subheading">{label}</h2>
+					<ul class="project-record-list">
+						<For each={notes}>
+							{(note) => (
+								<li class="project-record-note-row" data-pinned={note.pinned || undefined}>
+									<ul class="project-note-list">
+										<NoteListRow
+											href={props.href(note.id)}
+											title={noteSummary(note.body).title}
+											preview={noteSummary(note.body).preview || note.source || ""}
+											time={shortTime(note.updatedAt)}
+											icon={glyphOf(note)}
+											shared={note.shared}
+										/>
+									</ul>
+									<Menu
+										label={`Actions for ${noteSummary(note.body).title}`}
+										title={noteSummary(note.body).title}
+										trigger={<MoreIcon />}
+										triggerClass={iconButton({ size: "lg", class: "project-record-touch" })}
+										groups={NOTE_MENU(note, props.writable)}
+										onSelect={(id) => props.onAct(note, id)}
+									/>
+								</li>
+							)}
+						</For>
+					</ul>
+				</section>
+			</Show>
+		);
+	}
+	const add = () => (
+		<Button size="sm" variant="primary" icon={<PlusIcon />} onClick={props.onNew}>
+			New note
+		</Button>
+	);
+	const error = () => notesStore.error(props.slug);
+
 	return (
-		<div class="project-notes project-record flex min-h-0 flex-1 flex-col">
+		<div class="project-notes project-record flex min-h-0 min-w-0 flex-1 flex-col">
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						Notes
+					<Text tone="strong" weight="medium" truncate>
+						{props.projectName}
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
-						{props.projectName} · {count()} note{count() === 1 ? "" : "s"}
+						Notes
 					</Text>
 				</div>
 			</ShellSlot>
-			<ShellSlot name="trailing">
-				<IconButton
-					label="New note"
-					variant="secondary"
-					shape="round"
-					size="lg"
-					onClick={props.onNew}
-				>
-					<PlusIcon />
-				</IconButton>
-			</ShellSlot>
 			<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div class="mx-auto flex w-full max-w-2xl flex-col pb-4 md:pt-6">
-					<div class="px-gutter pt-1 pb-2">
+				<div class="project-record-page project-record-page--writing">
+					<ProjectRecordHeading
+						title="Notes"
+						context={props.projectName}
+						description={
+							notesStore.loaded(props.slug) && !error()
+								? `${count()} note${count() === 1 ? "" : "s"} · Project documents and decisions`
+								: "Project documents and decisions"
+						}
+						actions={<Show when={props.writable}>{add()}</Show>}
+					/>
+					<Show when={!props.writable}>
+						<p class="project-record-meta">Read only. Your role can open and download notes.</p>
+					</Show>
+					<div class="project-tools">
 						<NoteSearchField
 							label="Search notes"
 							placeholder="Search notes"
@@ -505,108 +584,62 @@ function NotesHome(props: {
 							onInput={props.onQuery}
 						/>
 					</div>
-					<Show when={notesStore.error(props.slug)}>
-						{(message) => (
-							<div class="px-4 pb-2">
-								<Alert
-									tone="danger"
-									title={message()}
-									action={
-										<Button size="sm" onClick={props.onRetry}>
-											Try again
-										</Button>
-									}
-								/>
-							</div>
+					<Show when={error()}>
+						{(why) => (
+							<ScreenState
+								kind="error"
+								title={count() ? "Showing saved notes" : "Could not load notes"}
+								description={why()}
+								action={
+									<Button variant="secondary" onClick={props.onRetry}>
+										Try again
+									</Button>
+								}
+							/>
 						)}
 					</Show>
 					<Show
 						when={notesStore.loaded(props.slug)}
 						fallback={
-							<div class="flex flex-col gap-3 px-4 pt-2">
-								<Skeleton class="h-24" />
-								<Skeleton class="h-14" />
-								<Skeleton class="h-14" />
-							</div>
+							<Show when={!error()}>
+								<ScreenState kind="loading" title="Loading notes" />
+							</Show>
 						}
 					>
-						<Show
-							when={count() > 0}
-							fallback={
-								<Show when={!notesStore.error(props.slug)}>
-									<EmptyState
-										icon={<NoteIcon size="lg" />}
-										title="No notes yet"
-										description="Keep rules, decisions and agent answers here. Share a note with agents and every new thread in the project starts with it."
-										action={
-											<Button
-												size="sm"
-												variant="primary"
-												icon={<PlusIcon size="sm" />}
-												onClick={props.onNew}
-											>
-												New note
-											</Button>
-										}
-									/>
-								</Show>
-							}
-						>
-							<Show when={props.pinned.length}>
-								<NoteGroupLabel phone>Pinned</NoteGroupLabel>
-								<div class="project-pins grid grid-cols-2 gap-3 px-4 pt-1 pb-2 sm:grid-cols-3 lg:gap-2">
-									<For each={props.pinned}>
-										{(note) => (
-											<NoteCard
-												href={props.href(note.id)}
-												title={noteSummary(note.body).title}
-												preview={noteSummary(note.body).preview || note.source || ""}
-												icon={glyphOf(note)}
-											/>
-										)}
-									</For>
-								</div>
-							</Show>
-							<Show when={props.recent.length}>
-								<NoteGroupLabel phone>Recent</NoteGroupLabel>
-								<ul class="project-note-list">
-									<For each={props.recent}>
-										{(note) => (
-											<NoteListRow
-												href={props.href(note.id)}
-												title={noteSummary(note.body).title}
-												preview={noteSummary(note.body).preview || note.source || ""}
-												time={shortTime(note.updatedAt)}
-												icon={glyphOf(note)}
-												shared={note.shared}
-											/>
-										)}
-									</For>
-								</ul>
-							</Show>
-							<Show when={props.pinned.length + props.recent.length === 0}>
-								<div class="phone-filter-empty flex flex-col items-center gap-2 px-4 py-5">
-									<Text tone="subtle" class="text-center">
-										No notes match “{props.query.trim()}”.
-									</Text>
-									<Button variant="ghost" onClick={() => props.onQuery("")}>
-										Clear search
-									</Button>
-								</div>
-							</Show>
+						{renderGroup("Pinned", props.pinned)}
+						{renderGroup("Recent", props.recent)}
+						<Show when={!error() && props.pinned.length + props.recent.length === 0}>
+							<ScreenState
+								kind="empty"
+								title={props.query.trim() ? "No notes match" : "No notes yet"}
+								description={
+									props.query.trim()
+										? `No results for “${props.query.trim()}”.`
+										: "Save a decision, a checklist, or something the team should know."
+								}
+								action={
+									<Show when={props.query.trim()}>
+										<Button variant="ghost" onClick={() => props.onQuery("")}>
+											Clear search
+										</Button>
+									</Show>
+								}
+							/>
 						</Show>
 					</Show>
 				</div>
 			</div>
-			<div class="mx-auto w-full max-w-2xl">
-				<NoteAskDock
-					label="Ask an agent about your notes"
-					placeholder="Ask about your notes…"
-					value={question()}
-					onInput={setQuestion}
-					onSubmit={ask}
-				/>
-			</div>
+			<Show when={count() > 0}>
+				<div class="mx-auto w-full max-w-2xl">
+					<NoteAskDock
+						label="Ask an agent about your notes"
+						placeholder="Ask about your notes…"
+						value={question()}
+						onInput={setQuestion}
+						onSubmit={ask}
+					/>
+				</div>
+			</Show>
 		</div>
 	);
 }
@@ -625,6 +658,8 @@ function NoteView(props: {
 	id: string;
 	slug: string;
 	projectName: string;
+	writable: boolean;
+	onRetry: () => void;
 	/** A new note was saved: show it at its own address. */
 	onOpen: (id: string) => void;
 	onBack: () => void;
@@ -633,7 +668,6 @@ function NoteView(props: {
 	onAsk: (text: string) => void;
 }): JSX.Element {
 	const auth = useAuth();
-	const shell = useShell();
 	// The note this view writes to: "new" until the first save gives it an id.
 	const [noteId, setNoteId] = createSignal(untrack(() => props.id));
 	const note = () => notesStore.notes(props.slug).find((item) => item.id === noteId()) ?? null;
@@ -644,7 +678,7 @@ function NoteView(props: {
 		return mine && mine.id === noteId() ? mine.text : (note()?.body ?? "");
 	};
 	const parts = createMemo(() => splitNote(body()));
-	const [editing, setEditing] = createSignal(untrack(() => props.id) === "new");
+	const [editing, setEditing] = createSignal(untrack(() => props.writable && props.id === "new"));
 	const [titleDraft, setTitleDraft] = createSignal("");
 	const [restDraft, setRestDraft] = createSignal("");
 	const [state, setState] = createSignal<SaveState>("idle");
@@ -669,7 +703,7 @@ function NoteView(props: {
 			void untrack(flush);
 			currentId = id;
 			setNoteId(id);
-			setEditing(id === "new");
+			setEditing(id === "new" && props.writable);
 			// The title starts from the note itself (its field may still have focus from the last one).
 			const mine = untrack(written);
 			const next =
@@ -774,7 +808,7 @@ function NoteView(props: {
 				// Kept for the next try, unless something newer was written meanwhile.
 				if (!waiting.has(id)) waiting.set(id, text);
 				failures += 1;
-				setState("error");
+				if (id === currentId) setState("error");
 				const status = cause instanceof ApiError ? cause.statusCode : 0;
 				const retry = failures < 4 && (status === 0 || status >= 500 || status === 429);
 				if (failures === 1 || !retry)
@@ -798,7 +832,7 @@ function NoteView(props: {
 	}
 
 	function startEditing(): void {
-		if (untrack(editing)) return;
+		if (!props.writable || untrack(editing)) return;
 		setRestDraft(untrack(parts).rest);
 		setEditing(true);
 	}
@@ -881,6 +915,7 @@ function NoteView(props: {
 	}
 
 	function tick(at: number, done: boolean): void {
+		if (!props.writable) return;
 		const rest = toggleTask(untrack(parts).rest, at, done);
 		schedule(joinNote(note()?.body ?? "", untrack(parts).title, rest), true);
 	}
@@ -913,11 +948,9 @@ function NoteView(props: {
 		const current = note();
 		return current ? edited(current.updatedAt) : "Not saved yet";
 	};
-	const editedLabel = () => {
-		const line = editedLine();
-		return line.charAt(0).toUpperCase() + line.slice(1);
-	};
-	const missing = () => noteId() !== "new" && notesStore.loaded(props.slug) && !note();
+	const readError = () => notesStore.error(props.slug);
+	const missing = () =>
+		noteId() !== "new" && notesStore.loaded(props.slug) && !note() && !readError();
 
 	// The agents on the machine the project runs on: who a shared note can go to.
 	const scope = () => placementsStore.scopeOf(props.slug);
@@ -1051,7 +1084,7 @@ function NoteView(props: {
 		}
 	}
 
-	const formatButtons = (phone: boolean) => (
+	const formatButtons = () => (
 		<>
 			<button
 				type="button"
@@ -1071,9 +1104,7 @@ function NoteView(props: {
 				onPointerDown={(event) => event.preventDefault()}
 				onClick={() => format((edit) => markLines(edit, "- [ ] "))}
 			>
-				<Show when={phone} fallback={<CheckIcon />}>
-					<ChecklistIcon />
-				</Show>
+				<ChecklistIcon />
 			</button>
 			<button
 				type="button"
@@ -1105,11 +1136,7 @@ function NoteView(props: {
 			>
 				<ImageIcon />
 			</button>
-			<MentionPicker
-				slug={props.slug}
-				phone={phone}
-				onPick={(path) => format((edit) => mention(edit, path))}
-			/>
+			<MentionPicker slug={props.slug} onPick={(path) => format((edit) => mention(edit, path))} />
 		</>
 	);
 
@@ -1131,47 +1158,65 @@ function NoteView(props: {
 						else menu = control;
 					}}
 					header={
-						<NoteGlyphChoices
-							label="Its glyph"
-							value={glyphOf(current())}
-							onChange={(icon) => {
-								(phone ? phoneMenu : menu)?.close();
-								void props.onChange(current(), { icon });
-							}}
-						/>
+						<Show when={props.writable}>
+							<NoteGlyphChoices
+								label="Its glyph"
+								value={glyphOf(current())}
+								onChange={(icon) => {
+									(phone ? phoneMenu : menu)?.close();
+									void props.onChange(current(), { icon });
+								}}
+							/>
+						</Show>
 					}
-					groups={NOTE_MENU(current())}
+					groups={NOTE_MENU(current(), props.writable)}
 					onSelect={(id) => props.onAct(current(), id)}
 				/>
 			)}
 		</Show>
 	);
 
+	const ready = () => (noteId() === "new" ? props.writable : note() !== null);
+	const begin = () => {
+		startEditing();
+		requestAnimationFrame(() => field?.focus());
+	};
+	const sharing = (look: "toolbar" | "body") => (
+		<Show when={note() && props.writable ? note() : null}>
+			{(current) => (
+				<Menu
+					label="Shared with agents"
+					title="Share with agents"
+					trigger={<SharedChipFace shared={current().shared} agents={goesTo()} />}
+					triggerClass={look === "body" ? `${SHARED_CHIP} project-record-touch` : SHARED_CHIP}
+					placement="bottom-end"
+					groups={sharingGroups(current())}
+					onSelect={(id) => chooseSharing(current(), id)}
+				/>
+			)}
+		</Show>
+	);
+
 	return (
-		<div class="project-notes project-record flex min-h-0 flex-1 flex-col">
+		<div class="project-notes project-record flex min-h-0 min-w-0 flex-1 flex-col">
 			<ShellSlot name="crumb">{titleDraft().trim() || "Untitled note"}</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={note()}>
 					{(current) => (
 						<>
-							<Menu
-								label="Shared with agents"
-								trigger={<SharedChipFace shared={current().shared} agents={goesTo()} />}
-								triggerClass={SHARED_CHIP}
-								placement="bottom-end"
-								groups={sharingGroups(current())}
-								onSelect={(id) => chooseSharing(current(), id)}
-							/>
-							<IconButton
-								label={current().pinned ? "Unpin" : "Pin to the top"}
-								size="sm"
-								aria-pressed={current().pinned ? "true" : "false"}
-								onClick={() => void props.onChange(current(), { pinned: !current().pinned })}
-							>
-								<span class={current().pinned ? "text-warning [&_path]:fill-current" : ""}>
-									<StarIcon />
-								</span>
-							</IconButton>
+							{sharing("toolbar")}
+							<Show when={props.writable}>
+								<IconButton
+									label={current().pinned ? "Unpin" : "Pin to the top"}
+									size="sm"
+									aria-pressed={current().pinned ? "true" : "false"}
+									onClick={() => void props.onChange(current(), { pinned: !current().pinned })}
+								>
+									<span class={current().pinned ? "text-warning [&_path]:fill-current" : ""}>
+										<StarIcon />
+									</span>
+								</IconButton>
+							</Show>
 							<IconButton
 								label="Download as Markdown"
 								size="sm"
@@ -1186,11 +1231,11 @@ function NoteView(props: {
 			</ShellSlot>
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						Notes
+					<Text tone="strong" weight="medium" truncate>
+						{props.projectName}
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
-						{editedLabel()}
+						Notes
 					</Text>
 				</div>
 			</ShellSlot>
@@ -1209,34 +1254,69 @@ function NoteView(props: {
 				</IconButton>
 			</ShellSlot>
 			<ShellSlot name="trailing">{actionsMenu(true)}</ShellSlot>
-
-			<Show
-				when={!missing()}
-				fallback={
-					<EmptyState
-						icon={<NoteIcon size="lg" />}
-						title="Note not found"
-						description="It may have been deleted."
-						action={<Button onClick={props.onBack}>Back to notes</Button>}
-					/>
-				}
+			<div
+				class="project-note-doc-scroll"
+				ref={(el) => {
+					page = el;
+				}}
 			>
-				<Show
-					when={noteId() === "new" || note()}
-					fallback={
-						<div class="mx-auto w-full max-w-170 px-4 pt-10 md:pt-16">
-							<DocumentSkeleton />
-						</div>
-					}
-				>
-					<div
-						class="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-						ref={(el) => {
-							page = el;
-						}}
+				<div class="project-record-page project-record-page--writing">
+					<Show
+						when={ready()}
+						fallback={
+							<>
+								<ProjectRecordHeading
+									title={noteId() === "new" ? "New note" : "Note"}
+									context={props.projectName}
+								/>
+								<Show when={noteId() === "new" && !props.writable}>
+									<ScreenState
+										kind="error"
+										title="You can’t create notes"
+										description="Your role can read this project’s notes."
+										action={<Button onClick={props.onBack}>Back to notes</Button>}
+									/>
+								</Show>
+								<Show when={readError()}>
+									{(why) => (
+										<ScreenState
+											kind="error"
+											title="Could not open this note"
+											description={why()}
+											action={
+												<div class="flex flex-wrap gap-2">
+													<Button onClick={props.onRetry}>Try again</Button>
+													<Button variant="ghost" onClick={props.onBack}>
+														Back to notes
+													</Button>
+												</div>
+											}
+										/>
+									)}
+								</Show>
+								<Show when={missing()}>
+									<ScreenState
+										kind="empty"
+										title="Note not found"
+										description="It may have been deleted."
+										action={<Button onClick={props.onBack}>Back to notes</Button>}
+									/>
+								</Show>
+								<Show when={!readError() && !missing() && noteId() !== "new"}>
+									<ScreenState kind="loading" variant="detail" title="Opening note" />
+								</Show>
+							</>
+						}
 					>
-						<NoteColumn>
-							<div class="flex flex-col gap-2">
+						<header class="project-record-group">
+							<p class="project-record-context">{props.projectName} · Notes</p>
+							<Show
+								when={editing() && props.writable}
+								fallback={
+									<h1 class="project-note-title">{titleDraft().trim() || "Untitled note"}</h1>
+								}
+							>
+								<h1 class="sr-only">Edit note title</h1>
 								<input
 									ref={(el) => {
 										titleField = el;
@@ -1249,167 +1329,196 @@ function NoteView(props: {
 									onKeyDown={(event) => {
 										if (event.key === "Enter") {
 											event.preventDefault();
-											startEditing();
-											requestAnimationFrame(() => field?.focus());
+											begin();
 										}
 									}}
-									class={NOTE_TITLE}
-								/>
-								<NoteMeta
-									who={note()?.editor?.name ?? note()?.author?.name ?? null}
-									when={
-										<span
-											class={state() === "error" || state() === "long" ? "text-danger" : undefined}
-										>
-											{shell.desktop() ? editedLine() : editedLabel()}
-										</span>
-									}
-									context={contextLine()}
-									contextAgents={goesTo()}
-									source={note()?.source ? <>Saved from {note()?.source}</> : undefined}
-								/>
-							</div>
-							<div class="hidden md:block">
-								<FormatBar label="Format">
-									<TextStyle onPick={(mark) => format((edit) => markLines(edit, mark))} />
-									<FormatSeparator />
-									<button
-										type="button"
-										aria-label="Bold"
-										title="Bold"
-										class={FORMAT_BUTTON}
-										onPointerDown={(event) => event.preventDefault()}
-										onClick={() => format((edit) => wrap(edit, "**", "**", "bold"))}
-									>
-										B
-									</button>
-									<button
-										type="button"
-										aria-label="Italic"
-										title="Italic"
-										class={`${FORMAT_BUTTON} italic`}
-										onPointerDown={(event) => event.preventDefault()}
-										onClick={() => format((edit) => wrap(edit, "_", "_", "italic"))}
-									>
-										I
-									</button>
-									{formatButtons(false)}
-									<FormatSeparator />
-									<FormatAsk label="Ask an agent about this note" onClick={ask} />
-								</FormatBar>
-							</div>
-							<Show
-								when={editing()}
-								fallback={
-									<>
-										<EditTextButton
-											onClick={() => {
-												startEditing();
-												requestAnimationFrame(() => field?.focus());
-											}}
-										/>
-										{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a press on the words opens them for writing; the keyboard has the Edit text button before them */}
-										<div
-											class="flex min-h-24 cursor-text flex-col gap-4"
-											onClick={(event) => {
-												const target = event.target as Element;
-												if (target.closest("a, button, input, label, pre")) return;
-												if (window.getSelection()?.toString()) return;
-												startEditing();
-												requestAnimationFrame(() => field?.focus());
-											}}
-										>
-											<Show
-												when={blocks().length}
-												fallback={
-													<Text tone="subtle">Write something, or press here to start.</Text>
-												}
-											>
-												<NoteBlocks
-													blocks={blocks()}
-													onTask={tick}
-													fileHref={fileHref}
-													highlight={(text, language) =>
-														language ? highlightLines(text, language) : null
-													}
-												/>
-											</Show>
-										</div>
-									</>
-								}
-							>
-								<textarea
-									ref={(el) => {
-										field = el;
-										requestAnimationFrame(grow);
-									}}
-									aria-label="Note"
-									placeholder="Write in Markdown: ## for a heading, - [ ] for a task, `src/file.ts` for a file."
-									value={restDraft()}
-									onInput={(event) => {
-										writeRest(event.currentTarget.value);
-										grow();
-									}}
-									onKeyDown={keys}
-									onPaste={(event) => {
-										const files = [...(event.clipboardData?.files ?? [])];
-										if (!files.some((file) => file.type.startsWith("image/"))) return;
-										event.preventDefault();
-										void addImages(files);
-									}}
-									class={`${NOTE_FIELD} min-h-48`}
+									class="project-note-title"
 								/>
 							</Show>
-							<For each={suggestions()}>
-								{(suggestion) => (
-									<NoteSuggestionCard
-										agent={agentNamed(suggestion.provider)}
-										text={suggestion.text}
-										busy={settling() === suggestion.id}
-										onDismiss={() => void settleSuggestion(suggestion.id, false)}
-										onAdd={() => void settleSuggestion(suggestion.id, true)}
-									/>
-								)}
-							</For>
-							<input
+							<Show when={note() || editing()}>
+								<output class="project-record-meta project-note-saving">
+									<Show when={note()?.editor?.name ?? note()?.author?.name}>
+										{(name) => <>{name()} · </>}
+									</Show>
+									{editedLine()}
+								</output>
+							</Show>
+							<Show when={contextLine()}>
+								{(context) => <p class="project-record-meta">{context()}</p>}
+							</Show>
+							<Show when={note()?.source}>
+								{(source) => <p class="project-record-meta">Saved from {source()}</p>}
+							</Show>
+							<Show when={!props.writable}>
+								<p class="project-record-meta">Read only. Your role can’t edit this note.</p>
+							</Show>
+						</header>
+						<div class="project-note-reading-actions">
+							<Show when={props.writable && !editing()}>
+								<Button variant="primary" size="sm" icon={<EditIcon />} onClick={begin}>
+									Edit note
+								</Button>
+							</Show>
+							<Show when={props.writable && editing()}>
+								<Button variant="primary" size="sm" onClick={stopEditing}>
+									Done
+								</Button>
+							</Show>
+							<Show when={note()}>
+								<div class="md:hidden">{sharing("body")}</div>
+								<Button variant="ghost" size="sm" icon={<SparklesIcon />} onClick={ask}>
+									Ask an agent
+								</Button>
+							</Show>
+						</div>
+						<Show when={state() === "error"}>
+							<ScreenState
+								kind="error"
+								variant="compact"
+								title="Changes are not saved"
+								description="Your draft is still here. Try saving again before leaving."
+								action={
+									<Button size="sm" onClick={() => void flush()}>
+										Retry save
+									</Button>
+								}
+							/>
+						</Show>
+						<Show when={readError()}>
+							{(why) => (
+								<ScreenState
+									kind="error"
+									variant="compact"
+									title="This note could not refresh"
+									description={why()}
+									action={<Button onClick={props.onRetry}>Try again</Button>}
+								/>
+							)}
+						</Show>
+						<Show when={editing() && props.writable}>
+							<fieldset class="project-note-edit-tools" aria-label="Format note">
+								<TextStyle onPick={(mark) => format((edit) => markLines(edit, mark))} />
+								<button
+									type="button"
+									aria-label="Bold"
+									title="Bold"
+									class={FORMAT_BUTTON}
+									onPointerDown={(event) => event.preventDefault()}
+									onClick={() => format((edit) => wrap(edit, "**", "**", "bold"))}
+								>
+									B
+								</button>
+								<button
+									type="button"
+									aria-label="Italic"
+									title="Italic"
+									class={`${FORMAT_BUTTON} italic`}
+									onPointerDown={(event) => event.preventDefault()}
+									onClick={() => format((edit) => wrap(edit, "_", "_", "italic"))}
+								>
+									I
+								</button>
+								{formatButtons()}
+							</fieldset>
+						</Show>
+						<Show
+							when={editing()}
+							fallback={
+								<>
+									{/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- a press on the words opens them for writing; the keyboard has the Edit text button before them */}
+									<div
+										class="flex min-h-24 cursor-text flex-col gap-4"
+										onClick={(event) => {
+											if (!props.writable) return;
+											const target = event.target as Element;
+											if (target.closest("a, button, input, label, pre")) return;
+											if (window.getSelection()?.toString()) return;
+											startEditing();
+											requestAnimationFrame(() => field?.focus());
+										}}
+									>
+										<Show
+											when={blocks().length}
+											fallback={<Text tone="subtle">Write something, or press here to start.</Text>}
+										>
+											<NoteBlocks
+												blocks={blocks()}
+												onTask={props.writable ? tick : undefined}
+												fileHref={fileHref}
+												highlight={(text, language) =>
+													language ? highlightLines(text, language) : null
+												}
+											/>
+										</Show>
+									</div>
+								</>
+							}
+						>
+							<textarea
 								ref={(el) => {
-									picker = el;
+									field = el;
+									requestAnimationFrame(grow);
 								}}
-								type="file"
-								accept="image/png,image/jpeg,image/webp,image/gif"
-								multiple
-								class="hidden"
-								onChange={(event) => {
-									const files = [...(event.currentTarget.files ?? [])];
-									event.currentTarget.value = "";
+								aria-label="Note"
+								placeholder="Write in Markdown: ## for a heading, - [ ] for a task, `src/file.ts` for a file."
+								value={restDraft()}
+								onInput={(event) => {
+									writeRest(event.currentTarget.value);
+									grow();
+								}}
+								onKeyDown={keys}
+								onPaste={(event) => {
+									const files = [...(event.clipboardData?.files ?? [])];
+									if (!files.some((file) => file.type.startsWith("image/"))) return;
+									event.preventDefault();
 									void addImages(files);
 								}}
+								class={`${NOTE_FIELD} min-h-48`}
 							/>
-							<Show when={note()?.threadId}>
-								{(id) => (
-									<div class="flex flex-col gap-2 pt-1">
-										<NoteCaption>Linked threads</NoteCaption>
-										<div class="flex flex-wrap gap-2">
-											<ThreadChip
-												href={workspaceHref(`/chat/${props.slug}/${id()}`)}
-												title={thread()?.title ?? note()?.source ?? "The thread it came from"}
-												working={threadsStore.isRunning(id())}
-												status={threadsStore.isRunning(id()) ? "Working" : undefined}
-											/>
-										</div>
+						</Show>
+						<For each={props.writable ? suggestions() : []}>
+							{(suggestion) => (
+								<NoteSuggestionCard
+									agent={agentNamed(suggestion.provider)}
+									text={suggestion.text}
+									busy={settling() === suggestion.id}
+									onDismiss={() => void settleSuggestion(suggestion.id, false)}
+									onAdd={() => void settleSuggestion(suggestion.id, true)}
+								/>
+							)}
+						</For>
+						<input
+							ref={(el) => {
+								picker = el;
+							}}
+							type="file"
+							accept="image/png,image/jpeg,image/webp,image/gif"
+							multiple
+							class="hidden"
+							onChange={(event) => {
+								const files = [...(event.currentTarget.files ?? [])];
+								event.currentTarget.value = "";
+								void addImages(files);
+							}}
+						/>
+						<Show when={note()?.threadId}>
+							{(id) => (
+								<div class="flex flex-col gap-2 pt-1">
+									<h2 class="project-record-subheading">Linked threads</h2>
+									<div class="flex flex-wrap gap-2">
+										<ThreadChip
+											href={workspaceHref(`/chat/${props.slug}/${id()}`)}
+											title={thread()?.title ?? note()?.source ?? "The thread it came from"}
+											working={threadsStore.isRunning(id())}
+											status={threadsStore.isRunning(id()) ? "Working" : undefined}
+										/>
 									</div>
-								)}
-							</Show>
-						</NoteColumn>
-					</div>
-					<div class="md:hidden">
-						<FormatFootBar label="Format">
-							{formatButtons(true)}
-							<FormatAsk filled label="Ask an agent about this note" onClick={ask} />
-						</FormatFootBar>
-					</div>
-				</Show>
-			</Show>
+								</div>
+							)}
+						</Show>
+					</Show>
+				</div>
+			</div>
 		</div>
 	);
 }
@@ -1441,11 +1550,7 @@ function TextStyle(props: { onPick: (mark: string) => void }): JSX.Element {
 }
 
 /** "@": find a file in the project and name it in the note, where it shows as a chip. */
-function MentionPicker(props: {
-	slug: string;
-	phone: boolean;
-	onPick: (path: string) => void;
-}): JSX.Element {
+function MentionPicker(props: { slug: string; onPick: (path: string) => void }): JSX.Element {
 	const auth = useAuth();
 	const [query, setQuery] = createSignal("");
 	const [results, setResults] = createSignal<string[]>([]);
@@ -1454,8 +1559,17 @@ function MentionPicker(props: {
 	let asked = 0;
 	let wait: ReturnType<typeof setTimeout> | undefined;
 
+	onCleanup(() => {
+		clearTimeout(wait);
+		asked++;
+	});
+
 	function find(text: string): void {
 		setQuery(text);
+		setResults([]);
+		setError(null);
+		setLoading(true);
+		asked++;
 		clearTimeout(wait);
 		wait = setTimeout(() => void run(text), 150);
 	}
@@ -1465,11 +1579,10 @@ function MentionPicker(props: {
 		if (!token) return;
 		const mine = ++asked;
 		setLoading(true);
+		setError(null);
 		try {
 			const paths = await filesService.search(token, props.slug, text.trim());
-			if (mine !== asked) return;
-			setResults(paths.slice(0, 30));
-			setError(null);
+			if (mine === asked) setResults(paths.slice(0, 30));
 		} catch (cause) {
 			if (mine !== asked) return;
 			setResults([]);
@@ -1504,11 +1617,33 @@ function MentionPicker(props: {
 							<Show
 								when={results().length}
 								fallback={
-									<Text size="caption" tone="subtle" class="flex items-center gap-2 px-2 py-3">
-										<Show when={loading()} fallback={error() ?? "No files match"}>
-											<Spinner /> Searching…
+									<Show
+										when={!loading()}
+										fallback={
+											<ScreenState kind="loading" variant="compact" title="Finding files" />
+										}
+									>
+										<Show
+											when={error()}
+											fallback={
+												<ScreenState kind="empty" variant="compact" title="No files match" />
+											}
+										>
+											{(why) => (
+												<ScreenState
+													kind="error"
+													variant="compact"
+													title="Could not find files"
+													description={why()}
+													action={
+														<Button size="sm" onClick={() => void run(query())}>
+															Try again
+														</Button>
+													}
+												/>
+											)}
 										</Show>
-									</Text>
+									</Show>
 								}
 							>
 								<For each={results()}>

@@ -82,6 +82,7 @@ export function PullDocument(props: {
 	project: string;
 	number: number;
 	changesHref: string;
+	queueHref: string;
 	onBack: () => void;
 	/** Something changed on GitHub: the list reads again. */
 	onChanged: () => void;
@@ -373,7 +374,13 @@ export function PullDocument(props: {
 					{(current) => (
 						<PullColumn>
 							<header class="flex flex-col gap-3">
-								<p class="delivery-record-label md:hidden">
+								<p class="delivery-record-label max-md:flex md:hidden lg:flex">
+									<a class="delivery-context focus-ring hidden lg:inline" href={props.queueHref}>
+										{props.project} / Pull requests
+									</a>
+									<span aria-hidden="true" class="hidden lg:inline">
+										·
+									</span>
 									<span>
 										{current().state === "MERGED"
 											? "Merged"
@@ -390,7 +397,7 @@ export function PullDocument(props: {
 									{current().title}
 								</Text>
 								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-subtle [&_img]:size-3.5 [&_svg]:size-3.5">
-									<span class="max-md:hidden">#{current().number}</span>
+									<span class="max-md:hidden lg:hidden">#{current().number}</span>
 									<PullBranch from={current().branch} to={current().base} />
 									<span aria-hidden="true">·</span>
 									<Show
@@ -405,7 +412,10 @@ export function PullDocument(props: {
 								</div>
 								<PullFacts facts={facts()} />
 								<Show when={current().files.length > 0}>
-									<a class="delivery-view-diff focus-ring md:hidden" href={props.changesHref}>
+									<a
+										class="delivery-view-diff focus-ring md:hidden lg:inline-flex"
+										href={props.changesHref}
+									>
 										<EyeIcon size="sm" />
 										View changes <span>({current().files.length})</span>
 									</a>

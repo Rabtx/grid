@@ -16,6 +16,7 @@ const [loaded, setLoaded] = createSignal(false);
 const [error, setError] = createSignal<string | null>(null);
 /** Whether GitHub was reachable for this person, so the page can offer to connect it. */
 const [github, setGithub] = createSignal(false);
+const [actionError, setActionError] = createSignal<string | null>(null);
 let pending: Promise<void> | null = null;
 /** The newest read of the list: an older one that answers late is not allowed to win. */
 let latestLoad = 0;
@@ -26,6 +27,8 @@ let latestLoad = 0;
 let version = 0;
 /** Items deleted from here this visit: a list read while they went is not to bring them back. */
 const removedHere = new Set<string>();
+let sources = new Map<string, string[]>();
+let userGeneration = 0;
 /**
  * What was marked read here while a list was being read, applied again to its answer: the runner
  * may have answered before it heard, and the person's own tap should not come undone.
@@ -39,6 +42,10 @@ let counting: Promise<void> | null = null;
 let counted = false;
 localStore.onUserChange(() => {
 	latestLoad++;
+	userGeneration++;
+	removedHere.clear();
+	sources.clear();
+	setActionError(null);
 	version++;
 	pending = null;
 	counting = null;
@@ -82,6 +89,7 @@ function markRead(list: InboxItem[], matches: (item: InboxItem) => boolean): Inb
 }
 
 export const inboxStore = {
+	actionError,
 	items,
 	unread,
 	loading,
@@ -95,6 +103,7 @@ export const inboxStore = {
 	 */
 	load(token: string, refresh = false): Promise<void> {
 		if (pending && !refresh) return pending;
+		if (refresh) setActionError(null);
 		const ticket = ++latestLoad;
 		const run = (async () => {
 			setLoading(true);
@@ -104,9 +113,10 @@ export const inboxStore = {
 				const answers = await Promise.all(
 					scopes.map((scope) =>
 						inboxService.list(token, scope, refresh).then(
-							(view) => ({ view, reason: null }),
+							(view) => ({ view, scope, reason: null }),
 							(cause: unknown) => ({
 								view: null,
+								scope,
 								reason: cause instanceof Error ? cause.message : "The inbox did not answer",
 							}),
 						),
@@ -118,6 +128,14 @@ export const inboxStore = {
 				if (answered.length === 0) {
 					setError(answers[0]?.reason ?? "The inbox did not answer");
 				} else {
+					sources = new Map();
+					for (const { scope, view } of answered) {
+						for (const item of view?.items ?? []) {
+							const owners = sources.get(item.id) ?? [];
+							if (!owners.includes(scope)) owners.push(scope);
+							sources.set(item.id, owners);
+						}
+					}
 					let next = newestFirst(answered.flatMap((answer) => answer.view?.items ?? [])).filter(
 						(item) => !removedHere.has(item.id),
 					);
@@ -189,58 +207,107 @@ export const inboxStore = {
 	 * another machine may hold rows this device cannot see.
 	 */
 	async readPage(token: string, path: string): Promise<void> {
-		markReadLocally((row) => pageOf(row) === path);
-		await Promise.all(untrack(placementsStore.scopes).map((scope) => ask(token, scope, { path })));
-		await inboxStore.count(token);
+		await confirmRead(
+			token,
+			{ path },
+			untrack(placementsStore.scopes),
+			(row) => pageOf(row) === path,
+		);
 	},
 
-	/** One item dealt with, from its own Mark done: only that row, wherever it points. */
-	async readItem(token: string, id: string): Promise<void> {
-		markReadLocally((row) => row.id === id);
-		await Promise.all(untrack(placementsStore.scopes).map((scope) => ask(token, scope, { id })));
-		await inboxStore.count(token);
+	/** One item is marked on its recorded source, never on a machine with a coincident ID. */
+	async readItem(token: string, id: string): Promise<boolean> {
+		const owners = sources.get(id);
+		if (!owners || owners.length !== 1) {
+			setActionError("Refresh to identify this item’s source.");
+			return false;
+		}
+		return confirmRead(token, { id }, owners, (row) => row.id === id);
 	},
 
-	/** Deletes items, here at once and on every machine they could be on. */
+	/** Named deletes go only to the machine that supplied that row. No success until it answers. */
 	async remove(token: string, ids: readonly string[]): Promise<void> {
-		const gone = new Set(ids);
-		for (const id of gone) removedHere.add(id);
-		version += 1;
-		setItems(untrack(items).filter((item) => !gone.has(item.id)));
-		await Promise.all(
-			untrack(placementsStore.scopes).map((scope) =>
-				inboxService.remove(token, { ids: [...gone] }, scope).catch(() => null),
-			),
+		const generation = userGeneration;
+		const requests = new Map<string, string[]>();
+		for (const id of new Set(ids)) {
+			const owners = sources.get(id);
+			if (!owners || owners.length !== 1)
+				throw new Error("Refresh to identify this item's source.");
+			requests.set(owners[0], [...(requests.get(owners[0]) ?? []), id]);
+		}
+		const results = await Promise.allSettled(
+			[...requests].map(async ([scope, batch]) => {
+				await inboxService.remove(token, { ids: batch }, scope);
+				if (generation !== userGeneration) return;
+				for (const id of batch) removedHere.add(id);
+				version++;
+				setItems(untrack(items).filter((item) => !removedHere.has(item.id)));
+			}),
 		);
+		if (generation !== userGeneration) return;
 		await inboxStore.count(token);
+		if (results.some((entry) => entry.status === "rejected"))
+			throw new Error("Delete did not finish.");
 	},
 
-	/** Deletes everything already dealt with. */
+	/** Workspace-wide Clear done still covers rows past the loaded page. */
 	async clearDone(token: string): Promise<void> {
-		for (const item of untrack(items)) if (item.readAt !== null) removedHere.add(item.id);
-		version += 1;
-		setItems(untrack(items).filter((item) => item.readAt === null));
-		await Promise.all(
-			untrack(placementsStore.scopes).map((scope) =>
-				inboxService.remove(token, { read: true }, scope).catch(() => null),
-			),
+		const generation = userGeneration;
+		const readIds = untrack(items)
+			.filter((row) => row.readAt !== null)
+			.map((row) => ({ id: row.id, owners: sources.get(row.id) ?? [] }));
+		const confirmations = await Promise.allSettled(
+			untrack(placementsStore.scopes).map(async (scope) => {
+				await inboxService.remove(token, { read: true }, scope);
+				return scope;
+			}),
 		);
+		if (generation !== userGeneration) return;
+		const confirmed = new Set(
+			confirmations.filter((answer) => answer.status === "fulfilled").map((answer) => answer.value),
+		);
+		for (const { id, owners } of readIds)
+			if (owners.length && owners.every((scope) => confirmed.has(scope))) removedHere.add(id);
+		version++;
+		setItems(untrack(items).filter((row) => !removedHere.has(row.id)));
 		await inboxStore.count(token);
+		if (confirmations.some((answer) => answer.status === "rejected"))
+			throw new Error("Clear did not finish.");
 	},
-
 	/** Everything dealt with, from the page's own action. */
 	async readAll(token: string): Promise<void> {
-		markReadLocally(() => true);
-		await Promise.all(untrack(placementsStore.scopes).map((scope) => ask(token, scope, {})));
-		await inboxStore.count(token);
+		await confirmRead(token, {}, untrack(placementsStore.scopes), () => true);
 	},
 };
 
-/** Asks one machine to mark things read; a machine that will not answer is not worth an error. */
-async function ask(
+/** Preserve the old rows on failure, including when only some machines answer. */
+async function confirmRead(
 	token: string,
-	scope: string,
 	what: { id?: string; path?: string },
-): Promise<void> {
-	await inboxService.read(token, what, scope).catch(() => null);
+	scopes: readonly string[],
+	matches: (row: InboxItem) => boolean,
+): Promise<boolean> {
+	const generation = userGeneration;
+	setActionError(null);
+	const replies = await Promise.allSettled(
+		scopes.map(async (scope) => {
+			await inboxService.read(token, what, scope);
+			return scope;
+		}),
+	);
+	if (generation !== userGeneration) return false;
+	const confirmed = new Set(
+		replies.filter((reply) => reply.status === "fulfilled").map((reply) => reply.value),
+	);
+	const complete = scopes.length > 0 && confirmed.size === new Set(scopes).size;
+	if (!complete)
+		setActionError("Some activity could not be marked done. It’s still here to retry.");
+	if (confirmed.size) {
+		markReadLocally(
+			(row) =>
+				matches(row) && (complete || !!sources.get(row.id)?.every((scope) => confirmed.has(scope))),
+		);
+		await inboxStore.count(token);
+	}
+	return complete;
 }

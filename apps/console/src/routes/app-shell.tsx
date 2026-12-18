@@ -1,11 +1,10 @@
-import { useIsRouting, useLocation } from "@solidjs/router";
+import { useIsRouting, useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show } from "solid-js";
 
-import { AppFrame, AuthFrame, CanvasCorner, FloatingNotice, TopLoadingBar } from "@/kit";
+import { AppFrame, AuthFrame, FloatingNotice, TopLoadingBar } from "@/kit";
 import { runnerUp } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
-import { MachineBadge } from "@/modules/environments";
 import { inboxStore, waitedOn } from "@/modules/inbox";
 import {
 	AddProjectSheet,
@@ -13,20 +12,18 @@ import {
 	NewTaskDialog,
 	ProjectActionDialogs,
 	ProjectLookSheet,
+	ProjectListNotice,
 	WorkspaceProvider,
 } from "@/modules/projects";
 import {
 	CommandPalette,
-	FloatingSidebar,
-	FloatingTopBar,
+	DesktopWorkbench,
 	NavDrawer,
 	PhoneDock,
 	OfflineBanner,
 	Rail,
-	SettingsCorner,
 	ShellProvider,
 	ShortcutsHelp,
-	Sidebar,
 	TitleBar,
 	TopBar,
 	UpdateBanner,
@@ -86,6 +83,7 @@ export function AppShell(props: { children: JSX.Element }): JSX.Element {
  * screen under a top bar, the sidebar in a drawer.
  */
 function SignedIn(props: { children: JSX.Element }): JSX.Element {
+	const navigate = useNavigate();
 	const shell = useShell();
 	const auth = useAuth();
 	const location = useLocation();
@@ -130,46 +128,28 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 
 	return (
 		<AppFrame
-			floating={shell.floating()}
-			rail={shell.desktop() && !shell.floating() ? <Rail /> : undefined}
+			workbench={shell.desktop()}
+			rail={shell.desktop() && shell.collapsed() ? <Rail /> : undefined}
 			sidebar={
 				shell.desktop() && !shell.collapsed() ? (
-					<Show
-						when={shell.floating()}
-						fallback={
-							<Show when={inSettings()} fallback={<Sidebar />}>
-								<SettingsSidebar />
-							</Show>
-						}
-					>
-						<FloatingSidebar body={inSettings() ? () => <SettingsSidebar bare /> : undefined} />
-					</Show>
+					<DesktopWorkbench
+						settings={inSettings() ? () => <SettingsSidebar bare /> : undefined}
+						back={inSettings() ? () => navigate(settingsReturn.path()) : undefined}
+					/>
 				) : undefined
 			}
 			header={
-				<Show when={shell.desktop()} fallback={<TopBar />}>
-					<Show when={shell.floating()} fallback={<TitleBar />}>
-						<FloatingTopBar />
+				<>
+					<Show when={shell.desktop()} fallback={<TopBar />}>
+						<TitleBar />
 					</Show>
-				</Show>
+					<ProjectListNotice />
+				</>
 			}
 			footer={
 				<Show when={!shell.desktop()}>
 					<PhoneDock />
 				</Show>
-			}
-			corners={
-				<>
-					<CanvasCorner side="start">
-						<SettingsCorner />
-					</CanvasCorner>
-					{/* Over a screen that fills the canvas edge to edge it would cover the screen's own corner. */}
-					<Show when={!FULL_BLEED.test(location.pathname) || location.pathname.startsWith("/chat")}>
-						<CanvasCorner side="end">
-							<MachineBadge />
-						</CanvasCorner>
-					</Show>
-				</>
 			}
 			bleed={FULL_BLEED.test(location.pathname)}
 			overlays={

@@ -19,7 +19,7 @@ import { useAuth } from "@/modules/auth";
 import { useWorkspaces } from "@/modules/workspaces";
 import { ShellSlot, useShell } from "@/modules/shell";
 
-import { SETTINGS_SECTIONS, type SettingsHref } from "../lib/pages";
+import { filterSettingsSections, type SettingsHref } from "../lib/pages";
 import "@/kit/settings-surface.css";
 import { accountService } from "../services/account.service";
 
@@ -74,17 +74,7 @@ function PhoneSettings(): JSX.Element {
 	});
 	const name = () => me()?.name || auth.user()?.username || "Your account";
 	const [query, setQuery] = createSignal("");
-	const terms = () => query().toLowerCase().trim().split(/\s+/).filter(Boolean);
-	const matches = createMemo(() =>
-		SETTINGS_SECTIONS.map((section) => ({
-			label: section.label,
-			pages: section.pages.filter((page) => {
-				if (!terms().length && page.href === "/settings/profile") return false;
-				const text = `${section.label} ${page.label} ${page.description}`.toLowerCase();
-				return terms().every((term) => text.includes(term));
-			}),
-		})).filter((section) => section.pages.length),
-	);
+	const matches = createMemo(() => filterSettingsSections(query(), true));
 	const value = (href: SettingsHref): JSX.Element =>
 		href === "/settings/machines" ? (
 			<span class="flex items-center gap-1.5">
@@ -111,7 +101,7 @@ function PhoneSettings(): JSX.Element {
 				onInput={(event) => setQuery(event.currentTarget.value)}
 				class="phone-tool-search [&_input]:phone-plate [&_input]:phone-pill [&_input]:h-12"
 			/>
-			<Show when={!terms().length}>
+			<Show when={!query().trim()}>
 				<SettingsProfileLink
 					name={name()}
 					meta={auth.user()?.email ? `Profile · ${auth.user()?.email}` : "View your profile"}

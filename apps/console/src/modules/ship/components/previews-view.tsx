@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import {
 	Alert,
@@ -16,9 +16,8 @@ import {
 	PreviewGrid,
 	ShipHeading,
 	ShipPage,
-	Skeleton,
-	Text,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { agentName } from "@/modules/chat/stores/providers";
@@ -58,20 +57,32 @@ export function PreviewsView(props: { project: string; onBack: () => void }): JS
 	const [revision, setRevision] = createSignal(0);
 	const [starting, setStarting] = createSignal<number | null>(null);
 
+	let identity = "";
 	createEffect(
-		() => [auth.token(), props.project, revision()] as const,
-		([token, project]) => {
+		() => [auth.token(), props.project, scope(), revision()] as const,
+		([token, project, where]) => {
+			let current = true;
+			const target = JSON.stringify([token, project, where]);
+			if (target !== identity) {
+				identity = target;
+				setPreviews(null);
+				setStarting(null);
+			}
 			setError(null);
-			if (!token) return;
+			if (!token || !project) return;
 			void shipService.previews(token, project).then(
 				(next) => {
-					if (project === untrack(() => props.project)) setPreviews(next);
+					if (current) setPreviews(next);
 				},
 				(cause) => {
+					if (!current) return;
 					setPreviews(null);
 					setError(message(cause, "Could not read the previews"));
 				},
 			);
+			return () => {
+				current = false;
+			};
 		},
 	);
 
@@ -135,26 +146,21 @@ export function PreviewsView(props: { project: string; onBack: () => void }): JS
 	return (
 		<>
 			<ShellSlot name="crumb">Previews</ShellSlot>
-			<ShellSlot name="heading">
-				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						Previews
-					</Text>
-					<Text size="caption" tone="subtle" truncate>
-						{previews() ? `${live()} live` : "Ship"}
-					</Text>
-				</div>
-			</ShellSlot>
 			<ShellSlot name="leading">
 				<IconButton label="Ship" variant="secondary" shape="round" size="lg" onClick={props.onBack}>
 					<BackIcon />
 				</IconButton>
 			</ShellSlot>
 
-			<ShipPage>
+			<ShipPage operations>
 				<ShipHeading
+					context={`${props.project} / Ship`}
 					title="Previews"
-					meta={`One live link per open pull request${previews() ? ` · ${plural(previews()?.length ?? 0, "open pull request")}` : ""}`}
+					meta={
+						previews()
+							? `${plural(previews()?.length ?? 0, "open pull request")} · ${live()} ready`
+							: "Preview deployments for open pull requests"
+					}
 				/>
 				<Show when={error()}>
 					{(reason) => (
@@ -173,10 +179,7 @@ export function PreviewsView(props: { project: string; onBack: () => void }): JS
 					when={previews()}
 					fallback={
 						<Show when={!error()}>
-							<PreviewGrid>
-								<Skeleton class="h-72" />
-								<Skeleton class="h-72" />
-							</PreviewGrid>
+							<ScreenState kind="loading" title="Reading preview deployments" />
 						</Show>
 					}
 				>
@@ -205,7 +208,12 @@ export function PreviewsView(props: { project: string; onBack: () => void }): JS
 													<Show when={preview.state === "ready" && preview.url && !preview.thread}>
 														<Button
 															size="sm"
-															disabled={starting() !== null}
+															disabled={starting() !== null || !workspace.folders()[props.project]}
+															title={
+																workspace.folders()[props.project]
+																	? undefined
+																	: "Choose the project folder before starting a test"
+															}
 															onClick={() => void askToTest(preview)}
 														>
 															Ask an agent to test

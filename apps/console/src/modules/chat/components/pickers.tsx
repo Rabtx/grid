@@ -15,6 +15,7 @@ import {
 	ChevronDownIcon,
 	EffortSlider,
 	Icon,
+	IconButton,
 	type IconData,
 	ModelRow,
 	Popover,
@@ -41,6 +42,7 @@ import { favoritesStore } from "../stores/favorites";
 import type { ChatProvider, Choice } from "../types/chat.types";
 
 import "./mobile-chat.css";
+import "./desktop-thread.css";
 
 const MODE_ICONS: Record<ModeGlyph, IconData> = {
 	lock: LockKeyholeIcon,
@@ -212,6 +214,12 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 
 	return (
 		<div class="chat-model-sheet flex min-h-0 flex-col" data-long={long() ? "" : undefined}>
+			<header class="thread-model-heading hidden md:flex">
+				<h2>Agent and model</h2>
+				<IconButton size="xs" variant="bare" label="Close model picker" onClick={props.close}>
+					<CloseIcon />
+				</IconButton>
+			</header>
 			{/* The agent, while it can still change: named chips across the top. */}
 			<Show when={agentRow()}>
 				<div class="chat-providers border-stroke border-b px-2 pt-1 pb-2 md:pt-2">

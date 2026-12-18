@@ -6,7 +6,9 @@ import { initialFontSize } from "@/modules/terminal/lib/font-size";
 import { NO_MODIFIERS } from "@/modules/terminal/lib/keys";
 import { TerminalView } from "@/modules/terminal/components/terminal-view";
 import type { TerminalInfo } from "@/modules/terminal/types/terminal.types";
-import { Alert, Banner, Button, EmptyState, Spinner } from "@/kit";
+import { Banner, Button } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
+import type { ConnectionState } from "@/modules/terminal/lib/terminal-socket";
 import { TERMINALS_NOT_ALLOWED, useTerminalAccess } from "@/modules/workspaces";
 
 import { type ThreadPlace, threadTerminals } from "../stores/thread-terminals";
@@ -29,15 +31,15 @@ function ThreadTerminal(props: {
 	const auth = useAuth();
 	const [load, setLoad] = createSignal<Load>({ status: "loading" });
 	const [fontSize] = createSignal(initialFontSize());
-	const [exited, setExited] = createSignal(false);
+	const [connection, setConnection] = createSignal<ConnectionState>("connecting");
 	let started = false;
 
 	async function start(restart = false): Promise<void> {
 		const token = auth.token();
 		if (!token) return;
+		const current = load();
 		setLoad({ status: "loading" });
 		try {
-			const current = load();
 			const terminal = restart
 				? await threadTerminals.restart(
 						token,
@@ -45,7 +47,7 @@ function ThreadTerminal(props: {
 						current.status === "ready" ? current.terminal.id : null,
 					)
 				: await threadTerminals.ensure(token, props.place);
-			setExited(false);
+			setConnection("connecting");
 			setLoad({ status: "ready", terminal });
 			props.onTerminal?.(terminal);
 		} catch (cause) {
@@ -74,16 +76,18 @@ function ThreadTerminal(props: {
 					<Show
 						when={load().status === "error" ? (load() as { message: string }).message : null}
 						fallback={
-							<div class="grid flex-1 place-items-center">
-								<Spinner label="Opening the terminal" />
+							<div class="tool-pane-state">
+								<ScreenState kind="loading" variant="compact" title="Opening the terminal" />
 							</div>
 						}
 					>
 						{(message) => (
-							<div class="p-4">
-								<Alert
-									tone="danger"
-									title={message()}
+							<div class="tool-pane-state">
+								<ScreenState
+									kind="error"
+									variant="compact"
+									title="Could not open the terminal"
+									description={message()}
 									action={
 										<Button size="sm" onClick={() => void start()}>
 											Try again
@@ -97,7 +101,7 @@ function ThreadTerminal(props: {
 			>
 				{(terminal) => (
 					<>
-						<Show when={exited()}>
+						<Show when={connection() === "exited"}>
 							<Banner
 								tone="quiet"
 								action={
@@ -107,6 +111,13 @@ function ThreadTerminal(props: {
 								}
 							>
 								The shell ended.
+							</Banner>
+						</Show>
+						<Show when={connection() === "reconnecting" || connection() === "signed-out"}>
+							<Banner tone="quiet">
+								{connection() === "signed-out"
+									? "Sign in again to use this terminal."
+									: "Connection lost. Reconnecting to the terminal…"}
 							</Banner>
 						</Show>
 						<div class="relative min-h-0 flex-1">
@@ -120,7 +131,7 @@ function ThreadTerminal(props: {
 								onState={(state) => {
 									// An ended shell keeps its output to read; restarting is a choice. A terminal the
 									// runner no longer has (it restarted) is simply opened again.
-									setExited(state === "exited");
+									setConnection(state);
 									if (state === "gone") void start(true);
 								}}
 								onTitle={() => {}}
@@ -140,8 +151,12 @@ export function TerminalPane(props: Parameters<typeof ThreadTerminal>[0]): JSX.E
 		<Show
 			when={terminals()}
 			fallback={
-				<div class="flex flex-1 items-center justify-center p-6">
-					<EmptyState title="No terminal for your role" description={TERMINALS_NOT_ALLOWED} />
+				<div class="tool-pane-state">
+					<ScreenState
+						kind="empty"
+						title="No terminal for your role"
+						description={TERMINALS_NOT_ALLOWED}
+					/>
 				</div>
 			}
 		>

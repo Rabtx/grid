@@ -11,6 +11,10 @@ import { WorkspaceProvider } from "../context/workspace-context";
 
 import { FilesScreen } from "./files-screen";
 
+vi.mock("@/modules/workspaces", () => ({
+	useWorkspaces: () => ({ current: () => ({ slug: "acme", name: "Acme", role: "owner" }) }),
+}));
+
 const project = {
 	slug: "alpha",
 	name: "Alpha",

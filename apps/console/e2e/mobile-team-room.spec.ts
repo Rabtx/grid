@@ -92,6 +92,31 @@ async function room(page: Page, options: { viewer?: boolean; failFirstPost?: boo
 	return calls;
 }
 
+async function mockRecognition(page: Page) {
+	// No microphone or external transcription; feed the browser recogniser the same result
+	// object it would send after a person dictated this phrase and stopped.
+	await page.addInitScript(() => {
+		Object.defineProperty(window, "SpeechRecognition", {
+			value: class {
+				onresult?: (event: unknown) => void;
+				onend?: () => void;
+				start() {
+					this.onresult?.({
+						resultIndex: 0,
+						results: [{ isFinal: true, 0: { transcript: "check the layout" } }],
+					});
+				}
+				stop() {
+					this.onend?.();
+				}
+				abort() {
+					this.onend?.();
+				}
+			},
+		});
+	});
+}
+
 test.describe("team room on a phone", () => {
 	test.use({
 		colorScheme: "dark",
@@ -207,28 +232,7 @@ test.describe("team room on a phone", () => {
 	test("dictation stays in the composer, inserts at the caret and never posts by itself", async ({
 		page,
 	}) => {
-		// No microphone or external transcription; feed the browser recogniser the same result
-		// object it would send after a person dictated this phrase and stopped.
-		await page.addInitScript(() => {
-			Object.defineProperty(window, "SpeechRecognition", {
-				value: class {
-					onresult?: (event: unknown) => void;
-					onend?: () => void;
-					start() {
-						this.onresult?.({
-							resultIndex: 0,
-							results: [{ isFinal: true, 0: { transcript: "check the layout" } }],
-						});
-					}
-					stop() {
-						this.onend?.();
-					}
-					abort() {
-						this.onend?.();
-					}
-				},
-			});
-		});
+		await mockRecognition(page);
 		const calls = await room(page);
 		await page.goto("/studio/team/chat");
 		const chat = page.getByRole("region", { name: "Team chat" });
@@ -311,7 +315,10 @@ test.describe("team room on a phone", () => {
 	});
 });
 
-test("desktop room keeps visible controls and Enter sends", async ({ page }) => {
+test("desktop room keeps dictation inside the composer and Enter sends only the completed draft", async ({
+	page,
+}) => {
+	await mockRecognition(page);
 	const calls = await room(page);
 	await page.goto("/studio/team/chat");
 	const chat = page.getByRole("region", { name: "Team chat" });
@@ -319,9 +326,23 @@ test("desktop room keeps visible controls and Enter sends", async ({ page }) => 
 	await expect(chat.getByRole("button", { name: "Agent replies" })).toBeVisible();
 	const editor = chat.getByRole("textbox", { name: "Team message" });
 	await editor.fill("Desktop keyboard check");
+	await editor.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(8, 22));
+	const composer = chat.getByRole("form", { name: "Post to team chat" });
+	const mic = composer.getByRole("button", { name: "Voice input", exact: true });
+	await expect(mic).toBeVisible();
+	await expect(page.getByRole("button", { name: "Voice input", exact: true })).toHaveCount(1);
+	const send = composer.getByRole("button", { name: "Send", exact: true });
+	const [voiceBox, sendBox] = await Promise.all([mic.boundingBox(), send.boundingBox()]);
+	expect(voiceBox && sendBox && voiceBox.x + voiceBox.width <= sendBox.x).toBe(true);
+	await mic.click();
+	await expect(composer.getByText("check the layout", { exact: true })).toBeVisible();
+	await expect(send).toBeDisabled();
+	await composer.getByRole("button", { name: "Stop voice input" }).click();
+	await expect(editor).toHaveValue("Desktop check the layout");
+	expect(calls).toEqual([]);
 	await editor.press("Enter");
 	await expect(
-		chat.getByRole("article").filter({ hasText: "Desktop keyboard check" }),
+		chat.getByRole("article").filter({ hasText: "Desktop check the layout" }),
 	).toBeVisible();
 	expect(calls).toHaveLength(1);
 });

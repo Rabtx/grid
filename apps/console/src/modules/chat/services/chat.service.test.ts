@@ -128,3 +128,50 @@ it("cancels in-flight upload when aborted", async () => {
 		chatService.uploadOne("token", "sess-1", file, "", { signal: controller.signal }),
 	).rejects.toThrow();
 });
+
+it.each([
+	{ success: true, data: { user: { id: "u1" } } },
+	{ data: null },
+	{ data: [null] },
+	{
+		data: [
+			{ id: "a", title: "Missing sort date" },
+			{ id: "b", title: "Also missing" },
+		],
+	},
+])(
+	"rejects a malformed successful thread list so the existing project can show its recovery state",
+	async (body) => {
+		vi.stubGlobal("window", { location: { origin: "http://grid" } });
+		vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(body)));
+		await expect(chatService.sessionsPage("token", "demo")).rejects.toThrow(
+			"The runner returned an invalid thread list.",
+		);
+	},
+);
+
+it("keeps a valid empty page distinct from an invalid payload and preserves a scoped page's cursor", async () => {
+	vi.stubGlobal("window", { location: { origin: "http://grid" } });
+	const thread = {
+		id: "one",
+		project: "demo",
+		title: "First review",
+		updatedAt: "2026-01-01T00:00:00Z",
+	};
+	const fetcher = vi
+		.fn()
+		.mockResolvedValueOnce(Response.json({ data: [], total: 0, nextCursor: null }))
+		.mockResolvedValueOnce(Response.json({ data: [thread], total: 7, nextCursor: "opaque next" }));
+	vi.stubGlobal("fetch", fetcher);
+	await expect(chatService.sessionsPage("token", "demo")).resolves.toEqual({
+		sessions: [],
+		total: 0,
+		nextCursor: null,
+	});
+	await expect(
+		chatService.sessionsPage("token", "demo", "/env/dev", 20, "earlier"),
+	).resolves.toEqual({ sessions: [thread], total: 7, nextCursor: "opaque next" });
+	expect(fetcher.mock.calls[1][0]).toBe(
+		"http://grid/runner/env/dev/chat/sessions?project=demo&limit=20&cursor=earlier",
+	);
+});

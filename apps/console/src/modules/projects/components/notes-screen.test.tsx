@@ -1,4 +1,4 @@
-import { createRouter, memoryHistory, useLocation } from "@solidjs/router";
+import { createRouter, memoryHistory, useLocation, useNavigate } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import type { JSX } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,10 @@ import { WorkspaceProvider } from "../context/workspace-context";
 import type { Note } from "../types/project.types";
 
 import { NotesScreen } from "./notes-screen";
+
+vi.mock("@/modules/workspaces", () => ({
+	useWorkspaces: () => ({ current: () => ({ slug: "acme", name: "Acme", role: "owner" }) }),
+}));
 
 const project = {
 	slug: "beta",
@@ -70,7 +74,9 @@ function button(root: ParentNode, label: string): HTMLButtonElement | undefined 
 }
 
 /** What the shell draws around the screen: the panel and its actions, the top bar's slots. */
+let visit: ReturnType<typeof useNavigate>;
 function ShellOutlet(): JSX.Element {
+	visit = useNavigate();
 	const shell = useShell();
 	const location = useLocation();
 	return (
@@ -89,6 +95,7 @@ describe("NotesScreen", () => {
 	let dispose: () => void;
 	let notes: Note[];
 	let posted: unknown;
+	let pendingCreate: Promise<void> | null;
 	let patches: { id: string; body: unknown }[];
 
 	function mount(path: string): void {
@@ -121,6 +128,7 @@ describe("NotesScreen", () => {
 	beforeEach(() => {
 		notes = [answer, rules, release];
 		posted = null;
+		pendingCreate = null;
 		patches = [];
 		vi.stubGlobal(
 			"fetch",
@@ -132,10 +140,14 @@ describe("NotesScreen", () => {
 						accessTokenExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
 						user: { id: "u1", email: "person@example.com", username: "person" },
 					});
-				if (url.endsWith("/projects")) return json([project]);
+				if (url.endsWith("/projects"))
+					return json([project, { ...project, slug: "gamma", name: "Gamma" }]);
+				if (url.endsWith("/projects/gamma/notes"))
+					return json([{ ...rules, body: "# Gamma rules\n\nNot the Beta draft." }]);
 				if (url.endsWith("/projects/beta/notes")) {
 					if (init?.method === "POST") {
 						posted = JSON.parse(String(init.body));
+						if (pendingCreate) await pendingCreate;
 						const note: Note = {
 							...base,
 							id: "n9",
@@ -199,9 +211,7 @@ describe("NotesScreen", () => {
 	it("reads a note as a document: its title, tasks to tick, files as chips, and its thread", async () => {
 		mount("/notes/beta/n2");
 		await settle();
-		expect(container.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value).toBe(
-			"ETA rules",
-		);
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe("ETA rules");
 		expect(container.textContent).toContain("Sam · edited");
 		expect(container.textContent).toContain("Context for agents in Beta");
 		expect(
@@ -291,23 +301,77 @@ describe("NotesScreen", () => {
 		// Another note, then back: the new one opens again, not the one before it.
 		panel().querySelector<HTMLAnchorElement>('a[href="/notes/beta/n1"]')?.click();
 		await settle();
-		expect(container.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value).toBe(
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe(
 			"Use Hono for the API",
 		);
 		panel().querySelector<HTMLAnchorElement>('a[href="/notes/beta/n9"]')?.click();
 		await settle();
-		expect(container.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value).toBe(
-			"Keep Postgres",
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe("Keep Postgres");
+	});
+
+	it("keeps an unfinished edit in its original project when switching directly to another project's note", async () => {
+		mount("/notes/beta/n2");
+		await settle();
+		button(container, "Edit note")?.click();
+		await settle();
+		const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Note"]');
+		expect(box).not.toBeNull();
+		if (!box) throw new Error("Editor missing");
+		box.value = "Keep this draft in Beta.";
+		box.dispatchEvent(new Event("input", { bubbles: true }));
+		visit("/notes/gamma/n2");
+		await vi.waitFor(() =>
+			expect(patches).toContainEqual({
+				id: "n2",
+				body: { body: "# ETA rules\n\nKeep this draft in Beta." },
+			}),
 		);
+		await settle();
+		expect(where()).toBe("/notes/gamma/n2");
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe("Gamma rules");
+		expect(container.textContent).not.toContain("Keep this draft in Beta.");
+		const calls = vi.mocked(fetch).mock.calls;
+		expect(
+			calls.some(
+				([input, init]) =>
+					String(input).includes("/projects/gamma/notes/") && init?.method === "PATCH",
+			),
+		).toBe(false);
+	});
+
+	it("does not navigate back when a new note finishes saving after opening another project", async () => {
+		let releaseCreate: (() => void) | undefined;
+		pendingCreate = new Promise<void>((resolve) => {
+			releaseCreate = resolve;
+		});
+		mount("/notes/beta/new");
+		await settle();
+		const title = container.querySelector<HTMLInputElement>('input[aria-label="Title"]');
+		const box = container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Note"]');
+		if (!title || !box) throw new Error("New-note editor missing");
+		title.value = "Save in Beta";
+		title.dispatchEvent(new Event("input", { bubbles: true }));
+		box.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		try {
+			await vi.waitFor(() => expect(posted).toEqual({ body: "# Save in Beta" }));
+			visit("/notes/gamma/new");
+			await settle();
+		} finally {
+			releaseCreate?.();
+		}
+		await vi.waitFor(() =>
+			expect(notes.find((entry) => entry.id === "n9")?.body).toBe("# Save in Beta"),
+		);
+		await settle();
+		expect(where()).toBe("/notes/gamma/new");
+		expect(container.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value).toBe("");
 	});
 
 	it("opens a note from a link made before notes had their own address", async () => {
 		mount("/notes/beta?note=n3");
 		await settle();
 		expect(where()).toBe("/notes/beta/n3");
-		expect(container.querySelector<HTMLInputElement>('input[aria-label="Title"]')?.value).toBe(
-			"Release checklist",
-		);
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe("Release checklist");
 	});
 
 	it("finds notes by their words", async () => {

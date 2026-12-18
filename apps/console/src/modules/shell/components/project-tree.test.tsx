@@ -1,3 +1,4 @@
+import type * as RouterTypes from "@solidjs/router";
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import { createSignal, flush } from "solid-js";
@@ -16,7 +17,7 @@ const mockLoaded = createSignal<Record<string, boolean>>({});
 const mockNavigate = vi.fn();
 
 vi.mock("@solidjs/router", async () => {
-	const actual = await vi.importActual<typeof import("@solidjs/router")>("@solidjs/router");
+	const actual = await vi.importActual<typeof RouterTypes>("@solidjs/router");
 	return {
 		...actual,
 		useNavigate: () => mockNavigate,
@@ -29,9 +30,15 @@ vi.mock("@/modules/auth", () => ({
 	}),
 }));
 
+vi.mock("@/modules/workspaces", async (original) => ({
+	...(await original<Record<string, unknown>>()),
+	useProjectCreation: () => () => true,
+}));
+
 vi.mock("@/modules/projects", () => ({
 	useWorkspace: () => ({
 		projects: mockProjects[0],
+		projectProblem: () => null,
 		currentSlug: mockCurrentSlug[0],
 		folders: () => ({ "proj-1": "/path/proj-1" }),
 		projectHref: (slug: string) => `/chat/${slug}`,

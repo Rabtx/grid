@@ -463,20 +463,10 @@ function Room(props: {
 													title={date.toLocaleString()}
 													class="text-caption text-fg-subtle"
 												>
-													<span class="lg:hidden">
-														{date.toLocaleTimeString(undefined, {
-															hour: "numeric",
-															minute: "2-digit",
-														})}
-													</span>
-													<span class="max-lg:hidden">
-														{date.toLocaleString(undefined, {
-															month: "short",
-															day: "numeric",
-															hour: "numeric",
-															minute: "2-digit",
-														})}
-													</span>
+													{date.toLocaleTimeString(undefined, {
+														hour: "numeric",
+														minute: "2-digit",
+													})}
 												</time>
 												<Show when={!viewer()}>
 													<div

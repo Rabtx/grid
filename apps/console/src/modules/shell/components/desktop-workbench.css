@@ -1,0 +1,88 @@
+/* From Grid’s desktop breakpoint only. The same authorized destinations and contextual
+   panels stay mounted in the active workspace. The phone dock/drawer do not inherit this. */
+@media (min-width:64rem){
+	[data-desktop-workbench]{--desk-canvas:var(--kit-surface);--desk-nav:color-mix(in srgb,var(--kit-fg) 3.5%,var(--kit-surface));background:var(--desk-nav);}
+	[data-desktop-workbench]>[data-desk-sidebar]{background:transparent;color:var(--kit-fg);min-block-size:0;}
+	[data-desktop-workbench] [data-desk-column]{inline-size:clamp(15.5rem,22vw,18rem);padding:0 .5rem 0 .4rem;}
+	[data-desktop-workbench]>[data-desk-work]{margin:.3rem .3rem .3rem 0;border:1px solid var(--kit-line);border-radius:calc(.78rem * var(--kit-radius-scale));background:var(--desk-canvas);overflow:hidden;}
+	[data-desktop-workbench] [data-desk-header]{min-height:3.05rem;height:auto;padding:.4rem 1rem;border-block-end:1px solid var(--kit-line);background:var(--desk-canvas);}
+	.desk-workbench{display:flex;min-block-size:0;block-size:100%;flex-direction:column;gap:.1rem;padding-inline:.2rem;}
+	.desk-workspace-head{display:flex;align-items:center;justify-content:space-between;gap:.25rem;min-block-size:3.5rem;padding:.35rem .25rem .2rem .55rem}
+	.desk-workspace-head>button:first-of-type{min-width:0;max-width:calc(100% - 2.4rem);flex-shrink:1;}
+	.desk-workspace-head>button:first-of-type span{font-size:.98rem;}
+	.desk-scroll{min-block-size:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--kit-line) transparent;flex:1 1 0;padding:0 .2rem .45rem;}
+	.desk-destinations,.desk-quick{display:grid;gap:.06rem;}
+	.desk-quick{padding-block:.13rem .35rem;}
+	.desk-command{display:flex;align-items:center;gap:.68rem;inline-size:100%;min-block-size:2rem;min-inline-size:0;border-radius:calc(.55rem * var(--kit-radius-scale));color:var(--kit-fg-muted);padding:.29rem .63rem;text-align:start;font-size:.875rem;line-height:1.32;text-decoration:none;}
+	.desk-command svg,.desk-settings svg{flex:none;inline-size:1rem;block-size:1rem;stroke-width:1.65;}
+	.desk-command>span:not(.desk-count){min-inline-size:0;overflow-wrap:anywhere;}
+	.desk-command:first-child,.desk-quick .desk-command{color:var(--kit-fg);}
+	.desk-command:hover,.desk-settings:hover,.desk-context-choice button:hover{background:color-mix(in srgb,var(--kit-fg) 5%,transparent);color:var(--kit-fg);}
+	.desk-command[aria-current=page],.desk-more-current{background:color-mix(in srgb,var(--kit-fg) 8%,transparent);color:var(--kit-fg);font-weight:600;}
+	.desk-count{margin-inline-start:auto;padding-inline:.4rem;border-radius:calc(1rem * var(--kit-radius-scale));background:var(--kit-surface);font-size:.73rem;font-variant-numeric:tabular-nums;}
+	.desk-group-title,.desk-context-choice button{font-size:.77rem;line-height:1.4;font-weight:580;color:var(--kit-fg-muted);}
+	.desk-group-title{margin:.75rem 0 .27rem;padding-inline:.63rem;}
+	.desk-context{padding-block-start:.43rem;}
+	.desk-group-head{display:flex;align-items:center;justify-content:space-between;gap:.25rem;min-height:2.25rem;padding-inline:.2rem;}
+	.desk-group-head .desk-group-title{margin:0;padding-inline:.42rem;}
+	.desk-context-choice{margin:0;padding:0;border:0;}
+	.desk-context-choice,.desk-panel-actions{display:flex;align-items:center;gap:.2rem;min-inline-size:0;}
+	.desk-context-choice button{padding:.26rem .44rem;min-inline-size:0;overflow-wrap:anywhere;border-radius:calc(.43rem * var(--kit-radius-scale));}
+	.desk-context-choice button[aria-pressed=true]{color:var(--kit-fg);background:color-mix(in srgb,var(--kit-fg) 7%,transparent);}
+	.desk-local-list{min-inline-size:0;padding-inline:.13rem;max-block-size:clamp(10rem,38dvh,25rem);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;}
+	.desk-recover{color:var(--kit-fg);text-decoration:underline;text-underline-offset:.18rem;}
+	.desk-workbench-foot{display:flex;flex-direction:column;gap:.23rem;flex:none;border-top:1px solid var(--kit-line);padding:.45rem .3rem .55rem;}
+	.desk-workbench-foot>a{max-width:100%;align-self:flex-start;margin-inline-start:.45rem;}
+	.desk-account{display:flex;align-items:center;min-width:0;gap:.4rem;}
+	.desk-account>button{min-width:0;flex:1;}
+	.desk-settings{display:inline-grid;flex:none;place-items:center;min-width:2.15rem;min-height:2.15rem;color:var(--kit-fg-muted);border-radius:calc(.55rem * var(--kit-radius-scale));}
+	@media(pointer:coarse){.desk-command,.desk-context-choice button,.desk-settings{min-block-size:44px;}}
+	@media(max-height:33rem){.desk-workspace-head{min-block-size:2.5rem}.desk-workbench-foot{padding-block:.2rem}}
+}
+
+@media (min-width:64rem){
+	/* Prefer the actual content title. The fallback belongs to the toolbar and is not
+	   itself a descendant of main, so the selector cannot hide its own only heading. */
+	[data-desktop-workbench]:has(> [data-desk-work] > main h1:not([hidden],[hidden] *,[aria-hidden="true"],[aria-hidden="true"] *,.lg\:hidden,.lg\:hidden *)) .desk-fallback-title{display:none;}
+	.desk-project-context{display:inline-flex;align-items:center;min-width:0;max-width:min(12vw,12rem);flex:none;gap:.5rem;padding-inline-end:.55rem;font-size:.8125rem;color:var(--kit-fg-muted);}
+	.desk-project-context>span:not(.sr-only){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+	.desk-project-context i{font-style:normal;opacity:.65;}
+}
+
+@media (min-width:64rem){
+	/* Today is an attention queue, not a wall of equally elevated cards. Actionable rows
+	   lead; recent and scheduled context remain alongside on wider windows. */
+	.desk-today{max-inline-size:86rem;align-self:center;gap:1.35rem;padding:clamp(1.25rem,2.5vw,2.4rem);}
+	.desk-today .phone-home-greeting{padding-block-end:1.25rem;border-block-end:1px solid var(--kit-line);}
+	.desk-today .phone-home-greeting h1{font-size:clamp(1.55rem,2.3vw,2.05rem);line-height:1.16;letter-spacing:-.025em;}
+	.desk-today > .grid{grid-template-columns:minmax(0,1fr) minmax(13rem,29%);gap:clamp(1.1rem,2.2vw,2.4rem);}
+	.desk-today > .grid > div{gap:1.8rem;}
+	.desk-today > .grid > div+div{padding-inline-start:clamp(.9rem,1.6vw,1.65rem);border-inline-start:1px solid var(--kit-line);}
+	.desk-today .surface-card{border:0;border-radius:0;box-shadow:none;background:transparent;}
+	.desk-today .surface-card > header{padding:.1rem .08rem .6rem;min-height:2.35rem;border-block-end:1px solid var(--kit-line);}
+	.desk-today .surface-card > header h2{font-size:1rem;font-weight:580;line-height:1.4;overflow-wrap:anywhere;white-space:normal;}
+	.desk-today .surface-card > div > div,.desk-today .surface-card .screen-state,.desk-today .surface-card > div > p{padding-inline:.15rem;}
+}
+
+
+/* The same tool list and pins as the phone launcher. On desktop the query comes first in
+   the tab order; compact labeled rows can be scanned and pinned with an ordinary click. */
+@media (min-width:64rem) {
+	[data-desktop-workbench] .phone-launcher { max-inline-size:62rem; padding:clamp(1.25rem,3vw,2.5rem); gap:1rem; }
+	.desk-tools-head h1 { color:var(--kit-fg); font-size:clamp(1.65rem,2.2vw,2.05rem); font-weight:590; line-height:1.15; letter-spacing:-.022em; }
+	.desk-tools-head p { margin-block-start:.4rem; font-size:.9375rem; line-height:1.5; color:var(--kit-fg-muted); }
+	[data-desktop-workbench] .phone-launcher .phone-search { width:100%; height:2.65rem; margin:0; padding:0 .25rem; border:1px solid var(--kit-line); border-radius:calc(.55rem * var(--kit-radius-scale)); }
+	[data-desktop-workbench] .phone-launcher .phone-search:focus-within { outline:2px solid var(--kit-fg-muted); outline-offset:2px; }
+	[data-desktop-workbench] .phone-launcher .phone-search input { text-align:start; font-size:.9375rem; }
+	[data-desktop-workbench] .phone-launcher-scroll { padding:0; }
+	[data-desktop-workbench] .phone-launcher-scroll>p { text-align:start; font-size:.875rem; line-height:1.5; }
+	[data-desktop-workbench] .phone-launcher-grid { gap:0 1.5rem; }
+	[data-desktop-workbench] .phone-launcher-grid>h2 { padding-block:.9rem .3rem; }
+	[data-desktop-workbench] .phone-launcher-tile { display:grid; grid-template-columns:1.3rem minmax(0,1fr) auto auto; align-items:center; gap:.6rem; min-block-size:3rem; padding:.4rem .55rem; border:0; border-block-end:1px solid var(--kit-line); border-radius:0; background:transparent; box-shadow:none; }
+	[data-desktop-workbench] .phone-launcher-tile:is(:hover,:focus-visible,[aria-pressed=true]) { background:color-mix(in srgb,var(--kit-fg) 7%,transparent); }
+	[data-desktop-workbench] .phone-launcher-label { grid-column:2; grid-row:1; font-size:.9375rem; font-weight:535; }
+	[data-desktop-workbench] .phone-launcher-tile>span:last-child { display:contents; }
+	[data-desktop-workbench] .phone-launcher-icon { grid-column:1; grid-row:1; }
+	[data-desktop-workbench] .phone-launcher-icon svg { inline-size:1rem; block-size:1rem; }
+	[data-desktop-workbench] .phone-launcher-tile .ml-auto svg { inline-size:.86rem; block-size:.86rem; }
+}

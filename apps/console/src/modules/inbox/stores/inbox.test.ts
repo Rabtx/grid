@@ -14,6 +14,11 @@ function hold<T>(): Held<T> {
 
 const lists: Held<InboxView>[] = [];
 const counts: Held<{ unread: number }>[] = [];
+const sources = [""];
+const remove = vi.fn(async (_token: string, _payload: unknown, _scope: string) => ({
+	removed: 1,
+	unread: 0,
+}));
 
 vi.mock("../services/inbox.service", () => ({
 	inboxService: {
@@ -28,10 +33,11 @@ vi.mock("../services/inbox.service", () => ({
 			return held.promise;
 		},
 		read: () => Promise.resolve({ changed: 1, unread: 0 }),
+		remove: (token: string, body: unknown, scope: string) => remove(token, body, scope),
 	},
 }));
 
-vi.mock("@/modules/environments", () => ({ placementsStore: { scopes: () => [""] } }));
+vi.mock("@/modules/environments", () => ({ placementsStore: { scopes: () => sources } }));
 
 const { inboxStore } = await import("./inbox");
 
@@ -60,6 +66,8 @@ async function settle(): Promise<void> {
 afterEach(() => {
 	lists.length = 0;
 	counts.length = 0;
+	sources.splice(0, sources.length, "");
+	remove.mockClear();
 });
 
 describe("inboxStore", () => {
@@ -95,5 +103,32 @@ describe("inboxStore", () => {
 		await counting;
 		await settle();
 		expect(inboxStore.unread()).toBe(2);
+	});
+	it("contacts only the machine supplying a selected row; a rejected delete keeps that row", async () => {
+		sources.push("/env/lab");
+		const loading = inboxStore.load("token", true);
+		lists[0]?.resolve(view([item({ id: "on-local" })]));
+		lists[1]?.resolve(view([item({ id: "on-lab" })]));
+		await loading;
+		remove.mockRejectedValueOnce(new Error("unavailable"));
+		const failure = expect(inboxStore.remove("token", ["on-lab"])).rejects.toThrow(
+			"Delete did not finish",
+		);
+		await settle();
+		counts.forEach((reply) => reply.resolve({ unread: 1 }));
+		await failure;
+		expect(remove).toHaveBeenCalledExactlyOnceWith("token", { ids: ["on-lab"] }, "/env/lab");
+		expect(inboxStore.items().map((row) => row.id)).toContain("on-lab");
+	});
+	it("refuses to delete an ambiguous row id seen on two machines", async () => {
+		sources.push("/env/lab");
+		const loading = inboxStore.load("token", true);
+		lists[0]?.resolve(view([item({ id: "reused" })]));
+		lists[1]?.resolve(view([item({ id: "reused" })]));
+		await loading;
+		await expect(inboxStore.remove("token", ["reused"])).rejects.toThrow(
+			"identify this item's source",
+		);
+		expect(remove).not.toHaveBeenCalled();
 	});
 });

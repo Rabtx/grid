@@ -13,6 +13,8 @@ import { BrandLogo, BrandMark } from "./brand";
 export function AppFrame(props: {
 	/** The desktop icon rail (the Figma Grid/Sidebar/Rail); phones have a dock and a drawer. */
 	rail?: JSX.Element;
+	/** Single named desktop workspace beside the active work; never applies to a phone. */
+	workbench?: boolean;
 	/** The desktop panel beside the rail; folded away when the person hides it. */
 	sidebar?: JSX.Element;
 	header: JSX.Element;
@@ -124,19 +126,27 @@ export function AppFrame(props: {
 				</div>
 			}
 		>
-			<div class="backdrop-app flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface text-fg">
+			<div
+				data-desktop-workbench={props.workbench ? "" : undefined}
+				class="backdrop-app flex h-[var(--app-height,100dvh)] overflow-hidden bg-surface text-fg"
+			>
 				{/* Rail and panel are one surface (a breath of ink over the app), with no line between. */}
 				<Show when={props.rail || props.sidebar}>
-					<div class="backdrop-sidebar rule-fade-r hidden shrink-0 bg-fill lg:flex">
+					<div
+						data-desk-sidebar
+						class="backdrop-sidebar rule-fade-r hidden shrink-0 bg-fill lg:flex"
+					>
 						<Show when={props.rail}>
 							<div class="w-12 shrink-0 rail-labels:w-17">{props.rail}</div>
 						</Show>
 						<Show when={props.sidebar}>
-							<aside class="w-55 shrink-0">{props.sidebar}</aside>
+							<aside data-desk-column class="w-55 shrink-0">
+								{props.sidebar}
+							</aside>
 						</Show>
 					</div>
 				</Show>
-				<div class="flex min-w-0 flex-1 flex-col">
+				<div data-desk-work class="flex min-w-0 flex-1 flex-col">
 					{props.header}
 					{main}
 					{props.footer}
@@ -164,8 +174,8 @@ export function CanvasCorner(props: { side: "start" | "end"; children: JSX.Eleme
  */
 export function AuthFrame(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="phone-entry flex min-h-dvh flex-col bg-surface-sunken pt-safe text-fg">
-			<header class="mx-auto flex min-h-16 w-full max-w-xl items-center justify-between gap-4 px-5 py-3 md:hidden">
+		<div class="phone-entry desk-entry flex min-h-dvh flex-col bg-surface-sunken pt-safe text-fg">
+			<header class="desk-entry-bar mx-auto flex min-h-16 w-full max-w-xl items-center justify-between gap-4 px-5 py-3">
 				<BrandLogo />
 				<span
 					class="phone-plate phone-pill min-w-0 max-w-60 truncate px-3 py-1.5 text-caption text-fg-muted"
@@ -178,9 +188,6 @@ export function AuthFrame(props: { children: JSX.Element }): JSX.Element {
 			<main class="mx-auto flex w-full min-w-0 max-w-xl flex-1 flex-col justify-end pt-4 md:max-w-none md:items-center md:justify-center md:p-6">
 				{props.children}
 			</main>
-			<footer class="hidden pb-6 text-center text-caption text-fg-muted md:block">
-				{window.location.host}
-			</footer>
 		</div>
 	);
 }
@@ -206,7 +213,7 @@ export function AuthHead(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	return (
-		<div class="flex flex-col items-start gap-6 md:items-center md:text-center">
+		<div class="entry-form-heading flex flex-col items-start gap-6 md:items-center md:text-center">
 			<Show when={props.mark}>
 				<BrandMark class="hidden size-10 md:block" />
 			</Show>

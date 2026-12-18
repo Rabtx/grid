@@ -15,6 +15,8 @@ import {
 import { UsageRings } from "@/modules/chat/components/usage-rings";
 import { useWorkspace } from "@/modules/projects";
 
+import { useProjectCreation } from "@/modules/workspaces";
+
 import { useShell } from "../context/shell-context";
 
 import { ProjectTree } from "./project-tree";
@@ -76,6 +78,7 @@ function ProjectsBody(): JSX.Element {
 export function Sidebar(props: { projectsOnly?: boolean }): JSX.Element {
 	const shell = useShell();
 	const workspace = useWorkspace();
+	const canAdd = useProjectCreation();
 	const location = useLocation();
 	const navigate = useNavigate();
 	const newThread = () => {
@@ -105,7 +108,7 @@ export function Sidebar(props: { projectsOnly?: boolean }): JSX.Element {
 							</button>
 							{/* Adding a project belongs to the projects list, so it sits in the header that
 							    already names it rather than in a label the list no longer has. */}
-							<Show when={props.projectsOnly || !shell.panel()}>
+							<Show when={canAdd() && (props.projectsOnly || !shell.panel())}>
 								<button
 									type="button"
 									aria-label="Open a folder as a project"

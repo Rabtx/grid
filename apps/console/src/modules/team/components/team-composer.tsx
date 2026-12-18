@@ -2,12 +2,11 @@ import "./team-room.css";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, createUniqueId, onSettled, Show } from "solid-js";
 
-import { Alert, AtIcon, Button, ChatIcon, RoleMark, Select, SendIcon } from "@/kit";
+import { Alert, AtIcon, Button, ChatIcon, iconButton, RoleMark, Select, SendIcon } from "@/kit";
 import { useAuth } from "@/modules/auth";
 import { rolesStore } from "@/modules/chat/stores/roles";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { useWorkspace } from "@/modules/projects";
-import { useShell } from "@/modules/shell";
 import { dictation, insertIntoField, MicButton, registerDictationTarget } from "@/modules/voice";
 
 import { requestId } from "../lib/planning";
@@ -22,7 +21,6 @@ export function TeamComposer(props: {
 }): JSX.Element {
 	const auth = useAuth();
 	const workspace = useWorkspace();
-	const shell = useShell();
 	const voiceOwner = {};
 	const recipientHint = createUniqueId();
 	const speaking = () => dictation.owner() === voiceOwner;
@@ -50,8 +48,8 @@ export function TeamComposer(props: {
 		(!starting() || (props.canStart && !!slug() && !!target()));
 	let editor!: HTMLTextAreaElement;
 	let attempt: { payload: string; id: string } | undefined;
-	// On phones the existing Grid dictation control is part of the pill, not a floating
-	// button covering Send. Desktop keeps the ordinary focused-field voice control.
+	// The room owns its mic on both layouts. A floating global control would cover the
+	// edge of the desktop editor; the same target also receives the dictation shortcut.
 	const voiceTarget = {
 		label: "Team message",
 		owner: voiceOwner,
@@ -66,15 +64,7 @@ export function TeamComposer(props: {
 			if (event.key === "Tab") setPointerEntry(false);
 		};
 		document.addEventListener("keydown", keyboardEntry, true);
-		const unregister = registerDictationTarget(editor, {
-			...voiceTarget,
-			get floatingMic() {
-				return shell.desktop();
-			},
-			get owner() {
-				return shell.desktop() ? undefined : voiceOwner;
-			},
-		});
+		const unregister = registerDictationTarget(editor, voiceTarget);
 		return () => {
 			unregister();
 			document.removeEventListener("keydown", keyboardEntry, true);
@@ -148,7 +138,7 @@ export function TeamComposer(props: {
 					if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setWriting(false);
 				}}
 				data-compact={!text() && !target() && !props.selection && !speaking() ? "" : undefined}
-				class="team-room-compose surface-card max-lg:phone-card flex min-w-0 flex-col gap-2 p-2 lg:focus-within:ring-1 lg:focus-within:ring-accent"
+				class="team-room-compose surface-card max-lg:phone-card flex min-w-0 flex-col gap-2 p-2"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void send();
@@ -175,7 +165,7 @@ export function TeamComposer(props: {
 					aria-label="Team message"
 					placeholder={starting() ? "What should the agent work on?" : "Message the team…"}
 					aria-describedby={target() ? recipientHint : undefined}
-					class="min-w-0 max-h-40 min-h-11 w-full resize-none bg-transparent px-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle lg:min-h-12 lg:resize-y lg:pr-14 lg:text-body xl:pr-2"
+					class="min-w-0 max-h-40 min-h-11 w-full resize-none bg-transparent px-2 pt-1 text-field text-fg outline-none placeholder:text-fg-subtle lg:min-h-12 lg:resize-y lg:text-body"
 					onPointerDown={() => setPointerEntry(true)}
 					onFocus={() => setWriting(true)}
 					onInput={(event) => setText(event.currentTarget.value)}
@@ -196,7 +186,7 @@ export function TeamComposer(props: {
 						To {team().find((item) => item.id === target())?.name ?? target()}
 					</span>
 				</Show>
-				<div class="team-room-tools flex min-w-0 flex-wrap items-center gap-2 lg:pr-14 xl:pr-0">
+				<div class="team-room-tools flex min-w-0 flex-wrap items-center gap-2">
 					<Show when={!(props.canStart && team().length)}>
 						<span aria-hidden="true" class="team-room-no-recipient hidden">
 							<ChatIcon />
@@ -243,12 +233,10 @@ export function TeamComposer(props: {
 					</Show>
 					<div class="team-room-end ml-auto flex shrink-0 items-center gap-1">
 						<Show when={!sending()}>
-							<span class={{ "lg:hidden": !speaking() }}>
-								<MicButton
-									class="team-room-mic phone-pill phone-glyph focus-ring grid size-11 place-items-center text-fg aria-pressed:text-danger"
-									target={() => voiceTarget}
-								/>
-							</span>
+							<MicButton
+								class={`${iconButton({ variant: "bare", size: "sm" })} team-room-mic phone-pill phone-glyph max-lg:text-fg aria-pressed:text-danger`}
+								target={() => voiceTarget}
+							/>
 						</Show>
 						<Button
 							type="submit"

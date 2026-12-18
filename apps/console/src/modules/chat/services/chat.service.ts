@@ -504,10 +504,29 @@ export const chatService = {
 			{},
 			scope,
 		);
+		// A successful HTTP status doesn't make this a thread list. In particular,
+		// don't erase a cached queue or make a broken machine look like a new project.
+		const rows = body?.data;
+		if (
+			!Array.isArray(rows) ||
+			!rows.every(
+				(row) =>
+					row &&
+					typeof row.id === "string" &&
+					typeof row.title === "string" &&
+					typeof row.project === "string" &&
+					typeof row.updatedAt === "string",
+			)
+		) {
+			throw new Error("The runner returned an invalid thread list.");
+		}
 		return {
-			sessions: body?.data ?? [],
-			nextCursor: body?.nextCursor ?? null,
-			total: body?.total ?? 0,
+			sessions: rows,
+			nextCursor: typeof body?.nextCursor === "string" ? body.nextCursor : null,
+			total:
+				typeof body?.total === "number" && Number.isSafeInteger(body.total) && body.total >= 0
+					? body.total
+					: rows.length,
 		};
 	},
 	create: (

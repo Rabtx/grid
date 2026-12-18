@@ -37,3 +37,18 @@
 	.phone-entry .entry-progress {gap:.55rem .8rem;}
 	@media (max-height:32rem) {.phone-entry > main {padding-block-start:.25rem;}}
 }
+
+/* Sign-in, setup and connector returns belong to the same Grid instance. Keep its origin
+   next to its name instead of stranding a bare hostname below a floating form. */
+@media (min-width:48rem) {
+	.desk-entry { background:var(--kit-surface); }
+	.desk-entry .desk-entry-bar { max-inline-size:none; min-block-size:3.55rem; border-block-end:1px solid var(--kit-line); padding-inline:clamp(1.25rem,3vw,2.75rem); }
+	.desk-entry .desk-entry-bar > span { color:var(--kit-fg-muted); font-size:.8125rem; }
+	.desk-entry > main { justify-content:safe center; padding-block:clamp(2rem,8dvh,5rem); }
+	.desk-entry .surface-auth { gap:1.4rem; max-inline-size:31rem; padding:clamp(1.75rem,3vw,2.65rem); border:1px solid var(--kit-line); border-radius:var(--radius-control-lg, .875rem); background:var(--kit-surface); box-shadow:0 4px 20px color-mix(in srgb,var(--kit-fg) 3%,transparent); }
+	.desk-entry .surface-auth:has(.entry-progress) { max-inline-size:34rem; }
+	.desk-entry .entry-form-heading { align-items:flex-start; text-align:start; gap:.6rem; }
+	.desk-entry .entry-form-heading > svg { display:none; }
+	.desk-entry .surface-auth h1 { font-size:1.55rem; line-height:1.16; letter-spacing:-.024em; }
+	.desk-entry .surface-auth h1 + p { font-size:.925rem; line-height:1.45; }
+}

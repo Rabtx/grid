@@ -6,7 +6,6 @@ import {
 	AgentLogo,
 	Avatar,
 	Button,
-	EmptyState,
 	IconButton,
 	Menu,
 	MoreIcon,
@@ -14,7 +13,6 @@ import {
 	PullGroupLabel,
 	PullListRow,
 	PullPanelRow,
-	PullRequestIcon,
 	RestoreIcon,
 	Segmented,
 	SparklesIcon,
@@ -22,6 +20,7 @@ import {
 	TextLink,
 } from "@/kit";
 import "@/kit/delivery-mobile.css";
+import "@/kit/delivery-desktop.css";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
@@ -76,8 +75,9 @@ export function PullsScreen(): JSX.Element {
 	const state = (): PullState =>
 		STATES.some((option) => option.value === search.state) ? (search.state as PullState) : "open";
 	const scope = () => placementsStore.scopeOf(slug());
+	const lens = () => (state() === "open" ? "" : `?state=${state()}`);
 	const href = (pull: number, view?: "changes") =>
-		workspaceHref(`/pulls/${slug()}/${pull}${view ? `/${view}` : ""}`);
+		workspaceHref(`/pulls/${slug()}/${pull}${view ? `/${view}` : ""}${lens()}`);
 
 	// Links from before each pull request had its own address (`?pr=12`) land on it.
 	createEffect(
@@ -89,6 +89,7 @@ export function PullsScreen(): JSX.Element {
 
 	const [open, setOpen] = createSignal<PullSummary[] | null>(null);
 	const [waiting, setWaiting] = createSignal<Set<number>>(new Set());
+	const [reviewQueueUnavailable, setReviewQueueUnavailable] = createSignal(false);
 	const [others, setOthers] = createSignal<PullSummary[] | null>(null);
 	const [openError, setOpenError] = createSignal<string | null>(null);
 	const [otherError, setOtherError] = createSignal<string | null>(null);
@@ -117,6 +118,7 @@ export function PullsScreen(): JSX.Element {
 			if (openScope !== key) {
 				setOpen(null);
 				setWaiting(new Set<number>());
+				setReviewQueueUnavailable(false);
 				openScope = key;
 			}
 			setOpenError(null);
@@ -127,10 +129,11 @@ export function PullsScreen(): JSX.Element {
 			}
 			void Promise.all([
 				pullsService.list(token, project, "open", "open", limit),
-				pullsService.list(token, project, "review", "open", limit).catch(() => [] as PullSummary[]),
+				pullsService.list(token, project, "review", "open", limit).catch(() => null),
 			]).then(
 				([all, review]) => {
 					if (request !== openRequest || project !== untrack(slug)) return;
+					setReviewQueueUnavailable(review === null);
 					setWaiting(new Set((review ?? []).map((pull) => pull.number)));
 					setOpen(all ?? []);
 				},
@@ -276,9 +279,27 @@ export function PullsScreen(): JSX.Element {
 		</Show>
 	);
 
+	const reviewQueueStatus = () => (
+		<Show when={state() === "open" && !error() && reviewQueueUnavailable()}>
+			<ScreenState
+				kind="error"
+				variant="compact"
+				title="Review assignments unavailable"
+				description="All open pull requests are listed below."
+				action={
+					<Button size="sm" onClick={() => setRevision((n) => n + 1)}>
+						Retry assignments
+					</Button>
+				}
+			/>
+		</Show>
+	);
+
 	const loading = () => <ScreenState kind="loading" title="Loading pull requests" />;
 
-	const listing = () => !shell.desktop() && number() === null;
+	const queueOpen = () => shell.desktop() && number() === null;
+	const projectName = () =>
+		workspace.projects().find((item) => item.slug === slug())?.name || slug();
 	const openCount = () => open()?.length ?? 0;
 
 	return (
@@ -307,68 +328,79 @@ export function PullsScreen(): JSX.Element {
 						}))}
 					/>
 				</div>
-				{problem()}
 				<Show
-					when={state() === "open"}
+					when={!queueOpen()}
 					fallback={
-						<Show when={others()} fallback={<Show when={!error()}>{loading()}</Show>}>
-							{(list) => (
-								<Show when={!error()}>
-									<Show
-										when={list().length}
-										fallback={
-											<Text size="caption" tone="subtle" class="px-2 py-2">
-												{state() === "merged"
-													? "No merged pull requests."
-													: "No closed pull requests."}
-											</Text>
-										}
-									>
-										<PullGroupLabel>{state() === "merged" ? "Merged" : "Closed"}</PullGroupLabel>
-										{panelRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
-										<Show when={list().length >= othersLimit()}>
-											<div class="flex flex-col gap-1 p-2">
-												<Text size="caption" tone="subtle">
-													Showing latest {list().length} pull requests. More exist on GitHub.
-												</Text>
-												<Button
-													size="sm"
-													variant="ghost"
-													onClick={() => setOthersLimit((n) => n + 100)}
-												>
-													Load more
-												</Button>
-											</div>
-										</Show>
-									</Show>
-								</Show>
-							)}
-						</Show>
+						<div class="delivery-queue-guide">
+							<span class="delivery-context">{projectName()}</span>
+							<p>Choose a pull request to read its changes and checks.</p>
+						</div>
 					}
 				>
-					<Show when={open()} fallback={<Show when={!error()}>{loading()}</Show>}>
-						<Show when={needsYou().length}>
-							<PullGroupLabel>Needs your review</PullGroupLabel>
-							{panelRows(needsYou(), true)}
-						</Show>
-						<Show when={rest().length}>
-							<PullGroupLabel>Open</PullGroupLabel>
-							{panelRows(rest(), false)}
-						</Show>
-						<Show when={!error() && openCount() === 0}>
-							<Text size="caption" tone="subtle" class="px-2 py-2">
-								No open pull requests.
-							</Text>
-						</Show>
-						<Show when={open() && open()!.length >= openLimit()}>
-							<div class="flex flex-col gap-1 p-2">
-								<Text size="caption" tone="subtle">
-									Showing latest {open()!.length} pull requests. More exist on GitHub.
+					{problem()}
+					{reviewQueueStatus()}
+					<Show
+						when={state() === "open"}
+						fallback={
+							<Show when={others()} fallback={<Show when={!error()}>{loading()}</Show>}>
+								{(list) => (
+									<Show when={!error()}>
+										<Show
+											when={list().length}
+											fallback={
+												<Text size="caption" tone="subtle" class="px-2 py-2">
+													{state() === "merged"
+														? "No merged pull requests."
+														: "No closed pull requests."}
+												</Text>
+											}
+										>
+											<PullGroupLabel>{state() === "merged" ? "Merged" : "Closed"}</PullGroupLabel>
+											{panelRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
+											<Show when={list().length >= othersLimit()}>
+												<div class="flex flex-col gap-1 p-2">
+													<Text size="caption" tone="subtle">
+														Showing latest {list().length} pull requests. More exist on GitHub.
+													</Text>
+													<Button
+														size="sm"
+														variant="ghost"
+														onClick={() => setOthersLimit((n) => n + 100)}
+													>
+														Load more
+													</Button>
+												</div>
+											</Show>
+										</Show>
+									</Show>
+								)}
+							</Show>
+						}
+					>
+						<Show when={open()} fallback={<Show when={!error()}>{loading()}</Show>}>
+							<Show when={needsYou().length}>
+								<PullGroupLabel>Needs your review</PullGroupLabel>
+								{panelRows(needsYou(), true)}
+							</Show>
+							<Show when={rest().length}>
+								<PullGroupLabel>Open</PullGroupLabel>
+								{panelRows(rest(), false)}
+							</Show>
+							<Show when={!error() && openCount() === 0}>
+								<Text size="caption" tone="subtle" class="px-2 py-2">
+									No open pull requests.
 								</Text>
-								<Button size="sm" variant="ghost" onClick={() => setOpenLimit((n) => n + 100)}>
-									Load more
-								</Button>
-							</div>
+							</Show>
+							<Show when={open() && open()!.length >= openLimit()}>
+								<div class="flex flex-col gap-1 p-2">
+									<Text size="caption" tone="subtle">
+										Showing latest {open()!.length} pull requests. More exist on GitHub.
+									</Text>
+									<Button size="sm" variant="ghost" onClick={() => setOpenLimit((n) => n + 100)}>
+										Load more
+									</Button>
+								</div>
+							</Show>
 						</Show>
 					</Show>
 				</Show>
@@ -376,51 +408,43 @@ export function PullsScreen(): JSX.Element {
 
 			<Show
 				when={number()}
+				keyed
 				fallback={
-					<Show
-						when={listing()}
-						fallback={
-							<div class="grid min-h-0 flex-1 place-items-center p-4">
-								<Show when={!error()} fallback={problem()}>
-									<EmptyState
-										icon={<PullRequestIcon size="md" />}
-										title="Open a pull request"
-										description="Its description, history, checks and changes show here."
-									/>
+					<div class="project-pulls project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
+						<header class="delivery-page-title delivery-pulls-title">
+							<div>
+								<span class="delivery-context hidden lg:block">{projectName()}</span>
+								<h1>Pull requests</h1>
+								<Show when={state() === "open" ? open() : others()}>
+									{(items) => (
+										<p>
+											{state() === "open" && needsYou().length
+												? `${needsYou().length} to review · `
+												: ""}
+											{items().length} {state()}
+										</p>
+									)}
 								</Show>
 							</div>
-						}
-					>
-						{/* Phones: Open, Merged and Closed, what waits on you first. */}
-						<div class="project-pulls project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
-							<header class="delivery-page-title delivery-pulls-title">
-								<div>
-									<h1>Pull requests</h1>
-									<Show when={open()}>
-										<p>
-											{needsYou().length ? `${needsYou().length} to review · ` : ""}
-											{openCount()} open
-										</p>
-									</Show>
-								</div>
-								<Menu
-									label="Pull request options"
-									title="Pull request options"
-									trigger={<MoreIcon />}
-									triggerClass={iconButton({ size: "lg", shape: "round" })}
-									groups={[
-										{
-											items: [
-												{ id: "review", label: "Review agent" },
-												{ id: "refresh", label: "Refresh" },
-											],
-										},
-									]}
-									onSelect={(id) =>
-										id === "review" ? setReviewAgent(true) : setRevision((n) => n + 1)
-									}
-								/>
-							</header>
+							<Menu
+								label="Pull request options"
+								title="Pull request options"
+								trigger={<MoreIcon />}
+								triggerClass={iconButton({ size: "lg", shape: "round" })}
+								groups={[
+									{
+										items: [
+											{ id: "review", label: "Review agent" },
+											{ id: "refresh", label: "Refresh" },
+										],
+									},
+								]}
+								onSelect={(id) =>
+									id === "review" ? setReviewAgent(true) : setRevision((n) => n + 1)
+								}
+							/>
+						</header>
+						<Show when={!shell.desktop() || shell.collapsed()}>
 							<Segmented<PullState>
 								block
 								label="Which pull requests"
@@ -432,75 +456,76 @@ export function PullsScreen(): JSX.Element {
 									countTone: "quiet" as const,
 								}))}
 							/>
-							{problem()}
-							<Show
-								when={state() === "open"}
-								fallback={
-									<Show when={others()} fallback={<Show when={!error()}>{loading()}</Show>}>
-										{(list) => (
-											<Show when={!error()}>
-												<Show
-													when={list().length}
-													fallback={
-														<ScreenState
-															kind="empty"
-															title={state() === "merged" ? "Nothing merged yet" : "Nothing closed"}
-														/>
-													}
-												>
-													<div class="flex flex-col pt-2">
-														{listRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
+						</Show>
+						{problem()}
+						{reviewQueueStatus()}
+						<Show
+							when={state() === "open"}
+							fallback={
+								<Show when={others()} fallback={<Show when={!error()}>{loading()}</Show>}>
+									{(list) => (
+										<Show when={!error()}>
+											<Show
+												when={list().length}
+												fallback={
+													<ScreenState
+														kind="empty"
+														title={state() === "merged" ? "Nothing merged yet" : "Nothing closed"}
+													/>
+												}
+											>
+												<div class="flex flex-col pt-2">
+													{listRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
+												</div>
+												<Show when={list().length >= othersLimit()}>
+													<div class="flex flex-col items-center gap-1 pt-4 pb-2">
+														<Text size="caption" tone="subtle">
+															Showing latest {list().length} pull requests. More exist on GitHub.
+														</Text>
+														<Button
+															size="sm"
+															variant="secondary"
+															onClick={() => setOthersLimit((n) => n + 100)}
+														>
+															Load more
+														</Button>
 													</div>
-													<Show when={list().length >= othersLimit()}>
-														<div class="flex flex-col items-center gap-1 pt-4 pb-2">
-															<Text size="caption" tone="subtle">
-																Showing latest {list().length} pull requests. More exist on GitHub.
-															</Text>
-															<Button
-																size="sm"
-																variant="secondary"
-																onClick={() => setOthersLimit((n) => n + 100)}
-															>
-																Load more
-															</Button>
-														</div>
-													</Show>
 												</Show>
 											</Show>
-										)}
-									</Show>
-								}
-							>
-								<Show when={open()} fallback={<Show when={!error()}>{loading()}</Show>}>
-									<Show when={needsYou().length}>
-										<PullGroupLabel phone>Needs your review</PullGroupLabel>
-										{listRows(needsYou(), true)}
-									</Show>
-									<Show when={rest().length}>
-										<PullGroupLabel phone>Open</PullGroupLabel>
-										{listRows(rest(), false)}
-									</Show>
-									<Show when={!error() && openCount() === 0}>
-										<ScreenState kind="empty" title="No open pull requests" />
-									</Show>
-									<Show when={open() && open()!.length >= openLimit()}>
-										<div class="flex flex-col items-center gap-1 pt-4 pb-2">
-											<Text size="caption" tone="subtle">
-												Showing latest {open()!.length} pull requests. More exist on GitHub.
-											</Text>
-											<Button
-												size="sm"
-												variant="secondary"
-												onClick={() => setOpenLimit((n) => n + 100)}
-											>
-												Load more
-											</Button>
-										</div>
-									</Show>
+										</Show>
+									)}
+								</Show>
+							}
+						>
+							<Show when={open()} fallback={<Show when={!error()}>{loading()}</Show>}>
+								<Show when={needsYou().length}>
+									<PullGroupLabel phone>Needs your review</PullGroupLabel>
+									{listRows(needsYou(), true)}
+								</Show>
+								<Show when={rest().length}>
+									<PullGroupLabel phone>Open</PullGroupLabel>
+									{listRows(rest(), false)}
+								</Show>
+								<Show when={!error() && openCount() === 0}>
+									<ScreenState kind="empty" title="No open pull requests" />
+								</Show>
+								<Show when={open() && open()!.length >= openLimit()}>
+									<div class="flex flex-col items-center gap-1 pt-4 pb-2">
+										<Text size="caption" tone="subtle">
+											Showing latest {open()!.length} pull requests. More exist on GitHub.
+										</Text>
+										<Button
+											size="sm"
+											variant="secondary"
+											onClick={() => setOpenLimit((n) => n + 100)}
+										>
+											Load more
+										</Button>
+									</div>
 								</Show>
 							</Show>
-						</div>
-					</Show>
+						</Show>
+					</div>
 				}
 			>
 				{(pull) => (
@@ -509,17 +534,19 @@ export function PullsScreen(): JSX.Element {
 						fallback={
 							<PullDocument
 								project={slug()}
-								number={pull()}
-								changesHref={href(pull(), "changes")}
-								onBack={() => navigate(`/pulls/${slug()}`)}
+								number={pull}
+								changesHref={href(pull, "changes")}
+								queueHref={workspaceHref(`/pulls/${slug()}${lens()}`)}
+								onBack={() => navigate(`/pulls/${slug()}${lens()}`)}
 								onChanged={() => setRevision((n) => n + 1)}
 							/>
 						}
 					>
 						<PullChanges
+							documentHref={href(pull)}
 							project={slug()}
-							number={pull()}
-							onBack={() => navigate(href(pull()))}
+							number={pull}
+							onBack={() => navigate(href(pull))}
 							onChanged={() => setRevision((n) => n + 1)}
 						/>
 					</Show>

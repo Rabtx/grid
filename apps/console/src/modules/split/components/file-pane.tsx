@@ -5,8 +5,9 @@ import { useAuth } from "@/modules/auth";
 import { FileChange } from "@/modules/chat/components/transcript-view";
 import type { FileDiff } from "@/modules/chat/types/chat.types";
 import { filesService } from "@/modules/projects";
-import { Alert, CodeView, EmptyState, FileIcon, Skeleton, Stack } from "@/kit";
+import { Button, CodeView, EmptyState, FileIcon, Stack } from "@/kit";
 
+import { ScreenState } from "@/kit/screen-state";
 import { insideFolder } from "../lib/paths";
 
 type Read =
@@ -37,14 +38,21 @@ export function FilePane(props: {
 	const relative = () =>
 		props.folder && props.cwd === props.folder ? insideFolder(props.folder, props.path) : null;
 	let request = 0;
+	const [retry, setRetry] = createSignal(0);
+	let lastPath = "";
 
 	// Read while showing, and again after each edit the agent makes to it (one more diff).
 	createEffect(
-		() => [props.active, relative(), props.diffs.length] as const,
+		() => [props.active, relative(), props.diffs.length, props.project, retry()] as const,
 		([active, path]) => {
 			const token = auth.token();
-			if (!active || path === null || !token) return;
 			const current = ++request;
+			if (!active || path === null || !token) return;
+			const key = JSON.stringify([props.project, path]);
+			if (key !== lastPath) {
+				lastPath = key;
+				setRead({ status: "loading" });
+			}
 			void filesService.read(token, props.project, path).then(
 				(file) => {
 					if (current !== request) return;
@@ -94,20 +102,40 @@ export function FilePane(props: {
 						<Show
 							when={read().status === "loading"}
 							fallback={
-								<div class="p-3">
-									<Alert
-										tone={read().status === "error" ? "danger" : "accent"}
-										title={(read() as { message: string }).message}
+								<div class="tool-pane-state">
+									<ScreenState
+										kind={read().status === "error" ? "error" : "empty"}
+										variant="compact"
+										title={
+											read().status === "error" ? "Could not read the file" : "No text preview"
+										}
+										description={(read() as { message: string }).message}
+										action={
+											read().status === "error" ? (
+												<Button
+													size="sm"
+													onClick={() => {
+														setRead({ status: "loading" });
+														setRetry((n) => n + 1);
+													}}
+												>
+													Retry
+												</Button>
+											) : undefined
+										}
 									/>
-									{changes()}
+									<Show when={props.diffs.length}>{changes()}</Show>
 								</div>
 							}
 						>
-							<Stack gap={2} class="p-4">
-								<Skeleton class="h-3 w-2/3" />
-								<Skeleton class="h-3 w-1/2" />
-								<Skeleton class="h-3 w-3/4" />
-							</Stack>
+							<div class="tool-pane-state">
+								<ScreenState
+									kind="loading"
+									title="Loading file"
+									variant="compact"
+									description={props.path}
+								/>
+							</div>
 						</Show>
 					}
 				>

@@ -197,6 +197,7 @@ async function projectFixture(page: Page) {
 	});
 	return {
 		writes,
+		memoryTexts: () => memories.map((memory) => memory.text),
 		rejectSave: (value: boolean) => {
 			failSave = value;
 		},
@@ -233,8 +234,15 @@ test("mobile memory can add to a populated project, keeps errors in the sheet an
 	}
 	await page.setViewportSize({ width: 320, height: 640 });
 	await page.getByRole("button", { name: "Fixes", exact: true }).click();
-	await expect(page.getByText("Nothing like that")).toBeVisible();
-	await page.getByRole("button", { name: "All", exact: true }).click();
+	await expect(
+		page.getByRole("status").getByText("No matching memory", { exact: true }),
+	).toBeVisible();
+	await expect(page.getByRole("button", { name: "Fixes", exact: true })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await page.getByRole("button", { name: "Clear filters", exact: true }).tap();
+	await expect(page.getByText("Keep one responsive workspace.")).toBeVisible();
 	const add = page.getByRole("button", { name: "Add", exact: true });
 	await expect(add).toHaveCount(1);
 	await add.tap();
@@ -245,11 +253,55 @@ test("mobile memory can add to a populated project, keeps errors in the sheet an
 	await sheet.getByRole("button", { name: "Add", exact: true }).tap();
 	await expect(sheet.getByText("Wait and try again.")).toBeVisible();
 	await expect(field).toHaveValue("Run the accessibility checks.");
+	expect(fixture.memoryTexts()).toEqual(["Keep one responsive workspace."]);
 	fixture.rejectSave(false);
 	await sheet.getByRole("button", { name: "Add", exact: true }).tap();
 	await expect(sheet).toBeHidden();
-	await expect(page.getByText("Run the accessibility checks.")).toBeVisible();
+	await page.reload();
+	await expect(page.getByText("Run the accessibility checks.", { exact: true })).toBeVisible();
+	expect(fixture.memoryTexts()).toEqual([
+		"Keep one responsive workspace.",
+		"Run the accessibility checks.",
+	]);
 });
+
+for (const width of [390, 1280]) {
+	test(`a malformed file list offers retry and restores the real rows at ${width}px`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 840 });
+		await projectFixture(page);
+		const exceptions: string[] = [];
+		page.on("pageerror", (cause) => exceptions.push(cause.message));
+		let broken = true;
+		await page.route(/\/runner\/projects\/files\/demo\?/, (route) =>
+			route.fulfill({
+				json: {
+					data: broken
+						? []
+						: {
+								path: "",
+								entries: [{ name: "review.md", path: "review.md", kind: "file" }],
+								git: null,
+							},
+				},
+			}),
+		);
+		await page.goto("/studio/files/demo");
+		const main = page.getByRole("main");
+		await expect(main.getByText("Could not read the files", { exact: true })).toBeVisible();
+		await expect(
+			main.getByText("The runner returned an unreadable file list.", { exact: true }),
+		).toBeVisible();
+		await expect(main.getByText("This folder is empty", { exact: true })).toHaveCount(0);
+		broken = false;
+		await main.getByRole("button", { name: "Try again", exact: true }).click();
+		await expect(main.getByRole("link", { name: /review\.md/ })).toBeVisible();
+		await expect(main.getByText("Could not read the files", { exact: true })).toHaveCount(0);
+		await expect(page).toHaveURL(/\/studio\/files\/demo$/);
+		expect(exceptions).toEqual([]);
+	});
+}
 
 test("mobile files filter changes and create in the nested folder being viewed", async ({
 	page,
@@ -404,7 +456,9 @@ test("work views keep project, selected view and recovery actions through resize
 	await page.setViewportSize({ width: 320, height: 700 });
 	await page.goto("/studio/memory/demo?kind=fix");
 	await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
-	await expect(page.getByText("Nothing like that")).toBeVisible();
+	await expect(
+		page.getByRole("status").getByText("No matching memory", { exact: true }),
+	).toBeVisible();
 	await page.getByRole("button", { name: "Clear filters" }).tap();
 	await expect(page).toHaveURL(/\/studio\/memory\/demo$/);
 	const actions = page.getByRole("button", { name: "Memory actions" });

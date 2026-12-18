@@ -46,7 +46,7 @@ import {
 	type TaskHit,
 	type ThreadHit,
 } from "@/modules/search/services/search.service";
-import { useTerminalAccess } from "@/modules/workspaces";
+import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
 
@@ -91,7 +91,7 @@ function relative(iso: string): string {
 /**
  * Search and Ask Grid (Figma 25), from Ctrl+K or any search button. Search finds threads (by what
  * was said in them), files, tasks, notes, projects and commands, in the project you are in first.
- * Tab switches to Ask: a question answered by an agent from the notes, threads, tasks, commits and
+ * Ask is a separate, visible choice: a question answered by an agent from the notes, threads, tasks, commits and
  * pull requests you can already see, every claim citing one. Also owns the settings command (Ctrl+,).
  */
 export function CommandPalette(): JSX.Element {
@@ -99,6 +99,7 @@ export function CommandPalette(): JSX.Element {
 	const terminals = useTerminalAccess();
 	const auth = useAuth();
 	const workspace = useWorkspace();
+	const canAdd = useProjectCreation();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [mode, setMode] = createSignal<Mode>("search");
@@ -108,6 +109,18 @@ export function CommandPalette(): JSX.Element {
 	const [files, setFiles] = createSignal<FileHit[]>([]);
 	const [tasks, setTasks] = createSignal<TaskHit[]>([]);
 	const [notes, setNotes] = createSignal<NoteHit[]>([]);
+	type SourceState = "idle" | "loading" | "ok" | "error";
+	const [machineState, setMachineState] = createSignal<SourceState>("idle");
+	const [workspaceState, setWorkspaceState] = createSignal<SourceState>("idle");
+	const [searchRevision, setSearchRevision] = createSignal(0);
+	const fetching = () => machineState() === "loading" || workspaceState() === "loading";
+	const unavailable = () =>
+		[
+			...(machineState() === "error" ? ["threads and files"] : []),
+			...(workspaceState() === "error" ? ["tasks and notes"] : []),
+		].join("; ");
+	const resultCount = () => threads().length + files().length + tasks().length + notes().length;
+	let searchInput: HTMLInputElement | undefined;
 	const [turns, setTurns] = createSignal<Turn[]>([]);
 	const [asking, setAsking] = createSignal<string | null>(null);
 	const [askError, setAskError] = createSignal<string | null>(null);
@@ -139,35 +152,45 @@ export function CommandPalette(): JSX.Element {
 
 	// What the machine and the API find, a moment after the last key.
 	createEffect(
-		() => [query(), mode(), project()?.slug ?? null] as const,
-		([text, current, slug]) => {
+		() =>
+			[query(), mode(), project()?.slug ?? null, shell.paletteOpen(), searchRevision()] as const,
+		([text, current, slug, open]) => {
 			clearTimeout(timer);
-			if (current !== "search" || text.trim().length < 2) {
-				setThreads([]);
-				setFiles([]);
-				setTasks([]);
-				setNotes([]);
-				return;
-			}
+			// Supersede stale responses even when closing or clearing below the search threshold.
+			const asked = ++latest;
+			setThreads([]);
+			setFiles([]);
+			setTasks([]);
+			setNotes([]);
+			setMachineState("idle");
+			setWorkspaceState("idle");
+			if (!open || current !== "search" || text.trim().length < 2) return;
 			const token = auth.token();
 			if (!token) return;
-			const asked = ++latest;
+			setMachineState("loading");
+			setWorkspaceState("loading");
 			timer = setTimeout(() => {
 				void searchService.local(token, text, slug).then(
 					(found) => {
 						if (asked !== latest) return;
 						setThreads(found.threads);
 						setFiles(found.files);
+						setMachineState("ok");
 					},
-					() => undefined,
+					() => {
+						if (asked === latest) setMachineState("error");
+					},
 				);
 				void searchService.work(token, text, slug).then(
 					(found) => {
 						if (asked !== latest) return;
 						setTasks(found.tasks);
 						setNotes(found.notes);
+						setWorkspaceState("ok");
 					},
-					() => undefined,
+					() => {
+						if (asked === latest) setWorkspaceState("error");
+					},
 				);
 			}, DEBOUNCE_MS);
 		},
@@ -233,16 +256,20 @@ export function CommandPalette(): JSX.Element {
 				icon: () => <SettingsIcon />,
 				run: () => go("/settings"),
 			},
-			{
-				id: "cmd:add-project",
-				group: "Commands",
-				label: "Add project",
-				icon: () => <PlusIcon />,
-				run: () => {
-					close();
-					workspace.setAddProjectOpen(true);
-				},
-			},
+			...(canAdd()
+				? [
+						{
+							id: "cmd:add-project",
+							group: "Commands",
+							label: "Add project",
+							icon: () => <PlusIcon />,
+							run: () => {
+								close();
+								workspace.setAddProjectOpen(true);
+							},
+						},
+					]
+				: []),
 			...workspace.projects().map((item) => ({
 				id: `project:${item.slug}`,
 				group: "Projects",
@@ -348,11 +375,16 @@ export function CommandPalette(): JSX.Element {
 	function onKeyDown(event: KeyboardEvent): void {
 		// What is in the field now: a key can come before the signal has settled the last letters.
 		const typed = (event.currentTarget as HTMLInputElement | null)?.value ?? query();
-		if (event.key === "Tab" && !event.shiftKey) {
+		// Native search inputs can consume Escape to clear a nonempty field before the
+		// dialog sees it. A command palette must dismiss on the first Escape, except IME.
+		if (event.key === "Escape" && !event.isComposing) {
 			event.preventDefault();
-			setMode(mode() === "search" ? "ask" : "search");
+			event.stopPropagation();
+			close();
 			return;
 		}
+		// Keep Tab in the native dialog focus order. Ask is a real control and Ctrl/Cmd+Enter
+		// remains the fast path for a typed question.
 		if (mode() === "ask") {
 			if (event.key === "Enter") {
 				event.preventDefault();
@@ -402,7 +434,37 @@ export function CommandPalette(): JSX.Element {
 							<CloseIcon size="lg" />
 						</button>
 					</div>
+					<div class="workbench-search-modes flex items-center justify-between gap-2 border-line border-b px-4 py-2">
+						<fieldset class="flex min-w-0 items-center gap-1">
+							<legend class="sr-only">Search mode</legend>
+							<For each={["search", "ask"] as const}>
+								{(choice) => (
+									<Button
+										variant="ghost"
+										size="sm"
+										class="aria-pressed:bg-fill-strong aria-pressed:text-fg"
+										aria-pressed={mode() === choice ? "true" : "false"}
+										onClick={() => {
+											setMode(choice);
+											searchInput?.focus();
+										}}
+									>
+										{choice === "ask" ? "Ask Grid" : "Search"}
+									</Button>
+								)}
+							</For>
+						</fieldset>
+						<span
+							class="hidden min-w-0 truncate text-caption text-fg-muted md:block"
+							title={scope()}
+						>
+							{scope()}
+						</span>
+					</div>
 					<SearchField
+						inputRef={(node) => {
+							searchInput = node;
+						}}
 						label={mode() === "ask" ? "Ask Grid" : "Search"}
 						value={query()}
 						onInput={setQuery}
@@ -421,6 +483,24 @@ export function CommandPalette(): JSX.Element {
 							when={mode() === "ask"}
 							fallback={
 								<div class="flex flex-col p-1.5">
+									<Show when={query().trim().length >= 2}>
+										<output class="px-2.5 pt-1 text-caption text-fg-muted">
+											{unavailable()
+												? `Could not search ${unavailable()}.`
+												: fetching()
+													? "Searching your workspace…"
+													: resultCount() === 0
+														? "No matching threads, files, tasks or notes."
+														: `${resultCount()} workspace result${resultCount() === 1 ? "" : "s"}`}
+										</output>
+										<Show when={unavailable()}>
+											<div class="px-2.5 pt-1">
+												<LinkButton onClick={() => setSearchRevision((n) => n + 1)}>
+													Retry search
+												</LinkButton>
+											</div>
+										</Show>
+									</Show>
 									<Show
 										when={rows().length > 0}
 										fallback={
@@ -523,7 +603,7 @@ export function CommandPalette(): JSX.Element {
 									<>
 										<KeyHint keys="↑↓">move</KeyHint>
 										<KeyHint keys="↵">open</KeyHint>
-										<KeyHint keys="Tab">ask</KeyHint>
+										<KeyHint keys="Ctrl/⌘ ↵">ask</KeyHint>
 									</>
 								}
 								note={<span>Searching {scope()}</span>}
@@ -531,7 +611,7 @@ export function CommandPalette(): JSX.Element {
 						}
 					>
 						<SearchFooter
-							keys={<span>Answers only use what you can already see · Tab switches to Search</span>}
+							keys={<span>Answers only use what you can already see</span>}
 							note={
 								<Show when={last()}>
 									<LinkButton onClick={() => void saveAsNote()}>Save as note</LinkButton>

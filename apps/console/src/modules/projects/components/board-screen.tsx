@@ -48,6 +48,7 @@ import {
 	ToneTile,
 } from "@/kit";
 import "@/kit/delivery-mobile.css";
+import "@/kit/delivery-desktop.css";
 import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { placementsStore, scopeFor } from "@/modules/environments";
@@ -291,7 +292,8 @@ export function BoardScreen(): JSX.Element {
 				</Show>
 			</ShellSlot>
 			<div class="board-content flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
-				<header class="delivery-page-title lg:hidden">
+				<header class="delivery-page-title delivery-board-heading">
+					<span class="delivery-context hidden lg:block">{shown()?.name || slug()}</span>
 					<h1>Board</h1>
 					<Show when={shown()}>
 						{(current) => (
@@ -710,7 +712,7 @@ function Board(props: {
 
 			<Show when={props.owner !== "all" || props.view !== "status"}>
 				<div
-					class="board-filter-context flex flex-wrap items-center gap-x-3 lg:hidden"
+					class="board-filter-context flex flex-wrap items-center gap-x-3"
 					aria-label="Active board settings"
 				>
 					<Show when={props.view !== "status"}>

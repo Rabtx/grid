@@ -57,7 +57,9 @@ export function MoreScreen(): JSX.Element {
 		if (index === 0) return "Pinned";
 		const list = results();
 		return pins().includes(list[index - 1].match) && !pins().includes(list[index].match)
-			? "All tools"
+			? shell.desktop()
+				? "Other tools"
+				: "All tools"
 			: null;
 	};
 
@@ -87,8 +89,22 @@ export function MoreScreen(): JSX.Element {
 			class="phone-launcher-hint phone-pill focus-ring min-h-11 px-3 text-ui-sm text-fg-muted hover:bg-fill-strong aria-pressed:text-link"
 			onClick={() => setEditing(!editing())}
 		>
-			{editing() ? "Done" : "Hold to pin"}
+			{editing() ? "Done" : shell.desktop() ? "Edit pins" : "Hold to pin"}
 		</button>
+	);
+
+	const toolSearch = () => (
+		<ToolSearch
+			inputRef={(el) => {
+				search = el;
+			}}
+			query={query()}
+			onChange={setQuery}
+			onSubmit={() => {
+				const first = results()[0];
+				if (first && query().trim() && !editing()) open(first);
+			}}
+		/>
 	);
 
 	return (
@@ -105,11 +121,19 @@ export function MoreScreen(): JSX.Element {
 				aria-label="More"
 				class="phone-launcher mx-auto flex min-h-0 w-full max-w-160 flex-1 flex-col"
 			>
-				<h1 class="sr-only">More</h1>
+				<Show when={shell.desktop()} fallback={<h1 class="sr-only">More</h1>}>
+					<header class="desk-tools-head">
+						<h1>All tools</h1>
+						<p>Find a tool or pin it to your workspace sidebar.</p>
+					</header>
+					{toolSearch()}
+				</Show>
 				<div class="phone-launcher-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:px-6">
 					<Show when={editing()}>
 						<p class="pb-3 text-center text-body-lg text-fg-muted">
-							Your first pin goes in the bottom bar. Find every pin here and in Navigation.
+							{shell.desktop()
+								? "Select a tool to pin or unpin it in the sidebar. Your first pin also appears in the phone dock."
+								: "Your first pin goes in the bottom bar. Find every pin here and in Navigation."}
 						</p>
 					</Show>
 					<div class="phone-launcher-grid grid grid-cols-2 gap-4">
@@ -165,17 +189,7 @@ export function MoreScreen(): JSX.Element {
 				<span aria-live="polite" class="sr-only">
 					{announcement()}
 				</span>
-				<ToolSearch
-					inputRef={(el) => {
-						search = el;
-					}}
-					query={query()}
-					onChange={setQuery}
-					onSubmit={() => {
-						const first = results()[0];
-						if (first && query().trim() && !editing()) open(first);
-					}}
-				/>
+				<Show when={!shell.desktop()}>{toolSearch()}</Show>
 			</section>
 		</>
 	);

@@ -1,3 +1,4 @@
+import { useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show } from "solid-js";
 import {
@@ -16,19 +17,26 @@ import {
 	ShipHeading,
 	ShipPage,
 	ShipPanelRow,
-	Skeleton,
 	Stack,
 	Text,
 	TrashIcon,
 } from "@/kit";
 import { ShellSlot } from "@/modules/shell";
+import { ScreenState } from "@/kit/screen-state";
 import { operateMessage, useOperateRead } from "../lib/operate-read";
 import { operateService } from "../services/operate.service";
 import type { LogSource } from "../types/operate.types";
 
 export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 	const sources = useOperateRead(operateService.logs);
-	const [selected, setSelected] = createSignal("");
+	const [params, setParams] = useSearchParams<{ source?: string }>();
+	// Only choose names returned by this project. A bookmarked or stale label
+	// must not trigger a request for a source that is not in its current list.
+	const selected = () => {
+		const list = sources.value()?.sources ?? [];
+		return list.find((source) => source.name === params.source)?.name ?? list[0]?.name ?? "";
+	};
+	const setSelected = (name: string) => setParams({ source: name || undefined });
 	const tail = useOperateRead(
 		(token, project, source) =>
 			operateService.tail(token, project, (JSON.parse(source) as LogSource).name),
@@ -47,18 +55,10 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 	createEffect(
 		() => sources.context.key(),
 		() => {
-			setSelected("");
 			setDialog(false);
 			setRemoving(null);
 			setSaving(false);
 			setSaveError(null);
-		},
-	);
-	createEffect(
-		() => [sources.value(), selected()] as const,
-		([view, current]) => {
-			if (view && !view.sources.some((source) => source.name === current))
-				setSelected(view.sources[0]?.name ?? "");
 		},
 	);
 	const active = () => sources.value()?.sources.find((source) => source.name === selected());
@@ -129,12 +129,6 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 	return (
 		<>
 			<ShellSlot name="crumb">Logs</ShellSlot>
-			<ShellSlot name="heading">
-				<Text as="h1" size="body-lg" weight="medium" tone="strong">
-					Operate
-				</Text>
-			</ShellSlot>
-			<ShellSlot name="actions">{actions()}</ShellSlot>
 			<ShellSlot name="panel">
 				<ShipGroupLabel>Sources</ShipGroupLabel>
 				<For each={sources.value()?.sources ?? []}>
@@ -161,8 +155,13 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 					<RestoreIcon />
 				</IconButton>
 			</ShellSlot>
-			<ShipPage>
-				<ShipHeading title="Operate" meta="Project log tails" actions={actions()} />
+			<ShipPage operations>
+				<ShipHeading
+					title="Logs"
+					context={`${sources.context.project()} / Operate`}
+					meta="Project log tails"
+					actions={actions()}
+				/>
 				{props.tabs}
 				<Show when={sources.error()}>
 					{(reason) => (
@@ -186,7 +185,7 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 					{(reason) => <Alert tone="danger" title={reason()} />}
 				</Show>
 				<Show when={sources.loading() && !sources.value()}>
-					<Skeleton class="h-24 w-full" />
+					<ScreenState kind="loading" title="Reading log sources" />
 				</Show>
 				<Show when={sources.value()}>
 					{(view) => (
@@ -218,8 +217,8 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 											]}
 										/>
 									</div>
-									<span class="shrink-0 md:hidden">{add()}</span>
-									<Show when={active()}>
+									<span class="shrink-0 lg:hidden">{add()}</span>
+									<Show when={view().allowed && active()}>
 										{(source) => (
 											<IconButton
 												label={`Remove log source ${source().name}`}
@@ -254,14 +253,15 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 									)}
 								</Show>
 								<Show when={tail.loading() && !tail.value()}>
-									<Skeleton class="h-40 w-full" />
+									<ScreenState kind="loading" title="Reading the selected log" variant="detail" />
 								</Show>
 								<Show when={tail.value()}>
 									{(reading) => (
 										<Stack gap={3}>
 											<Text size="caption" tone="subtle">
-												Read {new Date(reading().readAt).toLocaleString()} · {reading().lines} lines
-												· refreshes every 15 seconds while Logs is open
+												Read {new Date(reading().readAt).toLocaleString()} · {reading().lines}{" "}
+												{reading().lines === 1 ? "line" : "lines"}· refreshes every 15 seconds while
+												Logs is open
 											</Text>
 											<Show when={reading().truncated}>
 												<Alert
@@ -282,7 +282,7 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 													</Text>
 												}
 											>
-												<Text mono lines tone="strong" class="min-w-0">
+												<Text mono lines tone="strong" class="operations-log-output min-w-0">
 													{reading().text}
 												</Text>
 											</Show>

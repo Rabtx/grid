@@ -4,16 +4,11 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import {
 	AgentLogo,
-	Alert,
 	Badge,
 	Button,
 	ButtonLink,
 	CardRow,
-	EmptyState,
 	LaptopIcon,
-	MetricCard,
-	MetricGrid,
-	MachineMetrics,
 	NavLink,
 	NavSection,
 	Page,
@@ -22,12 +17,13 @@ import {
 	Section,
 	SectionCard,
 	Select,
-	Skeleton,
-	Stack,
 	TerminalIcon,
 	Text,
 	notify,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
+import { OperationsSnapshot, MachineSnapshot } from "./operations-snapshot";
+import "./operations.css";
 import { workspaceHref } from "@/lib/active-workspace";
 import { machinePlacement } from "@/lib/machine-scope";
 import { now } from "@/lib/clock";
@@ -47,6 +43,16 @@ import { environmentsStore } from "../stores/environments";
 import { machinesStore } from "../stores/machines";
 import { placementsStore, scopeFor } from "../stores/placements";
 
+// The router preserves encoded route segments. Decode once before interpreting the
+// machine:<id> placement namespace; do not send it to the paired-environment endpoint.
+const routeValue = (value: string | undefined) => {
+	if (!value) return null;
+	try {
+		return decodeURIComponent(value);
+	} catch {
+		return value;
+	}
+};
 const errorOf = (cause: unknown) =>
 	cause instanceof Error ? cause.message : "The runner did not answer";
 const gb = (bytes: number) => `${Math.round(bytes / 1024 ** 3)} GB`;
@@ -75,7 +81,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 	const navigate = useNavigate();
 	const route = useMatch(() => "/machines/:id?");
 	const agentsRoute = useMatch(() => "/agents/:provider?");
-	const machineId = () => route()?.params.id ?? null;
+	const machineId = () => routeValue(route()?.params.id);
 	const scope = () => scopeFor(machineId());
 	const title = () => (props.kind === "machines" ? "Machines" : "Agents");
 	const [machine, setMachine] = createSignal<MachineStatus | null>(null);
@@ -83,6 +89,9 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 	const [terminals, setTerminals] = createSignal<TerminalInfo[]>([]);
 	const [loading, setLoading] = createSignal(true);
 	const [errors, setErrors] = createSignal<string[]>([]);
+	const [runsComplete, setRunsComplete] = createSignal(true);
+	const [terminalComplete, setTerminalComplete] = createSignal(true);
+	let refresh: (() => Promise<void>) | undefined;
 	const [stopping, setStopping] = createSignal<string | null>(null);
 	const allowed = () => {
 		const current = workspaces.current();
@@ -122,6 +131,8 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 			setRuns([]);
 			setTerminals([]);
 			setErrors([]);
+			setRunsComplete(true);
+			setTerminalComplete(true);
 			const read = async () => {
 				if (!active || busy || document.visibilityState !== "visible") return;
 				busy = true;
@@ -131,9 +142,30 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 							? input.projects.filter((project) => project.scope === input.scope)
 							: input.projects;
 					const results = await Promise.allSettled([
-						machineService.status(token, input.scope),
+						input.kind === "machines"
+							? machineService.status(token, input.scope).then((status) => {
+									// Legacy/disconnected runners occasionally acknowledge a read without
+									// resource counters. One malformed response must not crash the page.
+									const info = status?.info;
+									if (
+										!info ||
+										!info.memory ||
+										!info.disk ||
+										![
+											info.cpuPercent,
+											info.cores,
+											info.memory.totalBytes,
+											info.memory.usedBytes,
+											info.disk.totalBytes,
+											info.disk.freeBytes,
+										].every(Number.isFinite)
+									)
+										throw new Error("The runner did not return its resource counters.");
+									return status;
+								})
+							: Promise.resolve(null),
 						// The runner refuses terminals to roles without them: not asked for at all.
-						untrack(terminalAccess)
+						input.kind === "machines" && untrack(terminalAccess)
 							? terminalsService.list(token, input.environment ?? undefined, true)
 							: Promise.resolve([]),
 						...selected.map(async (project) =>
@@ -144,7 +176,11 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						),
 					]);
 					if (!active) return;
-					if (results[0].status === "fulfilled") setMachine(results[0].value as MachineStatus);
+					setMachine(
+						results[0].status === "fulfilled" ? (results[0].value as MachineStatus | null) : null,
+					);
+					setTerminalComplete(results[1].status === "fulfilled");
+					setRunsComplete(results.slice(2).every((r) => r.status === "fulfilled"));
 					if (results[1].status === "fulfilled") setTerminals(results[1].value as TerminalInfo[]);
 					setRuns(
 						results
@@ -154,8 +190,12 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 							),
 					);
 					setErrors(
-						results.flatMap((result) =>
-							result.status === "rejected" ? [errorOf(result.reason)] : [],
+						results.flatMap((result, index) =>
+							result.status === "rejected"
+								? [
+										`${index === 0 ? "Machine status" : index === 1 ? "Terminals" : (selected[index - 2]?.slug ?? "Project activity")}: ${errorOf(result.reason)}`,
+									]
+								: [],
 						),
 					);
 					setLoading(false);
@@ -163,21 +203,21 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 					busy = false;
 				}
 			};
+			refresh = read;
 			void read();
 			const timer = setInterval(() => void read(), 5_000);
 			const visible = () => void read();
 			document.addEventListener("visibilitychange", visible);
 			return () => {
 				active = false;
+				if (refresh === read) refresh = undefined;
 				clearInterval(timer);
 				document.removeEventListener("visibilitychange", visible);
 			};
 		},
 	);
-	const filtered = () =>
-		runs().filter(
-			(run) => !agentsRoute()?.params.provider || run.provider === agentsRoute()?.params.provider,
-		);
+	const provider = () => routeValue(agentsRoute()?.params.provider);
+	const filtered = () => runs().filter((run) => !provider() || run.provider === provider());
 	const live = () => filtered().filter((run) => run.running || run.waiting);
 	const recent = createMemo(() =>
 		filtered()
@@ -213,8 +253,18 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 			...runs().map((run) => run.provider),
 		]),
 	];
+	const runCount = (count: number) =>
+		runsComplete() ? String(count) : count > 0 ? `≥${count}` : "—";
 	return (
 		<>
+			<ShellSlot name="heading">
+				<div class="flex min-w-0 flex-col items-center">
+					<Text weight="medium">{title()}</Text>
+					<Text size="caption" tone="subtle" truncate>
+						{workspaces.current()?.name ?? "Workspace"}
+					</Text>
+				</div>
+			</ShellSlot>
 			<ShellSlot name="panel">
 				<Show
 					when={props.kind === "machines"}
@@ -223,7 +273,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 							<NavLink
 								label="All agents"
 								href={workspaceHref("/agents")}
-								current={!agentsRoute()?.params.provider}
+								current={!routeValue(agentsRoute()?.params.provider)}
 							/>
 							<For each={providerIds()}>
 								{(id) => (
@@ -231,7 +281,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 										label={agentName(id)}
 										icon={<AgentLogo id={id} name={agentName(id)} />}
 										href={workspaceHref(`/agents/${encodeURIComponent(id)}`)}
-										current={agentsRoute()?.params.provider === id}
+										current={routeValue(agentsRoute()?.params.provider) === id}
 									/>
 								)}
 							</For>
@@ -274,13 +324,22 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 			</ShellSlot>
 			<OperationsPage>
 				<PageHeader
-					title={props.kind === "machines" ? (machine()?.info.hostname ?? title()) : title()}
+					title={
+						props.kind === "machines"
+							? (machine()?.info.hostname ??
+								(machineId() ? placementsStore.labelOf(machineId()) : title()))
+							: provider()
+								? agentName(provider()!)
+								: "Agent activity"
+					}
 					description={
 						props.kind === "machines"
 							? machine()
 								? `${machine()?.info.system} · ${machine()?.info.cores} cores · ${gb(machine()?.info.memory.totalBytes ?? 0)} · Runner ${machine()?.info.runnerVersion}`
 								: "Computers where your agents work"
-							: `${providerIds().length} agent${providerIds().length === 1 ? "" : "s"} · ${live().filter((run) => !run.waiting).length} at work right now`
+							: provider()
+								? "Current work and recent results for this agent."
+								: "See what is running and which threads need an answer."
 					}
 					actions={
 						<ButtonLink
@@ -300,7 +359,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						value={
 							props.kind === "machines"
 								? (machineId() ?? "")
-								: (agentsRoute()?.params.provider ?? "")
+								: (routeValue(agentsRoute()?.params.provider) ?? "")
 						}
 						onChange={(id) => navigate(`/${props.kind}${id ? "/" + encodeURIComponent(id) : ""}`)}
 						groups={[
@@ -332,97 +391,129 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						]}
 					/>
 				</div>
-				<For each={[...new Set(errors())]}>{(error) => <Alert tone="danger" title={error} />}</For>
+				<Show when={providersStore.error(scope())}>
+					{(message) => (
+						<ScreenState
+							kind="error"
+							variant="compact"
+							title="Agent catalog unavailable"
+							description={message()}
+							action={
+								<Button
+									size="sm"
+									onClick={() => {
+										const token = auth.token();
+										if (token) void providersStore.reload(token, scope());
+									}}
+								>
+									Reload agents
+								</Button>
+							}
+						/>
+					)}
+				</Show>
+				<Show when={errors().length > 0}>
+					<ScreenState
+						kind="error"
+						title="Some activity is unavailable"
+						description={[...new Set(errors())].join(" · ")}
+						variant="compact"
+						action={
+							<Button size="sm" onClick={() => void refresh?.()}>
+								Try again
+							</Button>
+						}
+					/>
+				</Show>
 				<Show
 					when={!loading()}
 					fallback={
-						<Stack gap={3}>
-							<Skeleton class="h-24" />
-							<Skeleton class="h-40" />
-						</Stack>
+						<ScreenState
+							kind="loading"
+							title={
+								props.kind === "machines" ? "Reading machine activity…" : "Reading agent activity…"
+							}
+							description="Checking the current workspace."
+						/>
 					}
 				>
 					<Show
-						when={props.kind === "agents"}
-						fallback={
-							<Show when={machine()}>
-								{(current) => (
-									<MachineMetrics
-										stats={[
-											{
-												label: "CPU",
-												value: `${current().info.cpuPercent}% · ${current().info.cores} cores`,
-												percent: current().info.cpuPercent,
-												tone: "accent",
-											},
-											{
-												label: "Memory",
-												value: `${gb(current().info.memory.usedBytes)} of ${gb(current().info.memory.totalBytes)}`,
-												percent:
-													(100 * current().info.memory.usedBytes) /
-													Math.max(1, current().info.memory.totalBytes),
-												tone: "accent",
-											},
-											{
-												label: "Disk free",
-												value: `${gb(current().info.disk.freeBytes)} of ${gb(current().info.disk.totalBytes)}`,
-												percent:
-													(100 * current().info.disk.freeBytes) /
-													Math.max(1, current().info.disk.totalBytes),
-												tone: "accent",
-											},
-										]}
-									/>
-								)}
-							</Show>
+						when={
+							props.kind === "agents" &&
+							provider() &&
+							providersStore.loaded(scope()) &&
+							!providersStore.error(scope()) &&
+							!providerIds().includes(provider()!) &&
+							runsComplete()
 						}
 					>
-						<MetricGrid>
-							<MetricCard
-								label="Working now"
-								source="Live"
-								value={String(live().filter((run) => !run.waiting).length)}
-							/>
-							<MetricCard
-								label="Waiting on you"
-								source="Live"
-								value={String(live().filter((run) => run.waiting).length)}
-							/>
-							<MetricCard
-								label="Latest runs"
-								source="Recent threads"
-								value={String(recent().length)}
-							/>
-							<MetricCard label="Passed" source="Latest runs" value={passed()} />
-						</MetricGrid>
+						<ScreenState
+							kind="empty"
+							variant="compact"
+							title="No matching agent in this workspace"
+							description="The link names an agent with no installed provider or recent activity here."
+							action={<ButtonLink href={workspaceHref("/agents")}>All agents</ButtonLink>}
+						/>
+					</Show>
+					<Show
+						when={props.kind === "agents"}
+						fallback={
+							<Show when={machine()}>{(current) => <MachineSnapshot machine={current()} />}</Show>
+						}
+					>
+						<OperationsSnapshot
+							rows={[
+								{
+									label: "Working now",
+									value: runCount(live().filter((run) => !run.waiting).length),
+								},
+								{
+									label: "Waiting on you",
+									value: runCount(live().filter((run) => run.waiting).length),
+								},
+								{ label: "Latest runs", value: runCount(recent().length) },
+								{
+									label: "Passed",
+									value: runsComplete() ? passed() : "—",
+									hint: "Completed recent runs, excluding cancellations.",
+								},
+							]}
+						/>
 					</Show>
 					<Section title={props.kind === "machines" ? "Running here" : "Live now"}>
 						<Show
 							when={live().length}
 							fallback={
-								<EmptyState
-									title="No agents working right now"
-									description="Start a thread to see its progress here."
+								<ScreenState
+									kind="empty"
+									variant="compact"
+									title={
+										runsComplete()
+											? "No agents working right now"
+											: "Live work could not be confirmed"
+									}
+									description={
+										runsComplete()
+											? "Start a thread to see its progress here."
+											: "Some projects did not report. Retry above."
+									}
 								/>
 							}
 						>
 							<div class="grid gap-3 md:grid-cols-2">
 								<For each={live()}>
 									{(run) => (
-										<section class="surface-card flex min-w-0 flex-col gap-3 p-4">
+										<section class="runtime-run flex min-w-0 flex-col gap-2 p-4">
 											<div class="flex min-w-0 items-center gap-2">
-												<AgentLogo id={run.provider} name={agentName(run.provider)} />
-												<Text weight="medium" class="min-w-0 flex-1 truncate">
-													{agentName(run.provider)}
-												</Text>
+												<h3 class="runtime-run-title">{run.title}</h3>
 												<Badge tone={run.waiting ? "warning" : "accent"} dot>
 													{run.waiting ? "Needs you" : "Working"}
 												</Badge>
 											</div>
-											<Text>{run.title}</Text>
-											<Text size="caption" tone="subtle">
-												{run.project} · {duration(run.startedAt, null)}
-											</Text>
+											<p class="runtime-meta">
+												<AgentLogo id={run.provider} name={agentName(run.provider)} />
+												{agentName(run.provider)} · {run.project} · {duration(run.startedAt, null)}
+											</p>
 											<Show when={run.tool}>
 												<Text size="caption" mono>
 													{run.tool}
@@ -469,7 +560,18 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						when={props.kind === "machines"}
 						fallback={
 							<SectionCard title="Recent runs" note="Latest turn per thread">
-								<Show when={recent().length} fallback={<EmptyState title="No runs yet" />}>
+								<Show
+									when={recent().length}
+									fallback={
+										<ScreenState
+											kind="empty"
+											variant="compact"
+											title={
+												runsComplete() ? "No runs yet" : "Recent results could not be confirmed"
+											}
+										/>
+									}
+								>
 									<For each={recent()}>
 										{(run) => (
 											<CardRow
@@ -510,7 +612,16 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 									</ButtonLink>
 								}
 							>
-								<Show when={terminals().length} fallback={<EmptyState title="No terminals open" />}>
+								<Show
+									when={terminals().length}
+									fallback={
+										<ScreenState
+											kind="empty"
+											variant="compact"
+											title={terminalComplete() ? "No terminals open" : "Terminal status unknown"}
+										/>
+									}
+								>
 									<For each={terminals()}>
 										{(terminal) => (
 											<CardRow
@@ -530,7 +641,11 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 						</Show>
 						<SectionCard title="Runner">
 							<CardRow
-								title={`Grid runner ${machine()?.info.runnerVersion ?? ""}`}
+								title={
+									machine()?.info.runnerVersion
+										? `Grid runner ${machine()?.info.runnerVersion}`
+										: "Runner version unavailable"
+								}
 								meta={machine()?.projectsDir}
 								action={
 									<ButtonLink size="sm" href={workspaceHref("/settings/machines")}>
@@ -541,10 +656,14 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 							<CardRow
 								title="Agents allowed here"
 								meta={
-									offeredProviders(providersStore.providers(scope()))
-										.filter((provider) => provider.available)
-										.map((provider) => provider.name)
-										.join(", ") || "No agents installed"
+									providersStore.error(scope())
+										? "Installed agents could not be read"
+										: !providersStore.loaded(scope())
+											? "Reading installed agents…"
+											: offeredProviders(providersStore.providers(scope()))
+													.filter((provider) => provider.available)
+													.map((provider) => provider.name)
+													.join(", ") || "No agents installed"
 								}
 								action={
 									<ButtonLink size="sm" href={workspaceHref("/settings/agents")}>
@@ -562,7 +681,7 @@ function OperationsScreen(props: { kind: "machines" | "agents" }): JSX.Element {
 
 function OperationsPage(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="phone-operations flex min-h-0 min-w-0 flex-1 flex-col max-lg:[&_.surface-card]:phone-card">
+		<div class="runtime-screen phone-operations flex min-h-0 min-w-0 flex-1 flex-col max-lg:[&_.surface-card]:phone-card">
 			<Page width="lg">{props.children}</Page>
 		</div>
 	);

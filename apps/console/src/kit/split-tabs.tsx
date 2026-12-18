@@ -63,6 +63,7 @@ export function SplitTabs(props: {
 						<button
 							type="button"
 							role="tab"
+							data-workspace-tab={tab.id}
 							aria-selected={props.active === tab.id ? "true" : "false"}
 							title={tab.label}
 							onClick={() => {

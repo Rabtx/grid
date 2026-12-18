@@ -23,7 +23,6 @@ import {
 	ShipGroupLabel,
 	ShipRows,
 	ShipSectionTitle,
-	Skeleton,
 	Stack,
 	Text,
 	TextLink,
@@ -35,6 +34,7 @@ import { useAuth } from "@/modules/auth";
 import { placementsStore } from "@/modules/environments";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
 import { ShellSlot } from "@/modules/shell";
+import { ScreenState } from "@/kit/screen-state";
 
 import { observedState, percent, STATE_LABEL, STATE_TONE } from "../lib/operate-look";
 import { operateService } from "../services/operate.service";
@@ -176,12 +176,6 @@ export function OperateHealth(props: { tabs: JSX.Element }): JSX.Element {
 	return (
 		<>
 			<ShellSlot name="crumb">Health</ShellSlot>
-			<ShellSlot name="heading">
-				<Text as="h1" size="body-lg" weight="medium" tone="strong">
-					Operate
-				</Text>
-			</ShellSlot>
-			<ShellSlot name="actions">{add()}</ShellSlot>
 			<ShellSlot name="trailing">
 				<IconButton
 					variant="secondary"
@@ -214,8 +208,13 @@ export function OperateHealth(props: { tabs: JSX.Element }): JSX.Element {
 					tone={openIncidents() ? "danger" : "neutral"}
 				/>
 			</ShellSlot>
-			<ShipPage>
-				<ShipHeading title="Operate" meta="Service health and incident history" actions={add()} />
+			<ShipPage operations>
+				<ShipHeading
+					title="Health"
+					context={`${project()} / Operate`}
+					meta="Service health and incident history"
+					actions={add()}
+				/>
 				{props.tabs}
 				<Show when={error()}>
 					{(reason) => (
@@ -234,8 +233,7 @@ export function OperateHealth(props: { tabs: JSX.Element }): JSX.Element {
 					when={overview()}
 					fallback={
 						<Show when={loading()}>
-							<Skeleton class="h-24 w-full" />
-							<Skeleton class="h-40 w-full" />
+							<ScreenState kind="loading" title="Checking service health" variant="detail" />
 						</Show>
 					}
 				>
@@ -274,6 +272,10 @@ export function OperateHealth(props: { tabs: JSX.Element }): JSX.Element {
 									/>
 								}
 							>
+								<div class="operations-section-action lg:hidden">
+									<ShipSectionTitle>Monitored services</ShipSectionTitle>
+									{add()}
+								</div>
 								<For each={view().services}>
 									{(service) => (
 										<section

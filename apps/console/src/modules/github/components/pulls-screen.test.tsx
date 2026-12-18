@@ -196,9 +196,10 @@ describe("PullsScreen", () => {
 	});
 
 	const panel = (root: HTMLElement) => root.querySelector('[data-slot="panel"]') as HTMLElement;
+	const queue = (root: HTMLElement) => root.querySelector<HTMLElement>(".project-pulls")!;
 	const where = (root: HTMLElement) => root.querySelector('[data-slot="where"]')?.textContent ?? "";
 
-	it("lists what waits on your review, then the rest open, in the panel", async () => {
+	it("lists assigned review work before the rest in the desktop queue, without duplicate rail links", async () => {
 		const other = { ...summary, number: 13, title: "Bump vite", checks: "pending", branch: "deps" };
 		const view = mount("/pulls/alpha", (url) => {
 			if (url.includes("filter=review")) return json([summary]);
@@ -207,15 +208,23 @@ describe("PullsScreen", () => {
 		});
 		done = view.done;
 		await settle();
-		const text = panel(view.container).textContent ?? "";
-		expect(text).toContain("Needs your review");
-		expect(text).toContain("Add login");
-		expect(text).toContain("#12 · checks failing");
-		expect(text).toContain("#13 · checks running");
-		expect(panel(view.container).querySelector('a[href="/pulls/alpha/12"]')).not.toBeNull();
+		const list = queue(view.container);
+		expect(list.querySelector("h1")?.textContent).toBe("Pull requests");
+		expect([...list.querySelectorAll("h3")].map((h) => h.textContent)).toEqual([
+			"Needs your review",
+			"Open",
+		]);
+		const [assigned, rest] = [...list.querySelectorAll<HTMLAnchorElement>("a")];
+		expect(assigned?.getAttribute("href")).toBe("/pulls/alpha/12");
+		expect(assigned?.textContent).toContain("Add login");
+		expect(assigned?.textContent).toContain("#12");
+		expect(assigned?.textContent).toContain("Checks failed");
+		expect(rest?.getAttribute("href")).toBe("/pulls/alpha/13");
+		expect(rest?.textContent).toContain("Checks running");
+		expect(panel(view.container).querySelector('a[href="/pulls/alpha/12"]')).toBeNull();
 	});
 
-	it("lists merged pull requests in the panel when the Merged filter is selected", async () => {
+	it("links to the merged record from the desktop queue without losing the Merged filter", async () => {
 		const merged = {
 			...summary,
 			number: 10,
@@ -229,10 +238,11 @@ describe("PullsScreen", () => {
 		});
 		done = view.done;
 		await settle();
-		const text = panel(view.container).textContent ?? "";
-		expect(text).toContain("Merged");
-		expect(text).toContain("Merged PR feature");
-		expect(panel(view.container).querySelector('a[href="/pulls/alpha/10"]')).not.toBeNull();
+		const list = queue(view.container);
+		expect(list.textContent).toContain("1 merged");
+		const record = list.querySelector('a[href="/pulls/alpha/10?state=merged"]');
+		expect(record?.textContent).toContain("Merged PR feature");
+		expect(buttonNamed(panel(view.container), "Merged")?.getAttribute("aria-pressed")).toBe("true");
 	});
 
 	it("shows the error and never an empty state when listing merged pull requests fails", async () => {
@@ -255,18 +265,28 @@ describe("PullsScreen", () => {
 			checks: "none" as const,
 		}));
 		const view = mount("/pulls/alpha?state=merged", (url) => {
-			if (url.includes("state=merged")) return json(items);
+			if (url.includes("state=merged")) {
+				return json(
+					url.includes("limit=200")
+						? [...items, { ...summary, number: 101, title: "Older merged review" }]
+						: items,
+				);
+			}
 			return null;
 		});
 		done = view.done;
 		await settle();
-		const text = panel(view.container).textContent ?? "";
+		const list = queue(view.container);
+		const text = list.textContent ?? "";
 		expect(text).toContain("Showing latest 100 pull requests. More exist on GitHub.");
-		const loadMoreBtn = buttonNamed(panel(view.container), "Load more");
+		const loadMoreBtn = buttonNamed(list, "Load more");
 		expect(loadMoreBtn).toBeDefined();
 		loadMoreBtn?.click();
 		await settle();
 		expect(view.calls.some((call) => call.url.includes("limit=200"))).toBe(true);
+		expect(list.querySelector('a[href="/pulls/alpha/101?state=merged"]')?.textContent).toContain(
+			"Older merged review",
+		);
 	});
 
 	it("asks to connect GitHub when it is not connected", async () => {

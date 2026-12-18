@@ -77,11 +77,29 @@ export type ProjectFileContent = {
 
 /** A project's files, on whichever machine the project runs. */
 export const filesService = {
-	list: (token: string, project: string, path: string, git = false) =>
-		runnerCall<ProjectFileListing>(
+	list: async (token: string, project: string, path: string, git = false) => {
+		const listing = await runnerCall<ProjectFileListing | null>(
 			`${placementsStore.scopeOf(project)}/projects/files/${project}?path=${encodeURIComponent(path)}${git ? "&git=1" : ""}`,
 			token,
-		),
+		);
+		// A successful HTTP status does not mean a runner returned a directory. Never render
+		// malformed data as an empty folder or pass Array.prototype.entries to the file reader.
+		if (
+			!listing ||
+			typeof listing.path !== "string" ||
+			!Array.isArray(listing.entries) ||
+			listing.entries.some(
+				(entry) =>
+					!entry ||
+					typeof entry.name !== "string" ||
+					typeof entry.path !== "string" ||
+					(entry.kind !== "file" && entry.kind !== "folder"),
+			) ||
+			(listing.git != null && !Array.isArray(listing.git.changes))
+		)
+			throw new Error("The runner returned an unreadable file list.");
+		return listing;
+	},
 	read: (token: string, project: string, path: string) =>
 		runnerCall<ProjectFileContent>(
 			`${placementsStore.scopeOf(project)}/projects/files/${project}/content?path=${encodeURIComponent(path)}`,

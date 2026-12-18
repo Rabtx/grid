@@ -16,7 +16,9 @@ export const machineName = {
 			.status(token)
 			.then(
 				(status) => {
-					setName(status.info.hostname);
+					// Older or partial runner responses may omit their machine metadata.
+					const hostname = status?.info?.hostname;
+					setName(typeof hostname === "string" && hostname.trim() ? hostname : null);
 				},
 				() => undefined,
 			)

@@ -1,0 +1,22 @@
+@media (width < 64rem) {
+	.terminal-index { padding: .75rem max(var(--phone-gutter, 18px), env(safe-area-inset-right)) 1.25rem max(var(--phone-gutter, 18px), env(safe-area-inset-left)); }
+	.terminal-group + .terminal-group { margin-top: 1.6rem; }
+	.terminal-group h2 { display:flex; align-items:baseline; gap:.5rem; font-size:1rem; font-weight:600; line-height:1.35; color:var(--phone-fg-primary); margin-bottom:.2rem; }
+	.terminal-group h2 span { font-size:.875rem; font-weight:400; color:var(--phone-fg-muted); }
+	.terminal-session { display:block; min-width:0; padding:.85rem .15rem; border-bottom:1px solid var(--phone-edge); color:var(--phone-fg-primary); }
+	.terminal-session:active { background:var(--phone-selected); }
+	.terminal-session-title { display:flex; align-items:flex-start; justify-content:space-between; gap:.55rem; font-size:1rem; line-height:1.32; font-weight:500; }
+	.terminal-session-title span,.terminal-session-context span { overflow-wrap:anywhere; }
+	.terminal-session-title svg { flex:none; margin-top:.15rem; color:var(--phone-fg-muted); }
+	.terminal-session-context { display:flex; flex-wrap:wrap; gap:.15rem .4rem; align-items:baseline; margin-top:.15rem; color:var(--phone-fg-muted); font-size:.875rem; line-height:1.4; }
+	.terminal-session-output { display:flex; flex-direction:column; gap:.1rem; padding:.5rem .7rem; margin-top:.55rem; border-radius:var(--radius-kit-md); background:var(--phone-material); font: .8125rem/1.45 var(--font-mono,monospace); color:var(--phone-fg-muted); }
+	.terminal-session-output span { overflow-wrap:anywhere; white-space:pre-wrap; }
+	.grid-terminal-screen [role="toolbar"][aria-label="Terminal keys"] { min-width:0; gap:4px; padding:3px max(5px,env(safe-area-inset-right)) 3px max(5px,env(safe-area-inset-left)); background:var(--kit-surface-raised-solid); overflow:hidden; }
+	.terminal-key-scroll { display:flex; min-width:0; flex:1; align-items:center; gap:3px; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; }
+	.terminal-key-scroll button { min-width:max(44px,2.6rem); min-height:44px; }
+	.grid-terminal-screen [role="toolbar"] > button { position:relative; min-width:44px; min-height:44px; border-inline-start:1px solid var(--phone-edge); border-radius:0; }
+	.grid-terminal-screen div:has(> div > .group\/tab[aria-current]) { height:auto; min-height:44px; }
+	.grid-terminal-screen .group\/tab > a,.grid-terminal-screen .group\/tab > button { min-height:44px; }
+	.grid-terminal-screen .group\/tab > button { min-width:44px; }
+}
+@media (width >= 64rem) { .terminal-key-scroll { display:contents; } }

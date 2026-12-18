@@ -81,6 +81,8 @@ export function KeyBar(props: {
 
 	let touchStartX = 0;
 	let touchStartY = 0;
+	let scroll: HTMLDivElement | undefined;
+	let startedAtEdge = false;
 
 	function press(key: Key): void {
 		hapticTick();
@@ -93,12 +95,17 @@ export function KeyBar(props: {
 
 	const onTouchStart = (event: TouchEvent) => {
 		if (event.touches.length !== 1) return;
+		startedAtEdge =
+			!scroll ||
+			(page() === 0
+				? scroll.scrollLeft + scroll.clientWidth >= scroll.scrollWidth - 2
+				: scroll.scrollLeft <= 2);
 		touchStartX = event.touches[0].clientX;
 		touchStartY = event.touches[0].clientY;
 	};
 
 	const onTouchEnd = (event: TouchEvent) => {
-		if (event.changedTouches.length !== 1) return;
+		if (event.changedTouches.length !== 1 || !startedAtEdge) return;
 		const dx = event.changedTouches[0].clientX - touchStartX;
 		const dy = event.changedTouches[0].clientY - touchStartY;
 		// Detect horizontal swipe across pages
@@ -115,44 +122,50 @@ export function KeyBar(props: {
 
 	return (
 		<KeyStrip label="Terminal keys" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-			<For each={currentKeys()}>
-				{(key) => (
+			<div
+				ref={(el) => {
+					scroll = el;
+				}}
+				class="terminal-key-scroll"
+			>
+				<For each={currentKeys()}>
+					{(key) => (
+						<button
+							type="button"
+							aria-label={key.name}
+							aria-pressed={
+								key.kind === "modifier"
+									? props.modifiers[key.modifier]
+										? "true"
+										: "false"
+									: undefined
+							}
+							// Keep focus (and the soft keyboard) on the terminal.
+							onPointerDown={(event) => event.preventDefault()}
+							onClick={() => press(key)}
+							class={terminalKey()}
+						>
+							{key.label}
+						</button>
+					)}
+				</For>
+
+				<Show when={page() === 0}>
+					<MicButton target={props.dictationTarget} class={terminalKey({ kind: "record" })} />
 					<button
 						type="button"
-						aria-label={key.name}
-						aria-pressed={
-							key.kind === "modifier"
-								? props.modifiers[key.modifier]
-									? "true"
-									: "false"
-								: undefined
-						}
-						// Keep focus (and the soft keyboard) on the terminal.
+						aria-label="Paste"
 						onPointerDown={(event) => event.preventDefault()}
-						onClick={() => press(key)}
+						onClick={() => {
+							hapticTick();
+							props.onPaste();
+						}}
 						class={terminalKey()}
 					>
-						{key.label}
+						paste
 					</button>
-				)}
-			</For>
-
-			<Show when={page() === 0}>
-				<MicButton target={props.dictationTarget} class={terminalKey({ kind: "record" })} />
-				<button
-					type="button"
-					aria-label="Paste"
-					onPointerDown={(event) => event.preventDefault()}
-					onClick={() => {
-						hapticTick();
-						props.onPaste();
-					}}
-					class={terminalKey()}
-				>
-					paste
-				</button>
-			</Show>
-
+				</Show>
+			</div>
 			{/* Flips between the main keys and the function keys; the dots say which is showing. */}
 			<button
 				type="button"
@@ -161,6 +174,7 @@ export function KeyBar(props: {
 				onClick={() => {
 					hapticTick();
 					setPage((p) => (p === 0 ? 1 : 0));
+					if (scroll) scroll.scrollLeft = 0;
 				}}
 				class={terminalKey({ kind: "page" })}
 			>

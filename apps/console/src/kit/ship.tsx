@@ -1,3 +1,4 @@
+import "./operations-surface.css";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
@@ -19,9 +20,12 @@ const DOT: Record<FeedTone, string> = {
 };
 
 /** Ship's page: one scrolling column, wide on desktop. */
-export function ShipPage(props: { children: JSX.Element }): JSX.Element {
+export function ShipPage(props: { operations?: boolean; children: JSX.Element }): JSX.Element {
 	return (
-		<div class="project-record flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+		<div
+			data-operations={props.operations ? "true" : undefined}
+			class="project-record flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+		>
 			<div class="mx-auto flex w-full max-w-6xl flex-col gap-5 px-gutter pt-4 pb-10 md:pt-10">
 				{props.children}
 			</div>
@@ -115,7 +119,7 @@ export function ShipListRow(props: {
 		<div class="flex min-w-0 items-center gap-3 pr-4">
 			<a
 				href={props.href}
-				class="focus-ring flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-4"
+				class="operations-row focus-ring flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 pl-4"
 			>
 				<span aria-hidden="true" class={`size-2 shrink-0 rounded-full ${DOT[props.tone]}`} />
 				<span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -134,15 +138,30 @@ export function ShipListRow(props: {
 /** A page's title with its status, a line of where and what, and its actions; phones put it in the top bar. */
 export function ShipHeading(props: {
 	title: string;
+	phoneTitle?: string;
+	context?: string;
 	badge?: JSX.Element;
 	meta?: string;
 	actions?: JSX.Element;
 }): JSX.Element {
 	return (
-		<header class="hidden flex-wrap items-start justify-between gap-3 md:flex">
+		<header class="operations-document-heading hidden flex-wrap items-start justify-between gap-3 md:flex">
 			<div class="flex min-w-0 flex-col gap-1.5">
+				<Show when={props.context}>
+					{(context) => <p class="operations-context hidden lg:block">{context()}</p>}
+				</Show>
 				<h1 class="flex min-w-0 flex-wrap items-center gap-2.5 font-medium text-fg text-headline">
-					<span class="min-w-0 break-words">{props.title}</span>
+					<Show
+						when={props.phoneTitle}
+						fallback={<span class="min-w-0 break-words">{props.title}</span>}
+					>
+						{(mobile) => (
+							<>
+								<span class="hidden min-w-0 break-words lg:inline">{props.title}</span>
+								<span class="min-w-0 break-words lg:hidden">{mobile()}</span>
+							</>
+						)}
+					</Show>
 					{props.badge}
 				</h1>
 				<Show when={props.meta}>
@@ -150,7 +169,9 @@ export function ShipHeading(props: {
 				</Show>
 			</div>
 			<Show when={props.actions}>
-				<div class="flex shrink-0 flex-wrap items-center gap-2">{props.actions}</div>
+				<div data-ops-heading-actions class="flex shrink-0 flex-wrap items-center gap-2">
+					{props.actions}
+				</div>
 			</Show>
 		</header>
 	);
@@ -161,7 +182,7 @@ export function HealthStrip(props: { children: JSX.Element }): JSX.Element {
 	// Two to a row on phones, a lone last figure taking the whole row; one row from lg, however
 	// many figures there are, so three never leave an empty cell.
 	return (
-		<div class="surface-card grid grid-cols-2 overflow-hidden lg:flex [&>*]:border-line [&>*:nth-child(odd)]:border-r max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 max-lg:[&>*:last-child:nth-child(odd)]:border-r-0 max-lg:[&>*:nth-child(n+3)]:border-t lg:[&>*]:flex-1 lg:[&>*]:basis-0 lg:[&>*:nth-child(n+3)]:border-t-0 lg:[&>*]:border-r lg:[&>*:last-child]:border-r-0">
+		<div class="operations-metrics surface-card grid grid-cols-2 overflow-hidden lg:flex [&>*]:border-line [&>*:nth-child(odd)]:border-r max-lg:[&>*:last-child:nth-child(odd)]:col-span-2 max-lg:[&>*:last-child:nth-child(odd)]:border-r-0 max-lg:[&>*:nth-child(n+3)]:border-t lg:[&>*]:flex-1 lg:[&>*]:basis-0 lg:[&>*:nth-child(n+3)]:border-t-0 lg:[&>*]:border-r lg:[&>*:last-child]:border-r-0">
 			{props.children}
 		</div>
 	);
@@ -289,7 +310,7 @@ export function CheckNote(props: { ok?: boolean; children: JSX.Element }): JSX.E
 /** A section's title with a quiet note on its right (Deploy history · Vercel). */
 export function ShipSectionTitle(props: { children: JSX.Element; note?: string }): JSX.Element {
 	return (
-		<div class="flex items-baseline justify-between gap-3 pt-1">
+		<div class="operations-section flex items-baseline justify-between gap-3 pt-1">
 			<h2 class="font-medium text-body-lg text-fg">{props.children}</h2>
 			<Show when={props.note}>
 				<span class="text-caption text-fg-subtle">{props.note}</span>
@@ -376,20 +397,28 @@ export function CheckRunRow(props: {
 	note: string;
 	action?: JSX.Element;
 }): JSX.Element {
+	const label = () =>
+		({
+			success: "Passed",
+			failure: "Failed",
+			pending: "Running",
+			skipped: "Skipped",
+			neutral: "No result",
+		})[props.state];
 	return (
 		<div class="flex min-h-11 min-w-0 items-center gap-3 px-4 py-2 md:px-5">
 			<CheckMark state={props.state} />
-			<span class="sr-only">
-				{props.state === "success"
-					? "Passed:"
-					: props.state === "failure"
-						? "Failed:"
-						: props.state === "pending"
-							? "Running:"
-							: "Skipped:"}
+			<div class="operations-check-name min-w-0 flex-1">
+				<span class="operations-check-sr sr-only">{label()}: </span>
+				<span class="block min-w-0 truncate text-body text-fg">{props.name}</span>
+				<span class="operations-check-status hidden text-caption text-fg-muted">
+					{label()}
+					{props.note && props.note !== label() ? " · " + props.note : ""}
+				</span>
+			</div>
+			<span class="operations-check-timing shrink-0 truncate text-caption text-fg-subtle tabular-nums">
+				{props.note}
 			</span>
-			<span class="min-w-0 flex-1 truncate text-body text-fg">{props.name}</span>
-			<span class="shrink-0 truncate text-caption text-fg-subtle tabular-nums">{props.note}</span>
 			<Show when={props.action}>{props.action}</Show>
 		</div>
 	);
