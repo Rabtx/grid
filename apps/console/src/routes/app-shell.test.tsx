@@ -120,13 +120,17 @@ describe("AppShell", () => {
 	it("names the active project in the title bar", async () => {
 		await settle();
 
-		expect(appHeader(container)?.querySelector("h1")?.textContent).toBe("Beta");
+		const header = appHeader(container);
+		expect(header?.querySelector("h1")?.textContent).toBe("Board: Beta");
+		expect(
+			header?.querySelector('button[aria-label="Show another project"]')?.textContent,
+		).toContain("Beta");
 	});
 });
 
-/** The app's own title bar: the first header that is not inside a dialog. */
+/** The title of the active work area, not the sidebar’s workspace header. */
 function appHeader(container: HTMLElement): HTMLElement | undefined {
-	return [...container.querySelectorAll("header")].find((header) => !header.closest("dialog"));
+	return container.querySelector<HTMLElement>("[data-desk-work] > header") ?? undefined;
 }
 
 describe("AppShell top bar", () => {
@@ -232,9 +236,13 @@ describe("login polish", () => {
 	function mount(path: string, refresh: () => Promise<Response> = async () => json(null, 401)) {
 		vi.stubGlobal(
 			"fetch",
-			vi.fn(async (input: string | URL | Request) =>
-				input.toString().endsWith("/auth/refresh") ? refresh() : json(session()),
-			),
+			vi.fn(async (input: string | URL | Request) => {
+				const path = new URL(input.toString(), "http://localhost").pathname;
+				if (path.endsWith("/auth/refresh")) return refresh();
+				if (path.endsWith("/auth/login")) return json(session());
+				if (path.endsWith("/instance")) return json({ initialized: true });
+				return json(null, 404);
+			}),
 		);
 		function Location() {
 			const location = useLocation();

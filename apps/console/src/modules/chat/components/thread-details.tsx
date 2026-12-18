@@ -64,7 +64,11 @@ const shortPath = (path: string) => path.split("/").slice(-2).join("/");
  * works, what it changed, what it has used, and where it came from. Sections with nothing to say
  * are left out.
  */
-export function ThreadDetails(props: { data: ThreadDetailsData; bare?: boolean }): JSX.Element {
+export function ThreadDetails(props: {
+	data: ThreadDetailsData;
+	bare?: boolean;
+	onOpenFile?: (path: string) => void;
+}): JSX.Element {
 	const usage = () => props.data.usage;
 	const context = () => {
 		const used = usage()?.contextUsed;
@@ -130,6 +134,7 @@ export function ThreadDetails(props: { data: ThreadDetailsData; bare?: boolean }
 								icon={<FileIcon />}
 								label={<span class="font-mono font-normal">{shortPath(file.path)}</span>}
 								title={file.path}
+								onClick={props.onOpenFile ? () => props.onOpenFile?.(file.path) : undefined}
 								value={<DiffStat added={file.added} removed={file.removed} />}
 							/>
 						)}
@@ -172,13 +177,23 @@ export function ThreadDetails(props: { data: ThreadDetailsData; bare?: boolean }
 /** The details where the card does not fit beside the thread: a button opening it as a popover. */
 export function ThreadDetailsButton(props: {
 	data: ThreadDetailsData;
+	onOpenFile?: (path: string) => void;
 	class?: string;
 	/** A segment of the phone header's joined pill. */
 	joined?: boolean;
 }): JSX.Element {
+	let pendingFile: string | undefined;
 	return (
 		<Popover
 			label="Thread details"
+			onDismiss={() => {
+				if (pendingFile === undefined) return;
+				const path = pendingFile;
+				pendingFile = undefined;
+				// Opening the destination before native dismissal would move focus back
+				// to Details after the workspace has focused the selected document tab.
+				props.onOpenFile?.(path);
+			}}
 			title="Thread details"
 			placement="bottom-end"
 			width="md:w-80"
@@ -187,7 +202,20 @@ export function ThreadDetailsButton(props: {
 			}
 			trigger={<InfoIcon size="sm" />}
 		>
-			{() => <ThreadDetails data={props.data} bare />}
+			{(close) => (
+				<ThreadDetails
+					data={props.data}
+					bare
+					onOpenFile={
+						props.onOpenFile
+							? (path) => {
+									pendingFile = path;
+									close();
+								}
+							: undefined
+					}
+				/>
+			)}
 		</Popover>
 	);
 }

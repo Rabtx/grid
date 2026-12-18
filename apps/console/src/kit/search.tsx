@@ -22,13 +22,17 @@ export function SearchField(props: {
 	placeholder: string;
 	/** Asking: the field shows an Ask badge instead of Esc. */
 	asking: boolean;
+	inputRef?: (el: HTMLInputElement) => void;
 	label: string;
 }): JSX.Element {
 	return (
 		<div class="flex h-13 shrink-0 items-center gap-2.5 border-line border-b px-4">
 			<SearchIcon class="size-4 shrink-0 text-fg-subtle" />
 			<input
-				ref={(el) => queueMicrotask(() => el.focus())}
+				ref={(el) => {
+					props.inputRef?.(el);
+					queueMicrotask(() => el.focus());
+				}}
 				type="search"
 				aria-label={props.label}
 				autocomplete="off"

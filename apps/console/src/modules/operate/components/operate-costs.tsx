@@ -19,12 +19,12 @@ import {
 	ShipPanelRow,
 	ShipRows,
 	ShipSectionTitle,
-	Skeleton,
 	Stack,
 	Text,
 	TrashIcon,
 } from "@/kit";
 import { ShellSlot } from "@/modules/shell";
+import { ScreenState } from "@/kit/screen-state";
 import { cents, dollars, parseCents } from "../lib/operate-money";
 import { operateMessage, useOperateRead } from "../lib/operate-read";
 import { operateService } from "../services/operate.service";
@@ -122,12 +122,6 @@ export function OperateCosts(props: { tabs: JSX.Element }): JSX.Element {
 	return (
 		<>
 			<ShellSlot name="crumb">Costs</ShellSlot>
-			<ShellSlot name="heading">
-				<Text as="h1" size="body-lg" weight="medium" tone="strong">
-					Operate
-				</Text>
-			</ShellSlot>
-			<ShellSlot name="actions">{actions()}</ShellSlot>
 			<ShellSlot name="panel">
 				<ShipGroupLabel>Agents</ShipGroupLabel>
 				<For each={costs.value()?.agents.providers ?? []}>
@@ -158,9 +152,10 @@ export function OperateCosts(props: { tabs: JSX.Element }): JSX.Element {
 					<RestoreIcon />
 				</IconButton>
 			</ShellSlot>
-			<ShipPage>
+			<ShipPage operations>
 				<ShipHeading
-					title="Operate"
+					title="Costs"
+					context={`${costs.context.project()} / Operate`}
 					meta="Reported session costs and recorded hosting charges"
 					actions={actions()}
 				/>
@@ -182,7 +177,7 @@ export function OperateCosts(props: { tabs: JSX.Element }): JSX.Element {
 					{(reason) => <Alert tone="danger" title={reason()} />}
 				</Show>
 				<Show when={costs.loading() && !costs.value()}>
-					<Skeleton class="h-40 w-full" />
+					<ScreenState kind="loading" title="Reading costs" variant="detail" />
 				</Show>
 				<Show when={costs.value()}>
 					{(view) => (
@@ -237,7 +232,14 @@ export function OperateCosts(props: { tabs: JSX.Element }): JSX.Element {
 								</Show>
 							</section>
 							<section class="flex min-w-0 flex-col gap-3">
-								<ShipSectionTitle note="Manually recorded · USD">Hosting charges</ShipSectionTitle>
+								<div class="operations-section-action">
+									<ShipSectionTitle note="Manually recorded · USD">
+										Hosting charges
+									</ShipSectionTitle>
+									<Show when={view().hosting.charges.length > 0 && view().allowed}>
+										<span class="lg:hidden">{add()}</span>
+									</Show>
+								</div>
 								<Text size="caption">
 									Charges are entered by your team; provider billing is not synced. Up to 500
 									records are retained without automatic deletion.

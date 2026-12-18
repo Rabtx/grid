@@ -4,7 +4,6 @@ import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid
 
 import {
 	AmountRow,
-	Alert,
 	BoltIcon,
 	Button,
 	CardRow,
@@ -25,13 +24,13 @@ import {
 	Row,
 	SectionCard,
 	Segmented,
-	Skeleton,
 	Spinner,
 	SplitBar,
 	Stack,
 	Text,
 	CloseIcon,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { draftsStore } from "@/modules/chat/stores/drafts";
 import { useWorkspace } from "@/modules/projects";
@@ -85,35 +84,49 @@ export function PulseScreen(): JSX.Element {
 	const workspaces = useWorkspaces();
 	const workspace = useWorkspace();
 	const [days, setDays] = createSignal("30");
-	const [view, setView] = createSignal<PulseView | null>(null);
+	const [loaded, setLoaded] = createSignal<{
+		token: string;
+		workspace: string | undefined;
+		days: string;
+		view: PulseView;
+	} | null>(null);
+	const view = () => {
+		const value = loaded();
+		return value && value.token === auth.token() && value.workspace === workspaces.current()?.slug && value.days === days()
+			? value.view
+			: null;
+	};
 	const [error, setError] = createSignal<string | null>(null);
 	const [editing, setEditing] = createSignal(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let stopped = false;
+	let requestId = 0;
 
 	const name = () => workspaces.current()?.name ?? "Your company";
 	const finance = () => workspaces.current()?.settings?.finance;
 
 	async function load(): Promise<void> {
 		const token = auth.token();
-		if (!token) return;
+		const workspace = workspaces.current()?.slug;
+		const period = days();
+		const id = ++requestId;
 		clearTimeout(timer);
-		let next: PulseView | null = null;
+		setError(null);
+		if (!token) return;
+		const isCurrent = () => !stopped && id === requestId && token === auth.token() &&
+			workspace === workspaces.current()?.slug && period === days();
 		try {
-			next = await pulseService.view(token, Number(days()));
-			setView(next);
-			setError(null);
+			const next = await pulseService.view(token, Number(period));
+			if (!isCurrent()) return;
+			setLoaded({ token, workspace, days: period, view: next });
+			if (next.reading) timer = setTimeout(() => void load(), READING_POLL_MS);
 		} catch (cause) {
-			setError(reason(cause, "Could not reach this machine's runner"));
+			if (isCurrent()) setError(reason(cause, "Could not reach this machine's runner"));
 		}
-		// From what came back: the signal settles after this function has moved on.
-		if (!stopped && next?.reading) timer = setTimeout(() => void load(), READING_POLL_MS);
 	}
 	createEffect(
 		() => [auth.token(), days(), workspaces.current()?.slug] as const,
-		([token]) => {
-			if (token) void untrack(load);
-		},
+		() => void untrack(load),
 	);
 	onSettled(() => () => {
 		stopped = true;
@@ -122,19 +135,27 @@ export function PulseScreen(): JSX.Element {
 
 	async function refresh(): Promise<void> {
 		const token = auth.token();
-		if (!token) return;
+		const workspace = workspaces.current()?.slug;
+		const period = days();
+		if (!token || !view()) return;
+		const isCurrent = () => !stopped && token === auth.token() &&
+			workspace === workspaces.current()?.slug && period === days();
 		try {
-			await pulseService.refresh(token, Number(days()));
-			setView((current) => (current ? { ...current, reading: true } : current));
+			await pulseService.refresh(token, Number(period));
+			if (!isCurrent()) return;
+			setLoaded((current) => current && view()
+				? { ...current, view: { ...current.view, reading: true } }
+				: current);
+			clearTimeout(timer);
 			timer = setTimeout(() => void load(), READING_POLL_MS);
 		} catch (cause) {
-			notify({ title: "Not read", description: reason(cause, "Try again") });
+			if (isCurrent()) notify({ title: "Not read", description: reason(cause, "Try again") });
 		}
 	}
 
 	/** The update is written in a thread like any other work: the draft waits in its composer. */
 	function draftUpdate(): void {
-		const current = view();
+		const current = error() ? null : view();
 		const slug = current?.snapshot?.project ?? workspace.projects()[0]?.slug;
 		if (!current || !slug) {
 			notify({ title: "Add a project first", description: "Agents write inside a project." });
@@ -230,7 +251,7 @@ export function PulseScreen(): JSX.Element {
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 			<ShellSlot name="crumb">Pulse</ShellSlot>
 
-			<div class="phone-workday flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
+			<div class="phone-workday phone-pulse flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-5 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav current="pulse" pulse={pulseLine()} />
 				<header class="phone-home-greeting flex flex-wrap items-end justify-between gap-3">
 					<div class="flex min-w-0 flex-col gap-1">
@@ -251,7 +272,7 @@ export function PulseScreen(): JSX.Element {
 							onChange={setDays}
 							options={PERIODS}
 						/>
-						<Button size="sm" disabled={!view()} onClick={draftUpdate}>
+						<Button size="sm" disabled={!view() || !!error()} onClick={draftUpdate}>
 							<span class="lg:hidden">Investor update</span>
 							<span class="hidden lg:inline">Draft investor update</span>
 						</Button>
@@ -260,9 +281,10 @@ export function PulseScreen(): JSX.Element {
 
 				<Show when={error()}>
 					{(message) => (
-						<Alert
-							tone="danger"
-							title={message()}
+						<ScreenState
+							kind="error"
+							title="Pulse couldn’t load"
+							description={view() ? `${message()} Showing the last successful results for this period.` : message()}
 							action={
 								<Button size="sm" onClick={() => void load()}>
 									Try again
@@ -276,12 +298,7 @@ export function PulseScreen(): JSX.Element {
 					when={view()}
 					fallback={
 						<Show when={!error()}>
-							<MetricGrid>
-								<Skeleton class="h-32" />
-								<Skeleton class="h-32" />
-								<Skeleton class="h-32" />
-								<Skeleton class="h-32" />
-							</MetricGrid>
+							<ScreenState kind="loading" title="Loading workspace metrics…" variant="rows" />
 						</Show>
 					}
 				>

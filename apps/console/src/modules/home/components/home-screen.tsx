@@ -1,6 +1,6 @@
 import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, Errored, For, Loading, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
 import {
 	AgentLogo,
@@ -68,6 +68,8 @@ export function HomeScreen(): JSX.Element {
 	const shell = useShell();
 	// Read inside the UI, so the greeting and the date turn over with the shared clock.
 	const today = () => new Date(clockNow());
+	const [boardRevision, retryBoards] = createSignal(0);
+	const [scheduleRevision, retrySchedule] = createSignal(0);
 
 	createEffect(
 		() => auth.token(),
@@ -77,6 +79,7 @@ export function HomeScreen(): JSX.Element {
 	);
 
 	const moving = createMemo(async (): Promise<MovingView> => {
+		boardRevision();
 		const token = auth.token();
 		const projects = workspace.projects();
 		// Until sign-in is restored there is nothing to ask yet: stay loading rather than say "no work".
@@ -103,6 +106,7 @@ export function HomeScreen(): JSX.Element {
 	});
 
 	const automations = createMemo(async (): Promise<UpNextView> => {
+		scheduleRevision();
 		const token = auth.token();
 		if (!token) return untilSignedIn();
 		return automationsService.list(token).then(
@@ -133,7 +137,7 @@ export function HomeScreen(): JSX.Element {
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 			<ShellSlot name="crumb">Today</ShellSlot>
 
-			<div class="phone-workday phone-today flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
+			<div class="desk-today phone-workday phone-today flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav
 					current="today"
 					today={needCount() === null ? undefined : summary(needCount(), 0)}
@@ -238,7 +242,7 @@ export function HomeScreen(): JSX.Element {
 							</SectionCard>
 
 							<SectionCard
-								title="Agents' plan for today"
+								title="Work in progress"
 								action={
 									<Button size="sm" variant="ghost" onClick={() => navigate("/board")}>
 										Board
@@ -264,7 +268,11 @@ export function HomeScreen(): JSX.Element {
 										<Show
 											when={moving().entries.length > 0}
 											fallback={
-												<Quiet>No work in flight. Tasks you or an agent start show up here.</Quiet>
+												<Show when={moving().failed.length === 0}>
+													<Quiet>
+														No work in flight. Tasks you or an agent start show up here.
+													</Quiet>
+												</Show>
 											}
 										>
 											<For each={moving().entries.slice(0, LIMITS.moving)}>
@@ -303,6 +311,13 @@ export function HomeScreen(): JSX.Element {
 												{moving().failed.length === 1
 													? `${moving().failed[0]?.name}'s board did not answer: ${moving().failed[0]?.reason}`
 													: `${moving().failed.length} projects' boards did not answer.`}
+												<button
+													class="focus-ring ms-2 underline"
+													onClick={() => retryBoards((n) => n + 1)}
+													type="button"
+												>
+													Retry boards
+												</button>
 											</Quiet>
 										</Show>
 									</Errored>
@@ -319,7 +334,13 @@ export function HomeScreen(): JSX.Element {
 								>
 									<Show
 										when={away().length > 0}
-										fallback={<Quiet>Nothing happened since yesterday.</Quiet>}
+										fallback={
+											<Quiet>
+												{inboxStore.error()
+													? "Recent activity is unavailable until Inbox reconnects."
+													: "Nothing happened since yesterday."}
+											</Quiet>
+										}
 									>
 										<div class="flex flex-col py-1">
 											<For each={away()}>
@@ -350,7 +371,16 @@ export function HomeScreen(): JSX.Element {
 										<Show
 											when={automations().failed === null}
 											fallback={
-												<Quiet>{`Automations did not answer: ${automations().failed}`}</Quiet>
+												<Quiet>
+													{`Automations did not answer: ${automations().failed}`}{" "}
+													<button
+														class="focus-ring ms-2 underline"
+														onClick={() => retrySchedule((n) => n + 1)}
+														type="button"
+													>
+														Retry schedule
+													</button>
+												</Quiet>
 											}
 										>
 											<Show

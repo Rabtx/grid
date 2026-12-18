@@ -28,7 +28,7 @@ export function Breadcrumb(): JSX.Element {
 	return (
 		<Row gap={1.5} class="min-w-0">
 			<Text
-				as={projectPage() ? "span" : "h1"}
+				as="span"
 				tone={projectPage() ? "default" : "strong"}
 				weight={projectPage() ? "regular" : "medium"}
 				truncate
@@ -42,7 +42,9 @@ export function Breadcrumb(): JSX.Element {
 						<Text as="span" tone="subtle" aria-hidden="true">
 							/
 						</Text>
-						<h1 class="min-w-0 truncate font-medium text-body text-fg">{crumb()()}</h1>
+						<strong aria-current="page" class="min-w-0 truncate font-medium text-body text-fg">
+							{crumb()()}
+						</strong>
 					</>
 				)}
 			</Show>
@@ -52,9 +54,9 @@ export function Breadcrumb(): JSX.Element {
 				</Text>
 				<Loading fallback={<span />}>
 					<Row gap={2} class="min-w-0">
-						<h1 class="min-w-0">
+						<span class="min-w-0">
 							<ProjectSwitcher />
-						</h1>
+						</span>
 						{/* The count is optional. A slow or failed Board request must not hide the
 							project switcher or prevent the Board from offering its own retry. */}
 						<Errored fallback={() => null}>
@@ -110,12 +112,47 @@ export function NewThreadButton(props: { joined?: boolean }): JSX.Element {
 /** The desktop top bar (52px, the Figma Top bar): the screen's tabs, or the breadcrumb. */
 export function TitleBar(): JSX.Element {
 	const shell = useShell();
+	const workspace = useWorkspace();
+	const location = useLocation();
+	const projectName = () => workspace.currentProject()?.name;
+	const belongsToProject = () =>
+		PROJECT_PAGE.test(location.pathname) || /^\/chat\/[^/]+/.test(location.pathname);
 
 	return (
-		<header class="rule-fade-b flex h-13 shrink-0 select-none items-center gap-2 pr-3 pl-5">
+		<header
+			data-desk-header
+			class="rule-fade-b flex h-13 shrink-0 select-none items-center gap-2 pr-3 pl-5"
+		>
+			{/* This is navigation, not another document heading. When a view doesn't provide
+			    its own h1 (the Board's lanes, for example), make its location the accessible
+			    fallback without cloning controls or moving focus. */}
+			<h1 class="desk-fallback-title sr-only">
+				{sectionTitle(location.pathname)}
+				{belongsToProject() && projectName() ? `: ${projectName()}` : ""}
+			</h1>
 			<div class="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
-				<Show when={shell.tabs()} fallback={<Breadcrumb />}>
-					{(tabs) => <>{tabs()()}</>}
+				<Show
+					when={shell.tabs()}
+					fallback={
+						<nav class="min-w-0" aria-label="Breadcrumb">
+							<Breadcrumb />
+						</nav>
+					}
+				>
+					{(tabs) => (
+						<>
+							<Show when={belongsToProject() && projectName()}>
+								{(name) => (
+									<span class="desk-project-context" title={name()}>
+										<span class="sr-only">Project: </span>
+										<span>{name()}</span>
+										<i aria-hidden="true">/</i>
+									</span>
+								)}
+							</Show>
+							{tabs()()}
+						</>
+					)}
 				</Show>
 			</div>
 			<Show when={shell.actions()}>

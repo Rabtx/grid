@@ -55,6 +55,8 @@ import { placementsStore } from "@/modules/environments/stores/placements";
 import type { ChatSession, ProjectChatSettings } from "@/modules/chat/types/chat.types";
 import { type Project, ProjectIcon, useWorkspace } from "@/modules/projects";
 
+import { useProjectCreation } from "@/modules/workspaces";
+
 import { useShell } from "../context/shell-context";
 
 import { CleanThreadsDialog } from "./clean-threads-dialog";
@@ -174,6 +176,7 @@ const DEFAULT_THREAD_LIMIT = 5;
  */
 export function ProjectTree(): JSX.Element {
 	const workspace = useWorkspace();
+	const canAdd = useProjectCreation();
 	const auth = useAuth();
 	const [open, setOpen] = createSignal<string[]>(rememberedOpen());
 	const [deleting, setDeleting] = createSignal<ChatSession | null>(null);
@@ -228,11 +231,23 @@ export function ProjectTree(): JSX.Element {
 			<Show
 				when={workspace.projects().length > 0}
 				fallback={
-					<NavButton
-						icon={<PlusIcon />}
-						label="Open a folder as a project"
-						onClick={() => workspace.setAddProjectOpen(true)}
-					/>
+					<Show
+						when={!workspace.projectProblem()}
+						fallback={<p class="px-2 py-2 text-caption text-fg-muted">Project list unavailable.</p>}
+					>
+						<Show
+							when={canAdd()}
+							fallback={
+								<p class="px-2 py-2 text-caption text-fg-subtle">No projects in this workspace.</p>
+							}
+						>
+							<NavButton
+								icon={<PlusIcon />}
+								label="Open a folder as a project"
+								onClick={() => workspace.setAddProjectOpen(true)}
+							/>
+						</Show>
+					</Show>
 				}
 			>
 				<Stack gap={0.5}>

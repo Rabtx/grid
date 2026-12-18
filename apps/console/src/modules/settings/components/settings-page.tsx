@@ -1,4 +1,4 @@
-import { useNavigate } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
 
@@ -13,34 +13,42 @@ import {
 	Text,
 	TextLink,
 } from "@/kit";
-import { workspaceHref } from "@/lib/active-workspace";
+import { activeWorkspace, workspaceHref } from "@/lib/active-workspace";
 import { useWorkspaces } from "@/modules/workspaces";
 import { ShellSlot, useShell } from "@/modules/shell";
 
-/**
- * One settings page (Figma 24 · Settings): "Settings / Profile" in the top bar with "Saved
- * automatically" and the page's own actions beside it, then the page's 720px column — its title
- * and what it covers, and its groups. Phones get the page's name over the workspace's and the way
- * back to the settings list.
- */
+import { settingsPageForPath } from "../lib/pages";
+
+/** The shell names the location. Inside the actual document the current scope, title and
+ * actions stay together, including when responsive navigation switches between panel and drawer. */
 export function SettingsPage(props: {
 	title: string;
 	description?: string;
-	/** Beside "Saved automatically" in the top bar. */
+	/** Actions that apply to this page. */
 	actions?: JSX.Element;
-	/** The page's ⋯ menu: in the top bar on desktop, the round button on the right on phones. */
+	/** The page menu: beside its document title on desktop, in the navigation bar on phones. */
 	menu?: (phone: boolean) => JSX.Element;
 	/** Under the title on phones (Owner · RabtX); the workspace's name when not given. */
 	subtitle?: string;
-	/** Pages whose changes are not saved as they are made (Members) leave this off. */
-	autosaves?: boolean;
 	/** A page inside another (Connectors / GitHub): in the breadcrumb, and where back goes. */
 	parent?: { label: string; href: string };
 	children: JSX.Element;
 }): JSX.Element {
 	const navigate = useNavigate();
+	const location = useLocation();
 	const shell = useShell();
 	const workspaces = useWorkspaces();
+	const scope = () => {
+		const group = settingsPageForPath(location.pathname)?.section;
+		if (group === "You")
+			return props.title === "Appearance" || props.title === "Keybindings"
+				? "This device"
+				: "Your account";
+		// This identity comes from the URL. Rendering the document header must never wait for
+		// another workspace request, or break a healthy Settings page if that request fails.
+		const workspace = activeWorkspace();
+		return workspace ? `${group ?? "Workspace"} · ${workspace}` : (group ?? "Workspace");
+	};
 	return (
 		<div class="flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="crumb">
@@ -59,13 +67,8 @@ export function SettingsPage(props: {
 				</Show>
 			</ShellSlot>
 			<ShellSlot name="actions">
-				<Show when={props.autosaves !== false}>
-					<Text size="caption" tone="subtle" class="max-md:hidden">
-						Saved automatically
-					</Text>
-				</Show>
-				<Show when={shell.desktop()}>{props.actions}</Show>
-				{props.menu?.(false)}
+				{/* This slot suppresses unrelated global actions. The active document owns its actions. */}
+				<span aria-hidden="true" />
 			</ShellSlot>
 			{/* Phones: the page's menu on the right, or nothing (never another screen's action). */}
 			<ShellSlot name="trailing">
@@ -95,7 +98,17 @@ export function SettingsPage(props: {
 			<SettingsColumn
 				title={props.title}
 				description={props.description}
-				actions={!shell.desktop() ? props.actions : undefined}
+				context={scope()}
+				actions={
+					props.menu && shell.desktop() ? (
+						<>
+							{props.actions}
+							{props.menu(false)}
+						</>
+					) : (
+						props.actions
+					)
+				}
 			>
 				{props.children}
 			</SettingsColumn>

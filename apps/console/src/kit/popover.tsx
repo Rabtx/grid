@@ -61,6 +61,8 @@ export function Popover(props: {
 	disabled?: boolean;
 	/** Hands over a way to open it from code, e.g. from a row's context menu. */
 	control?: (control: PopoverControl) => void;
+	/** Runs after the native panel closes and origin focus has been restored. */
+	onDismiss?: () => void;
 	/**
 	 * Row menus: the trigger shows for pointers only. Touch screens open the menu with a long
 	 * press on the row instead, as native lists do, so no dots are drawn there.
@@ -88,8 +90,30 @@ export function Popover(props: {
 		close: () => panel?.hidePopover?.(),
 	});
 
+	function resetPlacement(): void {
+		if (!panel) return;
+		for (const property of [
+			"position",
+			"margin",
+			"top",
+			"bottom",
+			"left",
+			"right",
+			"position-area",
+			"position-try-fallbacks",
+			"max-height",
+		])
+			panel.style.removeProperty(property);
+	}
+
 	function place(): void {
-		if (!panel || !matchMedia("(min-width: 48rem)").matches) return;
+		if (!panel) return;
+		if (!matchMedia("(min-width: 48rem)").matches) {
+			// A window can become a phone-width sheet without closing. Drop desktop
+			// measurements rather than stranding the open panel outside the viewport.
+			resetPlacement();
+			return;
+		}
 		// Opened at a point: put it there, kept on screen. Phones keep the bottom sheet.
 		if (at) {
 			const box = panel.getBoundingClientRect();
@@ -108,6 +132,11 @@ export function Popover(props: {
 		panel.style.margin = "0";
 		panel.style.setProperty("position-area", "none");
 		if (around) {
+			// The composer's rectangle is measured and clamped below. Leaving native
+			// flip-inline enabled can mirror that already-clamped left inset to the
+			// opposite window edge when an above/below fallback is attempted.
+			panel.style.setProperty("position-try-fallbacks", "none");
+			panel.style.right = "auto";
 			// Against the surrounding card (the composer): its bottom edge held just above the card,
 			// so it stays put as its content changes, or under the card when there is more room
 			// there. It scrolls inside rather than cover the card.
@@ -179,17 +208,9 @@ export function Popover(props: {
 					if (isOpen) requestAnimationFrame(place);
 					else {
 						at = null;
-						for (const property of [
-							"position",
-							"margin",
-							"top",
-							"left",
-							"position-area",
-							"max-height",
-							"bottom",
-						])
-							panel?.style.removeProperty(property);
+						resetPlacement();
 						if (trigger && !trigger.disabled) trigger.focus();
+						props.onDismiss?.();
 					}
 				}}
 				style={anchored ? `position-anchor: ${anchor}` : undefined}

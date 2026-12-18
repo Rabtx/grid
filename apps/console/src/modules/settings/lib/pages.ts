@@ -104,6 +104,31 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsHref = (typeof SETTINGS_SECTIONS)[number]["pages"][number]["href"];
 
+/** A nested detail (for example GitHub) still belongs to its parent destination. */
+export function settingsPageForPath(path: string) {
+	const normalized = path.replace(/\/+$/, "");
+	for (const section of SETTINGS_SECTIONS) {
+		const page = section.pages.find(
+			(item) => normalized === item.href || normalized.startsWith(`${item.href}/`),
+		);
+		if (page) return { section: section.label, page };
+	}
+	return undefined;
+}
+
+/** Both device layouts search the same destinations by page name, purpose and section. */
+export function filterSettingsSections(query: string, hideProfileAtRest = false) {
+	const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	return SETTINGS_SECTIONS.map((section) => ({
+		label: section.label,
+		pages: section.pages.filter((page) => {
+			if (hideProfileAtRest && !terms.length && page.href === "/settings/profile") return false;
+			const text = `${section.label} ${page.label} ${page.description}`.toLowerCase();
+			return terms.every((term) => text.includes(term));
+		}),
+	})).filter((section) => section.pages.length > 0);
+}
+
 // Where "Back to app" leads: the last screen outside settings, so leaving settings returns there.
 const [appPath, setAppPath] = createSignal("/chat");
 

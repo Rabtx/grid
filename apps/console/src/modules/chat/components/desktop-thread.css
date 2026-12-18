@@ -1,0 +1,60 @@
+/* The document, composer and review pane share one desk. A visual treatment, not
+   a second layout tree: the same editor, draft, model and actions persist. */
+@media (min-width: 48rem) {
+	.thread-model-heading { align-items:center; justify-content:space-between; gap:.5rem;
+		padding:.5rem .75rem .35rem; }
+	.thread-model-heading h2 { font-size:.96rem; font-weight:600; color:var(--kit-fg); }
+
+}
+
+@media (min-width: 64rem) {
+	.thread-new-project { align-items: center; gap: 1rem; padding: 0; }
+	.thread-project-intro { gap: .18rem; }
+	.thread-project-intro h1 { order: 1; line-height: 1.18; overflow-wrap: anywhere; white-space: normal; }
+	.thread-project-intro > :not(h1, .thread-context-caption) { order: 2; }
+	.thread-context-caption { margin: 0; color: var(--kit-fg-muted); font-size: .8125rem; line-height: 1.55; font-weight: 500; }
+	.thread-context-caption > span { opacity: .55; padding-inline: .22rem; }
+	.new-writing-frame .writing-column { max-width: 44rem; gap: 1.4rem; }
+	.thread-suggestions { gap: .28rem .65rem; }
+	.thread-suggestions button { border: 0; box-shadow: none; color: var(--kit-fg-muted); background: transparent; }
+	.thread-suggestions button:is(:hover,:focus-visible) { color: var(--kit-fg); background: var(--kit-fill); }
+	.thread-reading-column, .thread-writing-frame > div { max-width: 44rem; }
+	.thread-document-heading { border-bottom: 1px solid var(--kit-line); padding-block: .28rem .65rem; }
+	.thread-document-heading header { padding: .24rem 0 .25rem; }
+	.thread-document-heading h1 { line-height: 1.27; overflow-wrap: anywhere; }
+	.thread-header-action { border-radius: var(--radius-control); gap: .38rem; }
+	.thread-header-action:is([aria-expanded=true],[aria-pressed=true]) { background: var(--kit-fill); color: var(--kit-fg); }
+	.thread-inspector { flex-direction: column; inline-size: clamp(15rem,21vw,20rem); min-height: 0; overflow:auto;
+		overscroll-behavior: contain; border-inline-start: 1px solid var(--kit-line); padding-block:.5rem 1rem;
+		background: color-mix(in srgb,var(--kit-fg) 2.4%, var(--kit-surface)); }
+	.thread-inspector > header { display:flex; align-items:center; justify-content:space-between; gap:.6rem; padding:.2rem .75rem .45rem 1rem; }
+	.thread-inspector h2 { font-size:.96rem; font-weight:600; color:var(--kit-fg); }
+	.thread-inspector section button { height:auto; min-height:2.15rem; }
+	.thread-inspector section button > span:nth-child(2) { white-space:normal; overflow-wrap:anywhere; }
+	.thread-inspector section button:hover { background:var(--kit-fill); }
+	.writing-surface > form { border: 1px solid var(--kit-line-strong); border-radius: var(--radius-kit-2xl);
+		background: color-mix(in srgb,var(--kit-fg) 4%,var(--kit-surface)); box-shadow:none; }
+	.writing-surface > form:focus-within { border-color: color-mix(in srgb,var(--kit-fg) 40%,var(--kit-surface)); box-shadow:none; }
+	.writing-surface > form:has(textarea:focus-visible) { outline: 1px solid var(--kit-line-strong); outline-offset: 1px; }
+	.writing-surface .prompt-toolbar { gap:.4rem; }
+	.writing-surface .prompt-dock { padding: .43rem .12rem 0; }
+	.writing-surface .writing-add { background:transparent; }
+	.writing-surface .writing-add:is(:hover,:focus-visible,[aria-expanded=true]) { background:var(--kit-fill-strong); color:var(--kit-fg); }
+	.chat-model-sheet { padding-block-start:.16rem; }
+	.chat-model-sheet .chat-section-label { display:block; margin:0 .38rem .32rem; font-size:.77rem; font-weight:600; color:var(--kit-fg-muted); }
+	.chat-model-sheet .chat-catalog-search { border:1px solid var(--kit-line); border-radius:var(--radius-control);
+		background:var(--kit-surface); margin:.5rem .6rem .18rem; }
+	.chat-model-sheet .chat-catalog-search:focus-within { outline:1px solid var(--kit-line-strong); }
+	.chat-model-sheet .chat-catalog-search input { height:2.25rem; }
+	.chat-model-sheet [data-model-list] { scrollbar-width:thin; }
+	.chat-model-sheet [data-model-row]:has([data-pick-model][aria-pressed=true]) { background:var(--kit-fill); }
+	.chat-model-sheet [data-model-row] [data-model-star]:focus-visible { opacity:1; }
+	.tool-pane { box-shadow:none; }
+	.tool-pane > header { background:color-mix(in srgb,var(--kit-fg) 3%,var(--kit-surface)); gap:.32rem; padding:.2rem .45rem; }
+	.tool-pane-toolbar { padding:.38rem .65rem; }
+	.tool-pane [role=tablist] { background:transparent; }
+	.tool-pane [role=tab][aria-selected=true] { color:var(--kit-fg); background:var(--kit-surface); box-shadow:inset 0 -2px var(--kit-fg-muted); }
+}
+@media (forced-colors: active) {
+	.thread-header-action:is([aria-expanded=true],[aria-pressed=true]), .tool-pane [role=tab][aria-selected=true] { outline:1px solid Highlight; }
+}

@@ -2,38 +2,39 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
-	Alert,
 	ArrowUpIcon,
 	Badge,
 	BranchIcon,
 	Button,
+	ButtonLink,
 	Checkbox,
 	ChevronDownIcon,
 	ChevronRightIcon,
 	DiffCard,
 	DiffStat,
-	EmptyState,
 	EntryIcon,
 	GitMark,
 	IconButton,
 	Input,
 	notify,
 	RestoreIcon,
-	Skeleton,
 	SparklesIcon,
 	Spinner,
-	Stack,
 	Switch,
 	Text,
 	Textarea,
 	TextLink,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
+import { RunnerError } from "@/lib/runner-client";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { diffRows } from "@/modules/chat/lib/diff";
 
 import { relativeTime } from "../lib/relative-time";
 import { type SourceDiff, sourceService, type SourceStatus } from "../services/files.service";
+
+import { ProjectRecordHeading } from "./project-record-heading";
 
 type Busy = "load" | "init" | "commit" | "message" | "push" | "pull" | "github" | null;
 
@@ -58,6 +59,8 @@ export function remoteLabel(url: string): string {
 export function SourceControl(props: {
 	slug: string;
 	name: string;
+	writable?: boolean;
+	filesHref?: string;
 	/** Where a file opens in the editor. */
 	fileHref: (path: string) => string;
 	/** Something was committed or started: the rest of the screen reads git again. */
@@ -65,7 +68,7 @@ export function SourceControl(props: {
 }): JSX.Element {
 	const auth = useAuth();
 	const [status, setStatus] = createSignal<SourceStatus | null>(null);
-	const [error, setError] = createSignal<string | null>(null);
+	const [error, setError] = createSignal<{ text: string; restricted: boolean } | null>(null);
 	const [busy, setBusy] = createSignal<Busy>("load");
 	const [message, setMessage] = createSignal("");
 	/** Files left out of the commit; anything newly changed starts chosen. */
@@ -73,19 +76,36 @@ export function SourceControl(props: {
 	const [open, setOpen] = createSignal<ReadonlySet<string>>(new Set());
 	const [diffs, setDiffs] = createSignal<ReadonlyMap<string, SourceDiff | string>>(new Map());
 
+	const writable = () => props.writable !== false;
 	const changes = () => status()?.changes ?? [];
+	let statusRequest = 0;
+	let diffGeneration = 0;
+	const diffLoading = new Set<string>();
+	function clearDiffs(): void {
+		diffGeneration++;
+		diffLoading.clear();
+		setOpen(new Set<string>());
+		setDiffs(new Map());
+	}
+	function report(cause: unknown, fallback: string): void {
+		setError({
+			text: said(cause, fallback),
+			restricted: cause instanceof RunnerError && cause.status === 403,
+		});
+	}
 	const chosen = createMemo(() => changes().filter((change) => !left().has(change.path)));
 	const all = () => changes().length > 0 && chosen().length === changes().length;
 
 	async function act<T>(kind: Exclude<Busy, null>, run: (token: string) => Promise<T>) {
 		const token = auth.token();
-		if (!token || busy()) return null;
+		if (!token || busy() || !writable()) return null;
+		statusRequest++;
 		setBusy(kind);
 		setError(null);
 		try {
 			return await run(token);
 		} catch (cause) {
-			setError(said(cause, "Something went wrong"));
+			report(cause, "Something went wrong");
 			return null;
 		} finally {
 			setBusy(null);
@@ -93,29 +113,36 @@ export function SourceControl(props: {
 	}
 
 	/** Read where the project stands; `fetch` asks the remote first (a second or two). */
-	async function load(token: string, slug: string, fetch = false): Promise<void> {
+	async function load(token: string, slug: string, fetch = false): Promise<boolean> {
+		const request = ++statusRequest;
+		const current = () => request === statusRequest && slug === props.slug;
 		setBusy("load");
+		setError(null);
 		try {
 			const next = await sourceService.status(token, slug, fetch);
-			if (slug !== props.slug) return;
+			if (!current()) return false;
 			setStatus(next);
-			setDiffs(new Map());
-			setError(null);
+			clearDiffs();
+			return true;
 		} catch (cause) {
-			if (slug === props.slug) setError(said(cause, "Could not read this project's git"));
+			if (current()) report(cause, "Could not read this project's git");
+			return false;
 		} finally {
-			if (slug === props.slug) setBusy(null);
+			if (current()) setBusy(null);
 		}
 	}
-	/** After the first read, ask the remote quietly: "to pull" fills in when it answers. */
+	/** On arrival, ask the remote quietly; an older response must not replace a commit or refresh. */
 	async function check(token: string, slug: string): Promise<void> {
+		const request = statusRequest;
 		const next = await sourceService.status(token, slug, true).catch(() => null);
-		if (next && slug === props.slug && busy() === null) setStatus(next);
+		if (next && request === statusRequest && slug === props.slug && busy() === null)
+			setStatus(next);
 	}
 	const reload = () => {
 		const token = auth.token();
-		if (token) void load(token, props.slug, true);
+		if (token && busy() === null) void load(token, props.slug, true);
 	};
+
 	const signer = () => {
 		const user = auth.user();
 		return user ? { name: user.username, email: user.email } : undefined;
@@ -125,31 +152,47 @@ export function SourceControl(props: {
 		([signedIn, slug]) => {
 			setStatus(null);
 			setLeft(new Set<string>());
-			setOpen(new Set<string>());
+			clearDiffs();
 			setMessage("");
 			const token = auth.token();
-			if (signedIn && token) void load(token, slug).then(() => check(token, slug));
+			if (signedIn && token)
+				void load(token, slug).then((loaded) =>
+					loaded && status()?.remote ? check(token, slug) : undefined,
+				);
 		},
 	);
 
+	function loadDiff(path: string, retry = false): void {
+		const token = auth.token();
+		if (!token || diffLoading.has(path) || (!retry && diffs().has(path))) return;
+		const generation = diffGeneration;
+		const slug = props.slug;
+		diffLoading.add(path);
+		if (retry)
+			setDiffs((previous) => {
+				const next = new Map(previous);
+				next.delete(path);
+				return next;
+			});
+		const store = (result: SourceDiff | string) => {
+			if (generation !== diffGeneration || slug !== props.slug) return;
+			diffLoading.delete(path);
+			setDiffs((previous) => new Map(previous).set(path, result));
+		};
+		void sourceService
+			.diff(token, slug, path)
+			.then(store, (cause: unknown) => store(said(cause, "Could not load this change")));
+	}
+
 	function toggleDiff(path: string): void {
 		const next = new Set(open());
-		if (next.has(path)) {
-			next.delete(path);
+		if (next.delete(path)) {
 			setOpen(next);
 			return;
 		}
 		next.add(path);
 		setOpen(next);
-		const token = auth.token();
-		if (!token || diffs().has(path)) return;
-		void sourceService.diff(token, props.slug, path).then(
-			(diff) => setDiffs((current) => new Map(current).set(path, diff)),
-			(cause: unknown) =>
-				setDiffs((current) =>
-					new Map(current).set(path, said(cause, "Could not show this change")),
-				),
-		);
+		loadDiff(path);
 	}
 
 	function choose(path: string, on: boolean): void {
@@ -176,7 +219,10 @@ export function SourceControl(props: {
 			setMessage(written.message);
 		});
 
-	const commit = () =>
+	const readyToCommit = () =>
+		writable() && busy() === null && chosen().length > 0 && message().trim() !== "";
+	const commit = () => {
+		if (!readyToCommit()) return;
 		void act("commit", async (token) => {
 			const author = signer();
 			const done = await sourceService.commit(token, props.slug, {
@@ -187,11 +233,11 @@ export function SourceControl(props: {
 			setStatus(done.status);
 			setMessage("");
 			setLeft(new Set<string>());
-			setOpen(new Set<string>());
-			setDiffs(new Map());
+			clearDiffs();
 			notify({ title: `Committed ${done.commit.sha}`, description: done.commit.subject });
 			props.onChanged();
 		});
+	};
 
 	const push = () =>
 		void act("push", async (token) => {
@@ -203,7 +249,7 @@ export function SourceControl(props: {
 		void act("pull", async (token) => {
 			const before = status()?.behind ?? 0;
 			setStatus(await sourceService.pull(token, props.slug, signer()));
-			setDiffs(new Map());
+			clearDiffs();
 			notify({
 				title: before > 0 ? `Pulled ${before} commit${before === 1 ? "" : "s"}` : "Up to date",
 			});
@@ -227,292 +273,381 @@ export function SourceControl(props: {
 
 	return (
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="project-record mx-auto flex w-full max-w-3xl flex-col gap-4 px-gutter pt-4 pb-8 md:pt-10">
-				<header class="flex items-start gap-3">
-					<div class="flex min-w-0 flex-1 flex-col gap-1">
-						<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
-							Source control
-						</Text>
-						<Show
-							when={status()?.repo}
-							fallback={
-								<Text size="caption" tone="subtle">
-									{props.name}
-								</Text>
-							}
-						>
-							<span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-subtle">
-								<span class="flex items-center gap-1 text-fg">
-									<BranchIcon size="xs" />
-									{status()?.branch ?? "No branch"}
+			<div class="project-record project-record-page">
+				<ProjectRecordHeading
+					title="Source control"
+					context={
+						<>
+							<Show when={props.filesHref} fallback={<span>{props.name}</span>}>
+								{(href) => (
+									<ButtonLink
+										size="sm"
+										class="project-record-touch"
+										variant="ghost"
+										href={href()}
+										icon={<ChevronRightIcon class="rotate-180" />}
+									>
+										{props.name} files
+									</ButtonLink>
+								)}
+							</Show>
+							<Show when={status()?.repo}>
+								<span class="flex min-w-0 items-center gap-1">
+									<BranchIcon size="xs" /> {status()?.branch ?? "No branch"}
 								</span>
-								<Show
-									when={status()?.remote}
-									fallback={<span>No remote · commits stay on this machine</span>}
+							</Show>
+						</>
+					}
+					description={
+						status()?.repo
+							? status()?.remote
+								? remoteLabel(status()?.remote?.url ?? "")
+								: "No remote. Commits stay on this machine."
+							: "Review and publish changes to the project’s files."
+					}
+					actions={
+						<>
+							<Show when={writable() && status()?.upstream}>
+								<Button
+									size="sm"
+									variant="secondary"
+									icon={busy() === "pull" ? <Spinner /> : <ArrowUpIcon class="rotate-180" />}
+									disabled={busy() !== null}
+									onClick={pull}
 								>
-									{(remote) => (
-										<span class="truncate" title={remote().url}>
-											{remoteLabel(remote().url)}
-										</span>
-									)}
+									{busy() === "pull"
+										? "Pulling…"
+										: (status()?.behind ?? 0) > 0
+											? `Pull ${status()?.behind}`
+											: "Pull"}
+								</Button>
+							</Show>
+							<IconButton label="Refresh" size="sm" onClick={reload} disabled={busy() !== null}>
+								<RestoreIcon />
+							</IconButton>
+						</>
+					}
+				/>
+				<Show when={!writable()}>
+					<p class="project-record-meta">
+						Read only. Your role can inspect changes and commit history.
+					</p>
+				</Show>
+				<Show when={error()}>
+					{(why) => (
+						<ScreenState
+							kind="error"
+							title={
+								why().restricted
+									? "Permission denied"
+									: status()
+										? "Source control action failed"
+										: "Could not load source control"
+							}
+							description={why().text}
+							action={
+								<Show when={!why().restricted && !status()}>
+									<Button onClick={reload}>Try again</Button>
 								</Show>
-								<Show when={(status()?.behind ?? 0) > 0}>
-									<Badge tone="warning">{status()?.behind} to pull</Badge>
-								</Show>
-							</span>
-						</Show>
-					</div>
-					<Show when={status()?.upstream}>
-						<Button
-							size="sm"
-							variant="secondary"
-							icon={busy() === "pull" ? <Spinner /> : <ArrowUpIcon class="rotate-180" />}
-							disabled={busy() !== null}
-							onClick={pull}
-						>
-							{busy() === "pull"
-								? "Pulling…"
-								: (status()?.behind ?? 0) > 0
-									? `Pull ${status()?.behind}`
-									: "Pull"}
-						</Button>
-					</Show>
-					<IconButton label="Refresh" size="sm" onClick={reload} disabled={busy() !== null}>
-						<RestoreIcon />
-					</IconButton>
-				</header>
-
-				<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
-
+							}
+						/>
+					)}
+				</Show>
 				<Show
 					when={status()}
 					fallback={
-						<Stack gap={2}>
-							<Skeleton class="h-24" />
-							<Skeleton class="h-11" />
-							<Skeleton class="h-11" />
-						</Stack>
+						<Show when={!error()}>
+							<ScreenState kind="loading" title="Loading source control" />
+						</Show>
 					}
 				>
 					{(current) => (
 						<Show
 							when={current().repo}
 							fallback={
-								<EmptyState
-									icon={<BranchIcon size="lg" />}
+								<ScreenState
+									kind="empty"
 									title="Not in git yet"
-									description="Start a repository to see what changed, commit with a message an agent writes, and push to GitHub, all from here."
+									description={
+										writable()
+											? "Start a repository in this project folder to track changes."
+											: "A project member can start a repository in this folder."
+									}
 									action={
-										<Button
-											variant="primary"
-											icon={busy() === "init" ? <Spinner /> : <BranchIcon />}
-											disabled={busy() !== null}
-											onClick={start}
-										>
-											{busy() === "init" ? "Starting…" : "Start git here"}
-										</Button>
+										<Show when={writable()}>
+											<Button
+												variant="primary"
+												icon={busy() === "init" ? <Spinner /> : <BranchIcon />}
+												disabled={busy() !== null}
+												onClick={start}
+											>
+												{busy() === "init" ? "Starting…" : "Start git here"}
+											</Button>
+										</Show>
 									}
 								/>
 							}
 						>
-							<Show when={!current().remote && current().top}>
-								<section aria-label="Put it on GitHub" class="surface-card flex flex-col gap-3 p-4">
-									<div class="flex flex-col gap-1">
-										<Text weight="medium" tone="strong">
-											Not on GitHub yet
-										</Text>
-										<Text size="caption" tone="subtle">
-											Make a repository for {props.name} on your GitHub account and push what is
-											committed. Uses your GitHub sign-in from{" "}
-											<TextLink href={workspaceHref("/settings/connectors")} tone="accent">
-												Settings → Connectors
-											</TextLink>
-											.
-										</Text>
-									</div>
-									<div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-										<Input
-											aria-label="Repository name"
-											placeholder={props.slug}
-											value={repoName()}
-											onInput={(event) => setRepoName(event.currentTarget.value)}
-											class="min-w-0 flex-1"
-										/>
-										<span class="flex items-center gap-2 text-body text-fg">
-											<Switch label="Private" checked={repoPrivate()} onChange={setRepoPrivate} />
-											<span aria-hidden="true">Private</span>
-										</span>
-										<Button
-											variant="primary"
-											icon={busy() === "github" ? <Spinner /> : <ArrowUpIcon />}
-											disabled={busy() !== null}
-											onClick={createRepo}
-										>
-											{busy() === "github" ? "Creating…" : "Create on GitHub"}
-										</Button>
-									</div>
-								</section>
+							<Show when={busy() === "load"}>
+								<ScreenState kind="loading" variant="compact" title="Refreshing source control" />
 							</Show>
-
-							<Show when={current().ahead > 0 && current().remote}>
-								<div class="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
-									<Text tone="subtle" class="min-w-0 flex-1">
-										{current().ahead} commit{current().ahead === 1 ? "" : "s"} not pushed yet
-										{current().upstream ? ` to ${current().upstream}` : ""}.
-									</Text>
-									<Button
-										variant="primary"
-										icon={busy() === "push" ? <Spinner /> : <ArrowUpIcon />}
-										disabled={busy() !== null}
-										onClick={push}
-									>
-										{busy() === "push" ? "Pushing…" : "Push"}
-									</Button>
-								</div>
-							</Show>
-
-							<Show
-								when={changes().length > 0}
-								fallback={
-									<EmptyState
-										icon={<BranchIcon size="lg" />}
-										tone="success"
-										title="Nothing to commit"
-										description="Every change in this project is committed."
-									/>
-								}
-							>
-								<section aria-label="Commit" class="surface-card flex flex-col gap-3 p-4">
-									<Textarea
-										aria-label="Commit message"
-										placeholder="Say what changed, or let an agent write it"
-										value={message()}
-										onInput={(event) => setMessage(event.currentTarget.value)}
-										rows={3}
-										onKeyDown={(event) => {
-											if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) commit();
-										}}
-									/>
-									<div class="flex flex-col gap-2 sm:flex-row sm:items-center">
-										<Button
-											variant="secondary"
-											icon={busy() === "message" ? <Spinner /> : <SparklesIcon />}
-											disabled={busy() !== null || chosen().length === 0}
-											onClick={write}
-										>
-											{busy() === "message" ? "Writing…" : "Write message"}
-										</Button>
-										<span class="hidden flex-1 sm:block" />
-										<Button
-											variant="primary"
-											icon={busy() === "commit" ? <Spinner /> : undefined}
-											disabled={busy() !== null || chosen().length === 0 || message().trim() === ""}
-											onClick={commit}
-										>
-											{busy() === "commit"
-												? "Committing…"
-												: `Commit ${chosen().length} file${chosen().length === 1 ? "" : "s"}`}
-										</Button>
-									</div>
-									<Show when={!current().identity.email && auth.user()}>
-										{(user) => (
-											<Text size="caption" tone="subtle">
-												Signed as {user().username} &lt;{user().email}&gt;: git has no name set on
-												this machine.
-											</Text>
-										)}
-									</Show>
-								</section>
-
-								<section aria-label="Changes" class="flex flex-col">
-									<div class="flex items-center gap-3 px-1 pb-1">
-										<Checkbox
-											label="Choose every file"
-											checked={all()}
-											indeterminate={!all() && chosen().length > 0}
-											onChange={(on) =>
-												setLeft(
-													on ? new Set<string>() : new Set(changes().map((change) => change.path)),
-												)
+							<div class="project-record-source-layout">
+								<div class="project-record-group">
+									<section aria-labelledby="project-source-changes" class="project-record-group">
+										<h2 id="project-source-changes" class="project-record-subheading">
+											Changes <span class="project-record-meta">· {changes().length}</span>
+										</h2>
+										<Show
+											when={changes().length > 0}
+											fallback={
+												<ScreenState
+													kind="empty"
+													variant="compact"
+													title="Nothing to commit"
+													description="Every change in this project is committed."
+												/>
 											}
-										/>
-										<Text size="caption" tone="subtle" class="flex-1">
-											{changes().length} changed · {chosen().length} chosen
-										</Text>
-									</div>
-									<For each={changes()}>
-										{(change) => (
-											<div class="flex flex-col border-line border-b last:border-b-0">
-												<div class="flex min-h-11 items-center gap-3 px-1">
+										>
+											<Show when={writable()}>
+												<label class="flex min-h-11 items-center gap-3">
 													<Checkbox
-														label={`Commit ${change.path}`}
-														checked={!left().has(change.path)}
-														onChange={(on) => choose(change.path, on)}
+														label="Choose every file"
+														checked={all()}
+														indeterminate={!all() && chosen().length > 0}
+														onChange={(on) =>
+															setLeft(
+																on
+																	? new Set<string>()
+																	: new Set(changes().map((change) => change.path)),
+															)
+														}
 													/>
-													<button
-														type="button"
-														class="focus-ring flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
-														aria-expanded={open().has(change.path) ? "true" : "false"}
-														onClick={() => toggleDiff(change.path)}
+													<span class="project-record-meta">
+														{chosen().length} selected for this commit
+													</span>
+												</label>
+											</Show>
+											<For each={changes()}>
+												{(change) => (
+													<div class="project-record-source-change border-line border-b last:border-b-0">
+														<div class="flex min-h-11 items-center gap-2">
+															<Show when={writable()}>
+																<label class="project-record-touch flex items-center justify-start">
+																	<Checkbox
+																		label={`Commit ${change.path}`}
+																		checked={!left().has(change.path)}
+																		onChange={(on) => choose(change.path, on)}
+																	/>
+																	<span class="sr-only">Commit {change.path}</span>
+																</label>
+															</Show>
+															<button
+																type="button"
+																class="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-2 py-2 text-left"
+																aria-expanded={open().has(change.path) ? "true" : "false"}
+																onClick={() => toggleDiff(change.path)}
+															>
+																<Show
+																	when={open().has(change.path)}
+																	fallback={
+																		<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
+																	}
+																>
+																	<ChevronDownIcon size="xs" class="shrink-0 text-fg-faint" />
+																</Show>
+																<EntryIcon name={change.path} folder={false} />
+																<span
+																	class="min-w-0 flex-1 break-words text-body text-fg"
+																	title={change.path}
+																>
+																	{change.from ? `${change.from} → ` : ""}
+																	{change.path}
+																</span>
+																<Show when={change.added !== null}>
+																	<DiffStat
+																		added={change.added ?? 0}
+																		removed={change.removed ?? 0}
+																	/>
+																</Show>
+															</button>
+															<GitMark status={change.status} />
+														</div>
+														<Show when={open().has(change.path)}>
+															<div class="pb-3">
+																<ChangeDiff
+																	path={change.path}
+																	diff={diffs().get(change.path)}
+																	href={
+																		change.status === "deleted" ? null : props.fileHref(change.path)
+																	}
+																	onRetry={() => loadDiff(change.path, true)}
+																/>
+															</div>
+														</Show>
+													</div>
+												)}
+											</For>
+										</Show>
+									</section>
+								</div>
+								<Show when={writable() || current().remote}>
+									<div class="project-record-source-commit flex min-w-0 flex-col gap-4">
+										<Show when={writable() && changes().length > 0}>
+											<section
+												aria-labelledby="project-source-commit"
+												class="project-record-source-section project-record-group"
+											>
+												<h2 id="project-source-commit" class="project-record-subheading">
+													Commit
+												</h2>
+												<p class="project-record-meta">
+													Only the selected files go in this commit.
+												</p>
+												<Textarea
+													aria-label="Commit message"
+													placeholder="Describe what changed"
+													value={message()}
+													onInput={(event) => setMessage(event.currentTarget.value)}
+													rows={3}
+													onKeyDown={(event) => {
+														if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+															event.preventDefault();
+															commit();
+														}
+													}}
+												/>
+												<div class="project-record-tools">
+													<Button
+														variant="ghost"
+														icon={busy() === "message" ? <Spinner /> : <SparklesIcon />}
+														disabled={busy() !== null || chosen().length === 0}
+														onClick={write}
 													>
-														<Show
-															when={open().has(change.path)}
-															fallback={
-																<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
-															}
-														>
-															<ChevronDownIcon size="xs" class="shrink-0 text-fg-faint" />
-														</Show>
-														<EntryIcon name={change.path} folder={false} />
-														<span class="min-w-0 truncate text-body text-fg" title={change.path}>
-															{change.from ? `${change.from} → ` : ""}
-															{change.path}
-														</span>
-														<Show when={change.added !== null}>
-															<DiffStat added={change.added ?? 0} removed={change.removed ?? 0} />
-														</Show>
-													</button>
-													<GitMark status={change.status} />
+														{busy() === "message" ? "Writing…" : "Write message"}
+													</Button>
+													<Button
+														variant="primary"
+														icon={busy() === "commit" ? <Spinner /> : undefined}
+														disabled={!readyToCommit()}
+														onClick={commit}
+													>
+														{busy() === "commit"
+															? "Committing…"
+															: `Commit ${chosen().length} file${chosen().length === 1 ? "" : "s"}`}
+													</Button>
 												</div>
-												<Show when={open().has(change.path)}>
-													<div class="pb-3">
-														<ChangeDiff
-															path={change.path}
-															diff={diffs().get(change.path)}
-															href={
-																change.status === "deleted" ? null : props.fileHref(change.path)
-															}
-														/>
+												<Show when={!current().identity.email && auth.user()}>
+													{(user) => (
+														<p class="project-record-meta">
+															Signed as {user().username} &lt;{user().email}&gt;. Git has no
+															identity set on this machine.
+														</p>
+													)}
+												</Show>
+											</section>
+										</Show>
+										<Show when={current().remote}>
+											<section
+												class="project-record-source-section project-record-group"
+												aria-label="Remote repository"
+											>
+												<h2 class="project-record-subheading">Remote</h2>
+												<Show when={current().upstream}>
+													<p class="project-record-meta">{current().upstream}</p>
+												</Show>
+												<Show when={current().behind > 0}>
+													<div>
+														<Badge tone="warning">{current().behind} to pull</Badge>
 													</div>
 												</Show>
-											</div>
-										)}
-									</For>
-								</section>
-							</Show>
-
-							<Show when={current().recent.length > 0}>
-								<section aria-label="Recent commits" class="flex flex-col gap-1">
-									<Text size="caption" tone="subtle" class="px-1">
-										Recent commits
-									</Text>
-									<For each={current().recent}>
-										{(commit) => (
-											<div class="flex min-h-10 items-center gap-3 px-1 text-body">
-												<span class="shrink-0 font-mono text-caption text-fg-faint">
-													{commit.sha}
-												</span>
-												<span class="min-w-0 flex-1 truncate text-fg" title={commit.subject}>
-													{commit.subject}
-												</span>
-												<span class="hidden shrink-0 text-caption text-fg-subtle sm:inline">
-													{commit.author} · {relativeTime(commit.at)}
-												</span>
-											</div>
-										)}
-									</For>
-								</section>
-							</Show>
+												<Show when={current().ahead > 0}>
+													<p class="project-record-meta">
+														{current().ahead} commit{current().ahead === 1 ? "" : "s"} not pushed
+														yet.
+													</p>
+													<Show when={writable()}>
+														<div class="project-record-tools">
+															<Button
+																variant={changes().length ? "secondary" : "primary"}
+																icon={busy() === "push" ? <Spinner /> : <ArrowUpIcon />}
+																disabled={busy() !== null}
+																onClick={push}
+															>
+																{busy() === "push" ? "Pushing…" : "Push"}
+															</Button>
+														</div>
+													</Show>
+												</Show>
+											</section>
+										</Show>
+										<Show when={writable() && !current().remote && current().top}>
+											<section
+												aria-label="Put it on GitHub"
+												class="project-record-source-section project-record-group"
+											>
+												<h2 class="project-record-subheading">Not on GitHub yet</h2>
+												<p class="project-record-meta">
+													Create a repository and push existing commits. Uses your sign-in under{" "}
+													<TextLink href={workspaceHref("/settings/connectors")} tone="accent">
+														Settings → Connectors
+													</TextLink>
+													.
+												</p>
+												<Input
+													aria-label="Repository name"
+													placeholder={props.slug}
+													value={repoName()}
+													onInput={(event) => setRepoName(event.currentTarget.value)}
+													class="w-full min-w-0"
+												/>
+												<div class="project-record-tools">
+													<Switch
+														label="Private"
+														checked={repoPrivate()}
+														onChange={setRepoPrivate}
+													/>
+													<Text aria-hidden="true">Private</Text>
+													<Button
+														variant={changes().length ? "secondary" : "primary"}
+														icon={busy() === "github" ? <Spinner /> : <ArrowUpIcon />}
+														disabled={busy() !== null}
+														onClick={createRepo}
+													>
+														{busy() === "github" ? "Creating…" : "Create on GitHub"}
+													</Button>
+												</div>
+											</section>
+										</Show>
+									</div>
+								</Show>
+								<Show when={current().recent.length > 0}>
+									<section
+										aria-labelledby="project-source-history"
+										class="project-record-source-section project-record-source-history project-record-group"
+									>
+										<h2 id="project-source-history" class="project-record-subheading">
+											Recent commits
+										</h2>
+										<ul class="project-record-list">
+											<For each={current().recent}>
+												{(commit) => (
+													<li class="flex items-start gap-2 py-2">
+														<span class="shrink-0 font-mono text-caption text-fg-muted">
+															{commit.sha.slice(0, 7)}
+														</span>
+														<div class="min-w-0 flex-1">
+															<p class="break-words text-body text-fg">{commit.subject}</p>
+															<p class="project-record-meta">
+																{commit.author} · {relativeTime(commit.at)}
+															</p>
+														</div>
+													</li>
+												)}
+											</For>
+										</ul>
+									</section>
+								</Show>
+							</div>
 						</Show>
 					)}
 				</Show>
@@ -526,6 +661,7 @@ function ChangeDiff(props: {
 	path: string;
 	diff: SourceDiff | string | undefined;
 	href: string | null;
+	onRetry: () => void;
 }): JSX.Element {
 	const shown = () => (typeof props.diff === "object" ? props.diff : null);
 	const lines = createMemo(() => {
@@ -533,32 +669,59 @@ function ChangeDiff(props: {
 		return diff ? diffRows({ path: props.path, patch: diff, added: 0, removed: 0 }) : [];
 	});
 	return (
-		<Show when={props.diff !== undefined} fallback={<Skeleton class="h-24" />}>
+		<div class="flex min-w-0 flex-col gap-2">
 			<Show
-				when={lines().length > 0}
-				fallback={
-					<div class="flex items-center gap-3 px-1">
-						<Text size="caption" tone="subtle" class="flex-1">
-							{typeof props.diff === "string"
-								? props.diff
-								: shown()?.binary
-									? "A binary file: there are no lines to show."
-									: shown()?.tooLarge
-										? "Too large to show here."
-										: "No lines changed."}
-						</Text>
-						<Show when={props.href}>
-							{(href) => (
-								<a href={href()} class="focus-ring text-caption text-accent">
-									Open file
-								</a>
-							)}
-						</Show>
-					</div>
-				}
+				when={props.diff !== undefined}
+				fallback={<ScreenState kind="loading" variant="compact" title="Loading changes" />}
 			>
-				<DiffCard path={props.path} lines={lines()} />
+				<Show
+					when={typeof props.diff !== "string"}
+					fallback={
+						<ScreenState
+							kind="error"
+							variant="compact"
+							title="Could not load this diff"
+							description={typeof props.diff === "string" ? props.diff : undefined}
+							action={
+								<Button size="sm" onClick={props.onRetry}>
+									Try again
+								</Button>
+							}
+						/>
+					}
+				>
+					<Show
+						when={lines().length > 0}
+						fallback={
+							<ScreenState
+								kind="empty"
+								variant="compact"
+								title={
+									shown()?.binary
+										? "Binary file"
+										: shown()?.tooLarge
+											? "Diff too large to display"
+											: "No lines changed"
+								}
+							/>
+						}
+					>
+						<DiffCard path={props.path} lines={lines()} />
+					</Show>
+				</Show>
 			</Show>
-		</Show>
+			<Show when={props.href}>
+				{(href) => (
+					<ButtonLink
+						size="sm"
+						class="project-record-touch self-start"
+						variant="ghost"
+						href={href()}
+					>
+						Open file
+					</ButtonLink>
+				)}
+			</Show>
+		</div>
 	);
 }

@@ -494,7 +494,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 				</Text>
 			</PanelBar>
 
-			<div class="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+			<div class="delivery-task-body min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
 				<DetailColumns
 					head={
 						<Stack gap={3}>
@@ -503,6 +503,9 @@ function TaskFields(props: { task: Task }): JSX.Element {
 									<Alert tone="danger" title={message()} onDismiss={() => setError(null)} />
 								)}
 							</Show>
+							<span class="delivery-context hidden lg:block">
+								{workspace.activeProject()?.name || workspace.activeSlug()} / Task
+							</span>
 							<TitleArea
 								value={title()}
 								onInput={setTitle}

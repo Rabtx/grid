@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { workspaceHistory } from "@/lib/workspace-history";
 import { AuthProvider } from "@/modules/auth";
+import type { InboxItem } from "@/modules/inbox";
 
 import { AppShell } from "./app-shell";
 
@@ -36,9 +37,11 @@ describe("the shell's inbox", () => {
 	let dispose: () => void;
 	/** Every runner call the shell made, so the test can see what it asked and what it marked. */
 	let calls: { path: string; body: string | null }[];
+	let unrelatedUnread = 0;
 
 	beforeEach(() => {
 		calls = [];
+		unrelatedUnread = 0;
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -56,7 +59,26 @@ describe("the shell's inbox", () => {
 						path: at.pathname + at.search,
 						body: typeof init?.body === "string" ? init.body : null,
 					});
-					return Response.json({ data: { changed: 1, unread: 0 } });
+					if (at.pathname.endsWith("/read"))
+						return Response.json({ data: { changed: 1, unread: unrelatedUnread } });
+					if (at.pathname.endsWith("/unread"))
+						return Response.json({ data: { unread: unrelatedUnread } });
+					return Response.json({
+						data: {
+							items: Array.from({ length: unrelatedUnread }, (_, i): InboxItem => ({
+								id: `u${i}`,
+								kind: "turn_done",
+								project: "grid",
+								body: "Ready for review.",
+								url: `/chat/grid/other${i}`,
+								title: `Other thread ${i}`,
+								createdAt: "2026-01-01T00:00:00.000Z",
+								readAt: null,
+							})),
+							unread: unrelatedUnread,
+							github: false,
+						},
+					});
 				}
 				if (url.endsWith("/projects")) return json([]);
 				if (url.endsWith("/workspaces")) return json(workspaces);
@@ -102,9 +124,23 @@ describe("the shell's inbox", () => {
 		expect(calls.find((call) => call.path.endsWith("/inbox/read"))?.body).toBe(
 			JSON.stringify({ path: "/chat/grid/s1" }),
 		);
-		// The rail has an Inbox, first among the destinations, named for screen readers and tooltips.
-		const entry = container.querySelector<HTMLAnchorElement>('a[href$="/inbox"]');
+		// The expanded sidebar has a named Inbox destination even at zero unread.
+		const entry = container.querySelector<HTMLAnchorElement>(
+			'nav[aria-label="Destinations"] a[href$="/inbox"]',
+		);
 		expect(entry?.getAttribute("aria-label")).toBe("Inbox");
+	});
+
+	it("keeps unrelated unread work visible and announced in the sidebar after opening a thread", async () => {
+		unrelatedUnread = 1;
+		mountAt("/chat/grid/s1", ROUTES);
+		await settle();
+		const entry = container.querySelector('nav[aria-label="Destinations"] a[href$="/inbox"]');
+		expect(calls.find((call) => call.path.endsWith("/inbox/read"))?.body).toBe(
+			JSON.stringify({ path: "/chat/grid/s1" }),
+		);
+		expect(entry?.getAttribute("aria-label")).toBe("Inbox, 1 unread");
+		expect(entry?.textContent).toContain("1");
 	});
 
 	it("marks a project's pull requests read when they are opened", async () => {

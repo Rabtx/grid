@@ -497,3 +497,26 @@ Before coding, return:
 3. Token changes if any.
 4. Tests or visual checks to run.
 ```
+
+### The desktop workspace
+
+On a laptop, one named left navigation column owns the workspace, everyday destinations, pinned
+tools and access to the same real project/thread tree. When a tool offers a local list (Board
+filters, files, notes, review requests, or Settings), switch that list and Projects without
+navigating away from the open record. The center is the active work. A split, preview, or review
+detail belongs to that work, not an empty third column. Not every screen needs a sidebar inside
+its sidebar. Collapsing the left column deliberately gives width back to the work. A narrow
+window uses the existing phone navigation without erasing links, drafts or filters.
+
+[Current official product review frame](https://images.ctfassets.net/kftzwdyauwt9/6aDoiGOrFUDvDbUWh8puS8/6965642ac1d08ce92693f65b52ebb845/LP_2.png)
+is evidence for keeping review attached to work; [Learn’s sidebar](https://learn.chatgpt.com/images/codex/app/codex-app-basic-dark.webp)
+and [work-location chooser](https://learn.chatgpt.com/images/codex/app/modes-dark.webp) illustrate
+navigation and environment context. They are undated, one shows an earlier model, and none
+establishes a particular December release. Grid uses its own names, permissions, shortcuts and brand.
+
+Linear’s [Workbench announcement](https://linear.app/changelog/2026-12-17-orbit-launches)
+illustrates separating work requiring attention from supporting context. In Grid, Today keeps
+the actionable inbox and active Board records ahead of schedule/history; each item opens the
+existing record, not a duplicate. Search identifies which data source is still loading or
+unavailable and keeps results from a healthy source usable. The service origin remains visible
+through the public sign-in and setup steps. These are patterns, not a second visual theme.

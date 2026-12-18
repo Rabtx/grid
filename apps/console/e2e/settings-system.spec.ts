@@ -252,3 +252,33 @@ test("keeps New key with its page title, reachable at 200% text, and only once o
 	await create.click();
 	await expect(page.getByRole("dialog")).toContainText("New agent key");
 });
+
+test.describe("Desktop settings directory", () => {
+	test.use({ viewport: { width: 1280, height: 840 }, isMobile: false, hasTouch: false });
+	test("recovers a filtered directory and retains the owning destination on a deep link", async ({
+		page,
+	}) => {
+		await openSettings(page);
+		await page.goto("/studio/settings/connectors/github");
+		const directory = page.getByRole("navigation", { name: "Settings", exact: true });
+		await expect(directory.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		const filter = directory.getByRole("searchbox", { name: "Filter settings pages" });
+		await filter.fill("nonexistent");
+		await expect(directory.getByRole("status")).toHaveText("No matching settings");
+		await expect(page).toHaveURL(/\/studio\/settings\/connectors\/github$/);
+		await directory.getByRole("button", { name: "Clear filter" }).click();
+		await expect(filter).toBeFocused();
+		await filter.fill("text size");
+		const appearance = directory.getByRole("link", { name: "Appearance", exact: true });
+		await appearance.click();
+		await expect(page).toHaveURL(/\/studio\/settings\/appearance$/);
+		await expect(
+			page.getByRole("main").getByRole("heading", { name: "Appearance", exact: true, level: 1 }),
+		).toBeVisible();
+		await expect(appearance).toHaveAttribute("aria-current", "page");
+		await expect(page.getByRole("switch", { name: "Reduce motion" })).toHaveCount(1);
+	});
+});

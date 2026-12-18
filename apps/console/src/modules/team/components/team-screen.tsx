@@ -36,6 +36,7 @@ import { rolesStore } from "@/modules/chat/stores/roles";
 import type { Role, RoleDraft } from "@/modules/chat/types/chat.types";
 import { ShellSlot, useShell } from "@/modules/shell";
 import { useWorkspaces } from "@/modules/workspaces";
+import { mayDo, roleName } from "@/modules/workspaces/lib/members";
 import { workspacesService } from "@/modules/workspaces/services/workspaces.service";
 import type { Member } from "@/modules/workspaces/types/workspace.types";
 
@@ -62,6 +63,23 @@ function since(at: string): string {
 
 const plural = (count: number, one: string, many = `${one}s`) =>
 	`${count} ${count === 1 ? one : many}`;
+
+/** Mirrors the existing viewer and permission checks at the runner/API boundary. */
+function useTeamAccess() {
+	const spaces = useWorkspaces();
+	const write = () => !!spaces.current() && spaces.current()?.role !== "viewer";
+	const allowed = (permission: "startAgents" | "invite") => {
+		const ws = spaces.current();
+		return !!ws && mayDo(permission, ws.role, ws.customRole, ws.settings);
+	};
+	return {
+		write,
+		start: () => write() && allowed("startAgents"),
+		chat: () => allowed("startAgents"),
+		invite: () => allowed("invite"),
+		memberRole: (member: Member) => roleName(member, spaces.current()?.settings),
+	};
+}
 
 /** Where a run's card is on the board, and its thread. */
 const cardHref = (run: TeammateRun) =>
@@ -115,6 +133,7 @@ export function TeamScreen(): JSX.Element {
 	const navigate = useNavigate();
 	const params = useParams<{ id?: string }>();
 	const openId = () => params.id ?? null;
+	const [routeQuery] = useSearchParams<{ machine?: string }>();
 
 	const [profileError, setProfileError] = createSignal("");
 	const [memberError, setMemberError] = createSignal("");
@@ -309,14 +328,19 @@ export function TeamScreen(): JSX.Element {
 			</Show>
 		</>
 	);
-	const newTeammate = () => setEditing({ role: null });
+	const access = useTeamAccess();
+	const newTeammate = () => {
+		if (access.write()) setEditing({ role: null });
+	};
 
 	return (
 		<div class="flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="panelActions">
-				<IconButton label="New teammate" size="sm" onClick={newTeammate}>
-					<PlusIcon size="sm" />
-				</IconButton>
+				<Show when={access.write()}>
+					<IconButton label="New teammate" size="sm" onClick={newTeammate}>
+						<PlusIcon size="sm" />
+					</IconButton>
+				</Show>
 			</ShellSlot>
 			<ShellSlot name="panel">
 				<NavLink
@@ -361,22 +385,30 @@ export function TeamScreen(): JSX.Element {
 				)}
 			</Show>
 			<ShellSlot name="trailing">
-				<IconButton
-					label="New teammate"
-					variant="secondary"
-					shape="round"
-					size="lg"
-					onClick={newTeammate}
-				>
-					<PlusIcon />
-				</IconButton>
+				<Show when={access.write()}>
+					<IconButton
+						label="New teammate"
+						variant="secondary"
+						shape="round"
+						size="lg"
+						onClick={newTeammate}
+					>
+						<PlusIcon />
+					</IconButton>
+				</Show>
 			</ShellSlot>
 
 			<Show
 				when={openId() !== "ideas"}
 				fallback={
-					<Show when={workspaces.current()?.slug} keyed>
-						{(_slug) => <Ideas members={members() ?? []} />}
+					<Show
+						when={
+							workspaces.current()?.slug &&
+							JSON.stringify([workspaces.current()?.slug, routeQuery.machine ?? ""])
+						}
+						keyed
+					>
+						{(_identity) => <Ideas members={members() ?? []} />}
 					</Show>
 				}
 			>
@@ -384,8 +416,11 @@ export function TeamScreen(): JSX.Element {
 					when={openId() !== "chat"}
 					fallback={<TeamChat profiles={profiles()} members={members() ?? []} />}
 				>
-					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-						<div class="team-directory flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
+					<div class="team-content-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+						<div
+							data-view={openId() ? "profile" : "everyone"}
+							class="team-directory flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5"
+						>
 							<Show
 								when={openId()}
 								fallback={
@@ -461,7 +496,7 @@ export function TeamScreen(): JSX.Element {
 				</Show>
 			</Show>
 			<TeammateDialog
-				open={editing() !== null}
+				open={access.write() && editing() !== null}
 				target={editing()?.role ?? null}
 				agents={agents()}
 				team={team()}
@@ -517,6 +552,7 @@ function Everyone(props: {
 	onStep: Step;
 	onLesson: (lesson: TeammateLesson, keep: boolean) => Promise<void>;
 }): JSX.Element {
+	const access = useTeamAccess();
 	return (
 		<>
 			<header class="team-page-heading flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -540,14 +576,21 @@ function Everyone(props: {
 					<ButtonLink size="sm" variant="primary" href={workspaceHref("/team/chat")}>
 						<ChatIcon size="sm" /> Team chat
 					</ButtonLink>
-					<div class="hidden lg:block">
-						<Button size="sm" icon={<PlusIcon />} onClick={props.onNew}>
-							New teammate
-						</Button>
-					</div>
+					<Show when={access.write()}>
+						<div class="hidden lg:block">
+							<Button size="sm" icon={<PlusIcon />} onClick={props.onNew}>
+								New teammate
+							</Button>
+						</div>
+					</Show>
 				</div>
 			</header>
 
+			<Show when={!access.write()}>
+				<p class="team-access-note">
+					Read-only access. You can follow the people, teammates and work in this workspace.
+				</p>
+			</Show>
 			{props.feedback}
 			<Show when={props.activityLoading}>
 				<ScreenState kind="loading" title="Checking team activity" variant="compact" />
@@ -582,20 +625,22 @@ function Everyone(props: {
 											</ButtonLink>
 										)}
 									</Show>
-									<Button
-										size="sm"
-										onClick={() =>
-											void props.onStep(
-												run,
-												run.state === "plan_ready" ? "approve" : "retry",
-												run.state === "plan_ready"
-													? `${props.nameOf(run.teammateId)} is on it`
-													: "Trying again",
-											)
-										}
-									>
-										{run.state === "plan_ready" ? "Approve" : "Retry"}
-									</Button>
+									<Show when={access.start()}>
+										<Button
+											size="sm"
+											onClick={() =>
+												void props.onStep(
+													run,
+													run.state === "plan_ready" ? "approve" : "retry",
+													run.state === "plan_ready"
+														? `${props.nameOf(run.teammateId)} is on it`
+														: "Trying again",
+												)
+											}
+										>
+											{run.state === "plan_ready" ? "Approve" : "Retry"}
+										</Button>
+									</Show>
 								</div>
 							)}
 						</For>
@@ -609,16 +654,18 @@ function Everyone(props: {
 											{props.nameOf(lesson.teammateId)} wants to remember this
 										</Text>
 									</div>
-									<Button
-										size="sm"
-										variant="ghost"
-										onClick={() => void props.onLesson(lesson, false)}
-									>
-										Drop
-									</Button>
-									<Button size="sm" onClick={() => void props.onLesson(lesson, true)}>
-										Keep
-									</Button>
+									<Show when={access.write()}>
+										<Button
+											size="sm"
+											variant="ghost"
+											onClick={() => void props.onLesson(lesson, false)}
+										>
+											Drop
+										</Button>
+										<Button size="sm" onClick={() => void props.onLesson(lesson, true)}>
+											Keep
+										</Button>
+									</Show>
 								</div>
 							)}
 						</For>
@@ -674,9 +721,11 @@ function Everyone(props: {
 								title="No teammates yet"
 								description="Give a specialist its own brief, skills and memory."
 								action={
-									<Button size="sm" onClick={props.onNew}>
-										Add one
-									</Button>
+									access.write() && (
+										<Button size="sm" onClick={props.onNew}>
+											Add one
+										</Button>
+									)
 								}
 							/>
 						</Show>
@@ -687,12 +736,14 @@ function Everyone(props: {
 			<section aria-label="People" class="flex flex-col gap-1">
 				<Heading
 					trailing={
-						<a
-							href={workspaceHref("/settings/members")}
-							class="focus-ring text-caption text-fg-subtle hover:text-fg"
-						>
-							Invite
-						</a>
+						access.invite() && (
+							<a
+								href={workspaceHref("/settings/members")}
+								class="focus-ring text-caption text-fg-subtle hover:text-fg"
+							>
+								Invite
+							</a>
+						)
 					}
 				>
 					People
@@ -740,7 +791,7 @@ function Everyone(props: {
 											<Text size="caption" tone="subtle" truncate>
 												{[
 													props.card("human:" + person.userId)?.specialty,
-													person.role.charAt(0).toUpperCase() + person.role.slice(1),
+													access.memberRole(person),
 												]
 													.filter(Boolean)
 													.join(" · ")}
@@ -783,6 +834,7 @@ function TeammatePage(props: {
 	onLessonsChanged: () => void;
 }): JSX.Element {
 	const shell = useShell();
+	const access = useTeamAccess();
 	const [params, setParams] = useSearchParams<{ tab?: string }>();
 	const tab = (): Tab => (params.tab === "setup" || params.tab === "memory" ? params.tab : "work");
 	const setTab = (next: Tab) => setParams({ tab: next === "work" ? undefined : next });
@@ -827,15 +879,22 @@ function TeammatePage(props: {
 					</div>
 				</div>
 				<div class="flex gap-2 [&>*]:flex-1 md:[&>*]:flex-none">
-					<Button variant="primary" icon={<ChatIcon />} onClick={props.onChat}>
-						Chat
-					</Button>
-					<Button icon={<EditIcon />} onClick={props.onEdit}>
-						Edit
-					</Button>
+					<Show when={access.chat()}>
+						<Button variant="primary" icon={<ChatIcon />} onClick={props.onChat}>
+							Chat
+						</Button>
+					</Show>
+					<Show when={access.write()}>
+						<Button icon={<EditIcon />} onClick={props.onEdit}>
+							Edit
+						</Button>
+					</Show>
 				</div>
 			</header>
 
+			<Show when={!access.write()}>
+				<p class="team-access-note">Read-only access</p>
+			</Show>
 			{props.feedback}
 			<ProfileDetails
 				id={"agent:" + props.role.id}
@@ -890,7 +949,7 @@ function TeammatePage(props: {
 			</Show>
 
 			<Show when={tab() === "setup"}>
-				<Setup role={props.role} team={props.team} onEdit={props.onEdit} />
+				<Setup role={props.role} team={props.team} />
 			</Show>
 		</>
 	);
@@ -904,6 +963,7 @@ function RunList(props: {
 	name: string;
 	onStep: Step;
 }): JSX.Element {
+	const access = useTeamAccess();
 	return (
 		<section aria-label={props.title} class="flex flex-col gap-1">
 			<Heading>{props.title}</Heading>
@@ -944,7 +1004,7 @@ function RunList(props: {
 										</ButtonLink>
 									)}
 								</Show>
-								<Show when={run.state === "plan_ready"}>
+								<Show when={access.start() && run.state === "plan_ready"}>
 									<Button
 										size="sm"
 										onClick={() => void props.onStep(run, "approve", `${props.name} is on it`)}
@@ -952,12 +1012,14 @@ function RunList(props: {
 										Approve
 									</Button>
 								</Show>
-								<Show when={run.state === "needs_you" || run.state === "stopped"}>
+								<Show
+									when={access.start() && (run.state === "needs_you" || run.state === "stopped")}
+								>
 									<Button size="sm" onClick={() => void props.onStep(run, "retry", "Trying again")}>
 										Retry
 									</Button>
 								</Show>
-								<Show when={isOpen(run) && run.state !== "plan_ready"}>
+								<Show when={access.start() && isOpen(run) && run.state !== "plan_ready"}>
 									<IconButton
 										label="Stop"
 										size="sm"
@@ -978,6 +1040,7 @@ function RunList(props: {
 /** What a teammate has learned: lessons waiting for approval, those it keeps, and a way to teach. */
 function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 	const auth = useAuth();
+	const access = useTeamAccess();
 	const [loadError, setLoadError] = createSignal("");
 	let generation = 0;
 	const [lessons, setLessons] = createSignal<TeammateLesson[] | null>(null);
@@ -1027,30 +1090,32 @@ function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 
 	return (
 		<section aria-label="Memory" class="flex flex-col gap-6">
-			<form
-				class="flex items-center gap-2"
-				onSubmit={(event) => {
-					event.preventDefault();
-					const lesson = text().trim();
-					if (!lesson) return;
-					void act(async (token) => {
-						await teamService.teach(token, props.role.id, lesson);
-						setText("");
-					}, `${props.role.name} will remember that`);
-				}}
-			>
-				<Input
-					aria-label={`Teach ${props.role.name}`}
-					placeholder={`Teach ${props.role.name} something`}
-					value={text()}
-					maxlength={300}
-					onInput={(event) => setText(event.currentTarget.value)}
-					class="min-w-0 flex-1"
-				/>
-				<Button type="submit" disabled={busy() || !text().trim()}>
-					Teach
-				</Button>
-			</form>
+			<Show when={access.write()}>
+				<form
+					class="flex items-center gap-2"
+					onSubmit={(event) => {
+						event.preventDefault();
+						const lesson = text().trim();
+						if (!lesson) return;
+						void act(async (token) => {
+							await teamService.teach(token, props.role.id, lesson);
+							setText("");
+						}, `${props.role.name} will remember that`);
+					}}
+				>
+					<Input
+						aria-label={`Teach ${props.role.name}`}
+						placeholder={`Teach ${props.role.name} something`}
+						value={text()}
+						maxlength={300}
+						onInput={(event) => setText(event.currentTarget.value)}
+						class="min-w-0 flex-1"
+					/>
+					<Button type="submit" disabled={busy() || !text().trim()}>
+						Teach
+					</Button>
+				</form>
+			</Show>
 			<Show when={loadError()}>
 				{(reason) => (
 					<ScreenState
@@ -1081,26 +1146,28 @@ function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 								{(lesson) => (
 									<div class="flex min-h-12 items-center gap-3 py-2 md:px-4">
 										<Text class="min-w-0 flex-1">{lesson.text}</Text>
-										<Button
-											size="sm"
-											variant="ghost"
-											onClick={() =>
-												void act((token) => teamService.forget(token, lesson.id), "Dropped")
-											}
-										>
-											Drop
-										</Button>
-										<Button
-											size="sm"
-											onClick={() =>
-												void act(
-													(token) => teamService.keep(token, lesson.id),
-													`${props.role.name} will remember that`,
-												)
-											}
-										>
-											Keep
-										</Button>
+										<Show when={access.write()}>
+											<Button
+												size="sm"
+												variant="ghost"
+												onClick={() =>
+													void act((token) => teamService.forget(token, lesson.id), "Dropped")
+												}
+											>
+												Drop
+											</Button>
+											<Button
+												size="sm"
+												onClick={() =>
+													void act(
+														(token) => teamService.keep(token, lesson.id),
+														`${props.role.name} will remember that`,
+													)
+												}
+											>
+												Keep
+											</Button>
+										</Show>
 									</div>
 								)}
 							</For>
@@ -1122,15 +1189,17 @@ function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 								{(lesson) => (
 									<div class="flex min-h-12 items-center gap-3 py-2 md:px-4">
 										<Text class="min-w-0 flex-1">{lesson.text}</Text>
-										<IconButton
-											label="Forget this"
-											size="sm"
-											onClick={() =>
-												void act((token) => teamService.forget(token, lesson.id), "Forgotten")
-											}
-										>
-											<CloseIcon />
-										</IconButton>
+										<Show when={access.write()}>
+											<IconButton
+												label="Forget this"
+												size="sm"
+												onClick={() =>
+													void act((token) => teamService.forget(token, lesson.id), "Forgotten")
+												}
+											>
+												<CloseIcon />
+											</IconButton>
+										</Show>
 									</div>
 								)}
 							</For>
@@ -1143,7 +1212,7 @@ function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 }
 
 /** How a teammate is set up, in words, with the way to change it. */
-function Setup(props: { role: Role; team: readonly Role[]; onEdit: () => void }): JSX.Element {
+function Setup(props: { role: Role; team: readonly Role[] }): JSX.Element {
 	const next = () => props.team.find((item) => item.id === props.role.handoffTo)?.name ?? null;
 	return (
 		<section aria-label="Setup" class="flex flex-col gap-4">
@@ -1176,12 +1245,6 @@ function Setup(props: { role: Role; team: readonly Role[]; onEdit: () => void })
 					]}
 				/>
 			</Rows>
-			{/* On phones the header's Edit is right above; from md it ends the list too. */}
-			<div class="hidden md:block">
-				<Button size="sm" icon={<EditIcon />} onClick={props.onEdit}>
-					Edit
-				</Button>
-			</div>
 		</section>
 	);
 }

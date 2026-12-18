@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 
 import {
 	AgentLogo,
@@ -31,11 +31,11 @@ import {
 	ShipPage,
 	ShipRows,
 	ShipSectionTitle,
-	Skeleton,
 	Text,
 	TextLink,
 	notify,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { agentName } from "@/modules/chat/stores/providers";
@@ -92,21 +92,34 @@ export function EnvironmentView(props: {
 	const [rollback, setRollback] = createSignal<HistoryEntry | null>(null);
 	const [rollingBack, setRollingBack] = createSignal(false);
 
+	let identity = "";
 	createEffect(
-		() => [auth.token(), props.project, props.name, revision()] as const,
-		([token, project, name]) => {
+		() => [auth.token(), props.project, props.name, scope(), revision()] as const,
+		([token, project, name, where]) => {
+			let current = true;
+			const target = JSON.stringify([token, project, name, where]);
+			if (target !== identity) {
+				identity = target;
+				setDetail(null);
+				setSettingsOpen(false);
+				setPromoting(false);
+				setRollback(null);
+			}
 			setError(null);
-			if (!token) return;
+			if (!token || !project) return;
 			void shipService.environment(token, project, name).then(
 				(next) => {
-					if (project === untrack(() => props.project) && name === untrack(() => props.name))
-						setDetail(next);
+					if (current) setDetail(next);
 				},
 				(cause) => {
+					if (!current) return;
 					setDetail(null);
 					setError(message(cause, "Could not read this environment"));
 				},
 			);
+			return () => {
+				current = false;
+			};
 		},
 	);
 
@@ -222,20 +235,6 @@ export function EnvironmentView(props: {
 	return (
 		<>
 			<ShellSlot name="crumb">{envTitle(props.name)}</ShellSlot>
-			<ShellSlot name="heading">
-				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						{envTitle(props.name)}
-					</Text>
-					<Text size="caption" tone="subtle" truncate>
-						{detail()
-							? [STATE_WORD[detail()?.state ?? "idle"], detail()?.version]
-									.filter(Boolean)
-									.join(" · ")
-							: "Ship"}
-					</Text>
-				</div>
-			</ShellSlot>
 			<ShellSlot name="leading">
 				<IconButton label="Ship" variant="secondary" shape="round" size="lg" onClick={props.onBack}>
 					<BackIcon />
@@ -262,7 +261,14 @@ export function EnvironmentView(props: {
 				</Show>
 			</ShellSlot>
 
-			<ShipPage>
+			<ShipPage operations>
+				<Show when={!detail()}>
+					<ShipHeading
+						context={`${props.project} / Ship`}
+						title={envTitle(props.name)}
+						meta="Environment"
+					/>
+				</Show>
 				<Show when={error()}>
 					{(reason) => (
 						<Alert
@@ -280,15 +286,14 @@ export function EnvironmentView(props: {
 					when={detail()}
 					fallback={
 						<Show when={!error()}>
-							<Skeleton class="h-14 w-72" />
-							<Skeleton class="h-28" />
-							<Skeleton class="h-56" />
+							<ScreenState kind="loading" title="Reading deployment history" variant="detail" />
 						</Show>
 					}
 				>
 					{(current) => (
 						<>
 							<ShipHeading
+								context={`${props.project} / Ship`}
 								title={envTitle(current().name)}
 								badge={
 									<Badge tone={BADGE_TONE[stateTone(current().state)]} dot>

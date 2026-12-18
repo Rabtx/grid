@@ -130,8 +130,8 @@ export function AutomationLayout(props: {
 	aside: JSX.Element;
 }): JSX.Element {
 	return (
-		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="mx-auto grid w-full max-w-280 grid-cols-1 gap-4 px-gutter pt-2 pb-28 md:grid-cols-[minmax(0,1fr)_23.75rem] md:items-start md:gap-x-6 md:pt-8 md:pb-10">
+		<div class="jobs-detail min-h-0 flex-1 overflow-y-auto overscroll-contain">
+			<div class="mx-auto grid w-full max-w-280 grid-cols-1 gap-4 px-gutter pt-2 pb-6 md:grid-cols-[minmax(0,1fr)_23.75rem] md:items-start md:gap-x-6 md:pt-8 md:pb-10">
 				<div class="min-w-0 md:col-start-1 md:row-start-1">{props.heading}</div>
 				<aside class="flex min-w-0 flex-col md:col-start-2 md:row-span-2 md:row-start-1">
 					{props.aside}
@@ -159,7 +159,9 @@ export function AutomationHeading(props: {
 		<header class="flex min-w-0 items-center gap-3 md:gap-3.5">
 			<AutomationGlyph icon={props.glyph} paused={props.paused} size="lg" />
 			<div class="flex min-w-0 flex-col">
-				<h1 class="truncate font-medium text-body-lg text-fg md:text-title">{props.title}</h1>
+				<h1 class="jobs-detail-title font-medium text-body-lg text-fg md:text-title">
+					{props.title}
+				</h1>
 				<p class={`flex ${props.phoneMeta ? "max-md:hidden" : ""} ${line}`}>{props.meta}</p>
 				<Show when={props.phoneMeta}>
 					<p class={`flex md:hidden ${line}`}>{props.phoneMeta}</p>
@@ -179,7 +181,7 @@ export function AutomationCard(props: {
 	return (
 		<section
 			aria-label={props.label}
-			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4 md:p-6"
+			class="jobs-recipe surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4 md:p-6"
 		>
 			<div class="flex min-w-0 items-start justify-between gap-3">
 				<div class="flex min-w-0 flex-col">
@@ -256,7 +258,9 @@ export function GuardrailCard(props: {
 				{props.icon}
 				{props.label}
 			</span>
-			<span class={`truncate text-body ${props.unset ? "text-fg-subtle" : "text-fg"}`}>
+			<span
+				class={`[overflow-wrap:anywhere] text-body ${props.unset ? "text-fg-subtle" : "text-fg"}`}
+			>
 				{props.value}
 			</span>
 		</div>
@@ -499,7 +503,7 @@ export function UpNextCard(props: { note?: string; children: JSX.Element }): JSX
 	return (
 		<section
 			aria-label="Up next"
-			class="surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4"
+			class="jobs-up-next surface-card max-lg:phone-card max-lg:shadow-none flex min-w-0 flex-col gap-3 p-4"
 		>
 			<div class="flex items-center justify-between gap-2 text-caption text-fg-subtle [&_svg]:size-3.5">
 				<span class="flex items-center gap-1.5">
@@ -575,11 +579,11 @@ export function AutomationListRow(props: {
 	return (
 		<a
 			href={props.href}
-			class={`focus-ring flex min-h-15 min-w-0 items-center gap-3 border-line border-b py-2.5 last:border-b-0 ${props.paused ? "opacity-60" : ""}`}
+			class="focus-ring flex min-h-15 min-w-0 items-center gap-3 border-line border-b py-2.5 last:border-b-0"
 		>
 			<AutomationGlyph icon={props.glyph} paused={props.paused} size="lg" />
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="truncate text-body-lg text-fg">{props.title}</span>
+				<span class="jobs-record-name text-body-lg text-fg">{props.title}</span>
 				<span class="flex min-w-0 items-center gap-1.5 text-caption text-fg-subtle [&_img]:size-3 [&_svg]:size-3">
 					{props.who}
 					<span class="truncate">{props.line}</span>
@@ -601,8 +605,8 @@ export function TemplateRow(props: {
 		<div class="flex min-h-15 min-w-0 items-center gap-3 py-2">
 			<AutomationGlyph icon={props.glyph} size="lg" />
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span class="truncate text-body-lg text-fg md:text-body">{props.title}</span>
-				<span class="truncate text-caption text-fg-subtle">{props.description}</span>
+				<span class="jobs-record-name text-body-lg text-fg md:text-body">{props.title}</span>
+				<span class="jobs-record-description text-caption text-fg-subtle">{props.description}</span>
 			</span>
 			<span class="shrink-0">{props.action}</span>
 		</div>
@@ -612,7 +616,7 @@ export function TemplateRow(props: {
 /** The phone's bar under an opened automation: Active, then edit and Run now. */
 export function AutomationActionBar(props: { children: JSX.Element }): JSX.Element {
 	return (
-		<div class="fixed inset-x-0 bottom-0 z-20 flex items-center gap-3 border-line border-t bg-surface px-4 pt-3 pb-safe md:hidden">
+		<div class="jobs-actions flex shrink-0 flex-wrap items-center gap-2 border-line border-t bg-surface px-4 py-2 lg:hidden">
 			{props.children}
 		</div>
 	);

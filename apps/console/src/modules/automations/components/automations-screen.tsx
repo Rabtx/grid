@@ -4,7 +4,6 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import {
 	AgentLogo,
-	Alert,
 	AutomationGroupLabel,
 	AutomationListRow,
 	AutomationPanelRow,
@@ -17,13 +16,13 @@ import {
 	PlusIcon,
 	RunBars,
 	Segmented,
-	Skeleton,
-	Stack,
 	TemplateRow,
 	Text,
 	UpNextCard,
 	UpNextRow,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
+import "./automation-workspace.css";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { rolesStore } from "@/modules/chat/stores/roles";
@@ -98,6 +97,7 @@ export function AutomationsScreen(): JSX.Element {
 
 	const [items, setItems] = createSignal<Automation[]>([]);
 	const [templates, setTemplates] = createSignal<Template[]>([]);
+	const [templateError, setTemplateError] = createSignal<string | null>(null);
 	const [loaded, setLoaded] = createSignal(false);
 	const [error, setError] = createSignal<string | null>(null);
 	const [busy, setBusy] = createSignal(false);
@@ -105,6 +105,11 @@ export function AutomationsScreen(): JSX.Element {
 		null,
 	);
 	const [runs, setRuns] = createSignal<AutomationRun[] | null>(null);
+	const [historyError, setHistoryError] = createSignal<string | null>(null);
+	const [hookError, setHookError] = createSignal<string | null>(null);
+	const [hookRevision, setHookRevision] = createSignal(0);
+	let historyRequest = 0,
+		historyKey: string | null = null;
 	const [deleting, setDeleting] = createSignal<Automation | null>(null);
 	const [filter, setFilter] = createSignal<Filter>("all");
 	const [revision, setRevision] = createSignal(0);
@@ -140,14 +145,19 @@ export function AutomationsScreen(): JSX.Element {
 			id = ++requestId;
 		if (!token) return;
 		try {
-			const [list, templateList] = await Promise.all([
+			const [list, templateList] = await Promise.allSettled([
 				automationsService.list(token),
 				automationsService.templates(token),
 			]);
 			if (id !== requestId) return;
-			setItems(list);
-			setTemplates(templateList);
-			setError(null);
+			if (list.status === "fulfilled") {
+				setItems(list.value);
+				setError(null);
+			} else setError(reason(list.reason));
+			if (templateList.status === "fulfilled") {
+				setTemplates(templateList.value);
+				setTemplateError(null);
+			} else setTemplateError(reason(templateList.reason));
 		} catch (cause) {
 			if (id === requestId) setError(reason(cause));
 		} finally {
@@ -158,6 +168,9 @@ export function AutomationsScreen(): JSX.Element {
 		() => auth.token(),
 		(token) => {
 			setItems([]);
+			setTemplates([]);
+			setTemplateError(null);
+			setError(null);
 			setEditing(null);
 			setLoaded(false);
 			if (token) {
@@ -172,18 +185,23 @@ export function AutomationsScreen(): JSX.Element {
 	createEffect(
 		() => [auth.token(), openId(), revision()] as const,
 		([token, id]) => {
-			if (!token || !id) {
+			const request = ++historyRequest;
+			const key = token && id ? `${token}:${id}` : null;
+			if (key !== historyKey) {
+				historyKey = key;
 				setRuns(null);
-				return;
+				setHistoryError(null);
 			}
+			if (!token || !id) return;
 			void automationsService.runs(token, id).then(
 				(history) => {
-					if (untrack(openId) === id) setRuns(history);
+					if (historyRequest !== request) return;
+					setHistoryError(null);
+					setRuns(history);
 				},
 				(cause) => {
-					if (untrack(openId) !== id) return;
-					setRuns([]);
-					setError(reason(cause));
+					if (historyRequest !== request) return;
+					setHistoryError(reason(cause));
 				},
 			);
 		},
@@ -195,15 +213,18 @@ export function AutomationsScreen(): JSX.Element {
 		return item?.triggers.some((trigger) => trigger.kind === "webhook") ? item.id : null;
 	};
 	createEffect(
-		() => [auth.token(), hooked()] as const,
+		() => [auth.token(), hooked(), hookRevision()] as const,
 		([token, id]) => {
 			setWebhook(null);
+			setHookError(null);
 			if (!token || !id) return;
 			void automationsService.webhook(token, id).then(
 				(hook) => {
 					if (untrack(hooked) === id) setWebhook(hook);
 				},
-				(cause) => setError(reason(cause)),
+				(cause) => {
+					if (untrack(hooked) === id) setHookError(reason(cause));
+				},
 			);
 		},
 	);
@@ -312,26 +333,19 @@ export function AutomationsScreen(): JSX.Element {
 			)}
 		</For>
 	);
-	const loading = () => (
-		<Stack gap={2} class="p-2">
-			<Skeleton class="h-12" />
-			<Skeleton class="h-12" />
-			<Skeleton class="h-12" />
-		</Stack>
-	);
+	const loading = () => <ScreenState kind="loading" title="Loading automations…" />;
 	const problem = () => (
 		<Show when={error() && !editing()}>
-			<div class="p-2">
-				<Alert
-					tone="danger"
-					title={error() as string}
-					action={
-						<Button size="sm" onClick={() => void load()}>
-							Try again
-						</Button>
-					}
-				/>
-			</div>
+			<ScreenState
+				kind="error"
+				title="Could not complete this request"
+				description={error() ?? undefined}
+				action={
+					<Button size="sm" onClick={() => void load()}>
+						Try again
+					</Button>
+				}
+			/>
 		</Show>
 	);
 	const templateRows = () => (
@@ -371,10 +385,10 @@ export function AutomationsScreen(): JSX.Element {
 			}
 		/>
 	);
-	const listing = () => !shell.desktop() && openId() === null;
+	const listing = () => openId() === null;
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="jobs-workspace flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="panelActions">
 				<IconButton label="New automation" size="sm" onClick={() => create()}>
 					<PlusIcon size="sm" />
@@ -398,10 +412,10 @@ export function AutomationsScreen(): JSX.Element {
 					</Show>
 				</Show>
 			</ShellSlot>
-			<Show when={listing()}>
+			<Show when={listing() && !shell.desktop()}>
 				<ShellSlot name="heading">
 					<div class="flex min-w-0 flex-col items-center">
-						<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
+						<Text as="span" tone="strong" weight="medium" size="body-lg" truncate>
 							Automations
 						</Text>
 						<Text size="caption" tone="subtle" truncate>
@@ -428,128 +442,156 @@ export function AutomationsScreen(): JSX.Element {
 					<Show
 						when={listing()}
 						fallback={
-							<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-								{problem()}
-								<Show when={loaded() && !(openId() && !items().length)}>
-									<div class="mx-auto flex w-full max-w-120 flex-col gap-6 px-4 py-12">
-										<Show when={items().length} fallback={<Show when={!error()}>{empty()}</Show>}>
-											<EmptyState
-												icon={<ClockIcon size="md" />}
-												title={openId() ? "This automation is gone" : "Open an automation"}
-												description="Its recipe, guardrails, runs and last run show here."
+							<div class="jobs-page min-h-0 flex-1 overflow-y-auto overscroll-contain">
+								<div class="jobs-column">
+									{problem()}
+									<Show when={loaded()} fallback={loading()}>
+										<Show when={!error()}>
+											<ScreenState
+												kind="empty"
+												title="This automation is gone"
+												description="It may have been deleted. Open the workspace list to choose another."
+												action={
+													<Button onClick={() => navigate("/automations")}>All automations</Button>
+												}
 											/>
 										</Show>
-										<Show when={templates().length}>
-											<div class="flex flex-col">
-												<AutomationGroupLabel phone>Start from a template</AutomationGroupLabel>
-												{templateRows()}
-											</div>
-										</Show>
-									</div>
-								</Show>
+									</Show>
+								</div>
 							</div>
 						}
 					>
 						{/* Phones: All, Active and Paused, what runs next, then each one's last runs. */}
-						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
-							<Segmented<Filter>
-								block
-								label="Which automations"
-								value={filter()}
-								onChange={setFilter}
-								options={(
-									[
-										["all", "All", items().length],
-										["active", "Active", active().length],
-										["paused", "Paused", paused().length],
-									] as const
-								).map(([value, label, count]) => ({
-									value,
-									label,
-									count: loaded() ? count : undefined,
-									countTone: "quiet" as const,
-								}))}
-							/>
-							{problem()}
-							<Show when={loaded()} fallback={loading()}>
-								<Show when={filter() !== "paused" && upNext(items()).length}>
-									<div class="pt-3">
-										<UpNextCard
-											note={
-												upNextWhen(upNext(items())[0]?.nextRunAt ?? "").day ? undefined : "Today"
-											}
-										>
-											<For each={upNext(items())}>
-												{(item) => (
-													<UpNextRow
-														{...upNextWhen(item.nextRunAt as string)}
-														href={href(item.id)}
-														title={item.name}
-														line={[roleName(item), agentName(item.provider)]
-															.filter(Boolean)
-															.join(" · ")}
-														who={who(item)}
-														glyph={item.options.icon}
-													/>
-												)}
-											</For>
-										</UpNextCard>
+						<div class="jobs-page min-h-0 flex-1 overflow-y-auto overscroll-contain">
+							<div class="jobs-column">
+								<header class="jobs-title-line">
+									<div>
+										<h1>Automations</h1>
+										<p>Scheduled and event-driven work in this workspace.</p>
 									</div>
-								</Show>
-								<Show when={items().length} fallback={<Show when={!error()}>{empty()}</Show>}>
-									<AutomationGroupLabel phone note={`Last ${LAST_RUNS} runs`}>
-										Automations
-									</AutomationGroupLabel>
-									<Show
-										when={shown().length}
-										fallback={
-											<Text size="caption" tone="subtle" class="px-3 py-3">
-												{filter() === "paused" ? "No paused automations" : "No active automations"}
-											</Text>
-										}
-									>
-										<div class="phone-records phone-card flex flex-col px-2">
-											<For each={shown()} keyed={(item) => item.id}>
-												{(item) => (
-													<AutomationListRow
-														href={href(item().id)}
-														title={item().name}
-														line={
-															item().enabled
-																? triggerLine(item().triggers[0])
-																: `Paused · ${triggerLine(item().triggers[0]).toLowerCase()}`
-														}
-														glyph={item().options.icon}
-														who={who(item())}
-														paused={!item().enabled}
-														trailing={
-															<RunBars
-																label={`Last ${LAST_RUNS} runs`}
-																marks={[
-																	...(item().recent ?? []).slice(-LAST_RUNS).map(runMark),
-																	...Array.from(
-																		{
-																			length: Math.max(
-																				0,
-																				LAST_RUNS - (item().recent ?? []).slice(-LAST_RUNS).length,
-																			),
-																		},
-																		() => "empty" as const,
-																	),
-																]}
-															/>
-														}
-													/>
-												)}
-											</For>
+									<Show when={shell.desktop()}>
+										<Button variant="primary" onClick={() => create()}>
+											New automation
+										</Button>
+									</Show>
+								</header>
+								<Segmented<Filter>
+									block
+									label="Which automations"
+									value={filter()}
+									onChange={setFilter}
+									options={(
+										[
+											["all", "All", items().length],
+											["active", "Active", active().length],
+											["paused", "Paused", paused().length],
+										] as const
+									).map(([value, label, count]) => ({
+										value,
+										label,
+										count: loaded() ? count : undefined,
+										countTone: "quiet" as const,
+									}))}
+								/>
+								{problem()}
+								<Show when={loaded()} fallback={loading()}>
+									<Show when={filter() !== "paused" && upNext(items()).length}>
+										<div class="pt-3">
+											<UpNextCard
+												note={
+													upNextWhen(upNext(items())[0]?.nextRunAt ?? "").day ? undefined : "Today"
+												}
+											>
+												<For each={upNext(items())}>
+													{(item) => (
+														<UpNextRow
+															{...upNextWhen(item.nextRunAt as string)}
+															href={href(item.id)}
+															title={item.name}
+															line={[roleName(item), agentName(item.provider)]
+																.filter(Boolean)
+																.join(" · ")}
+															who={who(item)}
+															glyph={item.options.icon}
+														/>
+													)}
+												</For>
+											</UpNextCard>
 										</div>
 									</Show>
+									<Show when={items().length} fallback={<Show when={!error()}>{empty()}</Show>}>
+										<AutomationGroupLabel phone note={`Last ${LAST_RUNS} runs`}>
+											Saved automations
+										</AutomationGroupLabel>
+										<Show
+											when={shown().length}
+											fallback={
+												<Text size="caption" tone="subtle" class="px-3 py-3">
+													{filter() === "paused"
+														? "No paused automations"
+														: "No active automations"}
+												</Text>
+											}
+										>
+											<div class="jobs-records phone-records flex flex-col">
+												<For each={shown()} keyed={(item) => item.id}>
+													{(item) => (
+														<AutomationListRow
+															href={href(item().id)}
+															title={item().name}
+															line={
+																item().enabled
+																	? triggerLine(item().triggers[0])
+																	: `Paused · ${triggerLine(item().triggers[0]).toLowerCase()}`
+															}
+															glyph={item().options.icon}
+															who={who(item())}
+															paused={!item().enabled}
+															trailing={
+																<RunBars
+																	label={`Last ${LAST_RUNS} runs`}
+																	marks={[
+																		...(item().recent ?? []).slice(-LAST_RUNS).map(runMark),
+																		...Array.from(
+																			{
+																				length: Math.max(
+																					0,
+																					LAST_RUNS -
+																						(item().recent ?? []).slice(-LAST_RUNS).length,
+																				),
+																			},
+																			() => "empty" as const,
+																		),
+																	]}
+																/>
+															}
+														/>
+													)}
+												</For>
+											</div>
+										</Show>
+									</Show>
+									<Show when={templateError()}>
+										{(message) => (
+											<ScreenState
+												kind="error"
+												variant="compact"
+												title="Templates unavailable"
+												description={message()}
+												action={
+													<Button size="sm" onClick={() => void load()}>
+														Refresh templates
+													</Button>
+												}
+											/>
+										)}
+									</Show>
+									<Show when={templates().length}>
+										<AutomationGroupLabel phone>Start from a template</AutomationGroupLabel>
+										<div class="jobs-records phone-records flex flex-col">{templateRows()}</div>
+									</Show>
 								</Show>
-								<Show when={templates().length}>
-									<AutomationGroupLabel phone>Start from a template</AutomationGroupLabel>
-									<div class="phone-records phone-card flex flex-col px-2">{templateRows()}</div>
-								</Show>
-							</Show>
+							</div>
 						</div>
 					</Show>
 				}
@@ -561,6 +603,10 @@ export function AutomationsScreen(): JSX.Element {
 						agents={agents()}
 						roles={rolesStore.roles()}
 						runs={runs()}
+						historyError={historyError()}
+						onReadHistory={() => setRevision((n) => n + 1)}
+						hookError={hookError()}
+						onReadHook={() => setHookRevision((n) => n + 1)}
 						ownerName={ownerName(item())}
 						busy={busy()}
 						error={editing() ? null : error()}

@@ -38,11 +38,11 @@ import {
 	RunsTable,
 	RunTableRow,
 	ShieldIcon,
-	Skeleton,
 	Stack,
 	Switch,
 	Text,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { agentName } from "@/modules/chat/stores/providers";
 import type { ChatProvider, Role } from "@/modules/chat/types/chat.types";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
@@ -76,6 +76,10 @@ export function AutomationDetail(props: {
 	agents: readonly ChatProvider[];
 	roles: readonly Role[];
 	runs: AutomationRun[] | null;
+	historyError?: string | null;
+	onReadHistory?: () => void;
+	hookError?: string | null;
+	onReadHook?: () => void;
 	ownerName: string | null;
 	busy: boolean;
 	error: string | null;
@@ -203,7 +207,7 @@ export function AutomationDetail(props: {
 			<ShellSlot name="crumb">{props.item.name}</ShellSlot>
 			<ShellSlot name="actions">
 				<Text size="body" tone="subtle">
-					Active
+					{props.item.enabled ? "Active" : "Paused"}
 				</Text>
 				<Switch
 					label={props.item.enabled ? "Pause automation" : "Switch automation on"}
@@ -218,7 +222,7 @@ export function AutomationDetail(props: {
 			</ShellSlot>
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
+					<Text as="span" tone="strong" weight="medium" size="body-lg" truncate>
 						Automations
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
@@ -336,6 +340,21 @@ export function AutomationDetail(props: {
 							</Show>
 						</AutomationCard>
 
+						<Show when={props.item.triggers.some((t) => t.kind === "webhook") && !props.webhook}>
+							<ScreenState
+								kind={props.hookError ? "error" : "loading"}
+								variant="compact"
+								title={props.hookError ? "Webhook details unavailable" : "Loading webhook details…"}
+								description={props.hookError ?? undefined}
+								action={
+									props.hookError && (
+										<Button size="sm" onClick={props.onReadHook}>
+											Read webhook details again
+										</Button>
+									)
+								}
+							/>
+						</Show>
 						<Show when={props.webhook}>
 							{(hook) => (
 								<AutomationCard label="Webhook">
@@ -363,62 +382,87 @@ export function AutomationDetail(props: {
 							)}
 						</Show>
 
-						<Guardrails>
-							<GuardrailCard
-								icon={<ClockIcon />}
-								label="Time limit"
-								value={options().minutes ? `${options().minutes} min` : "No limit"}
-								unset={!options().minutes}
-							/>
-							<GuardrailCard
-								icon={<BoltIcon />}
-								label="Budget"
-								value={options().budgetUsd ? `$${options().budgetUsd} per run` : "No budget"}
-								unset={!options().budgetUsd}
-							/>
-							<GuardrailCard
-								icon={<ShieldIcon />}
-								label="Off-limits"
-								value={options().offLimits.length ? options().offLimits.join(", ") : "Nothing"}
-								unset={!options().offLimits.length}
-							/>
-						</Guardrails>
+						<div class="jobs-section">
+							<h2>Guardrails</h2>
+							<Guardrails>
+								<GuardrailCard
+									icon={<ClockIcon />}
+									label="Time limit"
+									value={options().minutes ? `${options().minutes} min` : "No limit"}
+									unset={!options().minutes}
+								/>
+								<GuardrailCard
+									icon={<BoltIcon />}
+									label="Budget"
+									value={options().budgetUsd ? `$${options().budgetUsd} per run` : "No budget"}
+									unset={!options().budgetUsd}
+								/>
+								<GuardrailCard
+									icon={<ShieldIcon />}
+									label="Off-limits"
+									value={options().offLimits.length ? options().offLimits.join(", ") : "Nothing"}
+									unset={!options().offLimits.length}
+								/>
+							</Guardrails>
+						</div>
 
-						<Show
-							when={props.runs}
-							fallback={
-								<Stack gap={1.5}>
-									<Skeleton class="h-12" />
-									<Skeleton class="h-12" />
-								</Stack>
-							}
-						>
-							{(runs) => (
-								<Show
-									when={runs().length}
-									fallback={
-										<Text tone="subtle" size="caption">
-											No runs yet. Run it now to see how it does.
-										</Text>
-									}
-								>
-									<RunsTable>
-										<For each={runs()}>
-											{(run) => (
-												<RunTableRow
-													mark={runMark(run)}
-													when={runWhen(run.startedAt ?? run.scheduledFor)}
-													result={runResult(run)}
-													failed={run.status === "failed"}
-													duration={runDuration(run)}
-													onOpen={run.sessionId ? () => props.onOpenRun(run) : undefined}
+						<div class="jobs-section">
+							<h2>Run history</h2>
+							<Show when={props.historyError}>
+								{(message) => (
+									<ScreenState
+										variant="compact"
+										kind="error"
+										title="Run history unavailable"
+										description={message()}
+										action={
+											<Button size="sm" onClick={props.onReadHistory}>
+												Try history again
+											</Button>
+										}
+									/>
+								)}
+							</Show>
+							<Show
+								when={props.runs}
+								fallback={
+									<Show when={!props.historyError}>
+										<ScreenState kind="loading" variant="compact" title="Loading run history…" />
+									</Show>
+								}
+							>
+								{(runs) => (
+									<Show
+										when={runs().length}
+										fallback={
+											<Show when={!props.historyError}>
+												<ScreenState
+													kind="empty"
+													variant="compact"
+													title="No runs yet"
+													description="A completed run links back to the thread that did the work."
 												/>
-											)}
-										</For>
-									</RunsTable>
-								</Show>
-							)}
-						</Show>
+											</Show>
+										}
+									>
+										<RunsTable>
+											<For each={runs()}>
+												{(run) => (
+													<RunTableRow
+														mark={runMark(run)}
+														when={runWhen(run.startedAt ?? run.scheduledFor)}
+														result={runResult(run)}
+														failed={run.status === "failed"}
+														duration={runDuration(run)}
+														onOpen={run.sessionId ? () => props.onOpenRun(run) : undefined}
+													/>
+												)}
+											</For>
+										</RunsTable>
+									</Show>
+								)}
+							</Show>
+						</div>
 					</>
 				}
 			/>
@@ -431,7 +475,7 @@ export function AutomationDetail(props: {
 					onChange={props.onToggle}
 				/>
 				<Text size="body" tone="strong">
-					Active
+					{props.item.enabled ? "Active" : "Paused"}
 				</Text>
 				<span class="flex-1" />
 				<IconButton

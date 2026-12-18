@@ -166,24 +166,10 @@ export function AutomationEditor(props: {
 				</>
 			}
 		>
-			<Stack gap={8}>
+			<Stack gap={8} class="jobs-editor">
 				<Show when={props.error}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 
 				<Stack gap={4}>
-					<Field label="Glyph">
-						{() => (
-							<GlyphChoices
-								label="Glyph"
-								value={form().options.icon ?? AUTOMATION_GLYPHS[0].id}
-								onChange={(icon) => option({ icon })}
-								options={AUTOMATION_GLYPHS.map((glyph) => ({
-									value: glyph.id,
-									label: glyph.label,
-									glyph: <AutomationGlyph icon={glyph.id} />,
-								}))}
-							/>
-						)}
-					</Field>
 					<Field label="Name">
 						{(id) => (
 							<Input
@@ -199,7 +185,7 @@ export function AutomationEditor(props: {
 						{(id) => (
 							<Textarea
 								id={id}
-								rows={6}
+								rows={4}
 								maxlength={10000}
 								placeholder="What should the agent do, and what should it report back?"
 								value={form().prompt}
@@ -207,6 +193,23 @@ export function AutomationEditor(props: {
 							/>
 						)}
 					</Field>
+					<details class="jobs-icon-settings">
+						<summary>Automation icon</summary>
+						<Field label="Glyph">
+							{() => (
+								<GlyphChoices
+									label="Glyph"
+									value={form().options.icon ?? AUTOMATION_GLYPHS[0].id}
+									onChange={(icon) => option({ icon })}
+									options={AUTOMATION_GLYPHS.map((glyph) => ({
+										value: glyph.id,
+										label: glyph.label,
+										glyph: <AutomationGlyph icon={glyph.id} />,
+									}))}
+								/>
+							)}
+						</Field>
+					</details>
 				</Stack>
 
 				<Section

@@ -2,21 +2,21 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import {
-	Alert,
+	Button,
 	Badge,
 	CopyIcon,
-	EmptyState,
 	IconButton,
 	ListCard,
 	RestoreIcon,
 	Segmented,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
 	Text,
 	notify,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
+import { useWorkspaces } from "@/modules/workspaces";
 
 import {
 	diagnosticsService,
@@ -36,25 +36,38 @@ const FILTERS = [
 
 export function DiagnosticsScreen(): JSX.Element {
 	const auth = useAuth();
+	const workspaces = useWorkspaces();
+	const workspace = () => workspaces.current()?.slug;
 	const [filter, setFilter] = createSignal<DiagnosticFilter>("all");
-	const [data, setData] = createSignal<DiagnosticsResponse | null>(null);
+	const [result, setResult] = createSignal<{
+		token: string;
+		workspace: string | undefined;
+		filter: DiagnosticFilter;
+		data: DiagnosticsResponse;
+	} | null>(null);
+	const data = () => {
+		const value = result();
+		return value && value.token === auth.token() && value.workspace === workspace() && value.filter === filter() ? value.data : null;
+	};
 	const [error, setError] = createSignal<string | null>(null);
 	const [loading, setLoading] = createSignal(true);
 	let requestId = 0;
 
 	async function load(nextFilter = filter()): Promise<void> {
 		const token = auth.token();
+		const slug = workspace();
+		const id = ++requestId;
+		setError(null);
 		if (!token) {
 			setLoading(false);
 			return;
 		}
-		const id = ++requestId;
 		setLoading(true);
 		try {
 			const next = await diagnosticsService(token, nextFilter);
 			// An answer for a filter since replaced must not overwrite the newer one.
-			if (id !== requestId) return;
-			setData(next);
+			if (id !== requestId || token !== auth.token() || slug !== workspace() || nextFilter !== filter()) return;
+			setResult({ token, workspace: slug, filter: nextFilter, data: next });
 			setError(null);
 		} catch (cause) {
 			if (id === requestId) {
@@ -66,15 +79,13 @@ export function DiagnosticsScreen(): JSX.Element {
 	}
 
 	createEffect(
-		() => auth.token(),
-		(token) => {
-			if (token) void untrack(() => load());
-		},
+		() => [auth.token(), workspace()] as const,
+		() => void untrack(() => load()),
 	);
 
 	async function copy(): Promise<void> {
 		const current = data();
-		if (!current) return;
+		if (!current || loading() || error()) return;
 		const content = [
 			`Grid runner diagnostics · ${current.reconnects24h} reconnects in the last 24 hours`,
 			...current.events.map(formatEvent),
@@ -93,7 +104,7 @@ export function DiagnosticsScreen(): JSX.Element {
 			description="Runner errors and socket events from the last seven days."
 			actions={
 				<>
-					<IconButton size="sm" label="Copy as text" disabled={!data()} onClick={() => void copy()}>
+					<IconButton size="sm" label="Copy as text" disabled={!data() || loading() || !!error()} onClick={() => void copy()}>
 						<CopyIcon />
 					</IconButton>
 					<IconButton size="sm" label="Refresh" onClick={() => void load()} disabled={loading()}>
@@ -102,7 +113,6 @@ export function DiagnosticsScreen(): JSX.Element {
 				</>
 			}
 		>
-			<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 			<Show when={data()}>
 				{(loaded) => (
 					<SettingsGroup title="Connection summary">
@@ -132,19 +142,35 @@ export function DiagnosticsScreen(): JSX.Element {
 						void load(value);
 					}}
 				/>
-				<Show when={!loading()} fallback={<Skeleton class="h-24" />}>
+				<Show
+					when={!error()}
+					fallback={
+						<ScreenState
+							kind="error"
+							title="Diagnostics couldn’t load"
+							description={error() ?? undefined}
+							action={<Button size="sm" onClick={() => void load()}>Try again</Button>}
+						/>
+					}
+				>
 					<Show
-						when={(data()?.events.length ?? 0) > 0}
-						fallback={
-							<EmptyState
-								title="No diagnostic events"
-								description="Runner errors and connection changes will appear here."
-							/>
-						}
+						when={!loading()}
+						fallback={<ScreenState kind="loading" title="Loading recent events…" />}
 					>
-						<ListCard>
-							<For each={data()?.events ?? []}>{(event) => <DiagnosticRow event={event} />}</For>
-						</ListCard>
+						<Show
+							when={(data()?.events.length ?? 0) > 0}
+							fallback={
+								<ScreenState
+									kind="empty"
+									title="No diagnostic events"
+									description="Runner errors and connection changes will appear here."
+								/>
+							}
+						>
+							<ListCard>
+								<For each={data()?.events ?? []}>{(event) => <DiagnosticRow event={event} />}</For>
+							</ListCard>
+						</Show>
 					</Show>
 				</Show>
 			</SettingsGroup>

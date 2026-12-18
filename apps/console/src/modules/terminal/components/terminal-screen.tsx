@@ -38,7 +38,6 @@ import {
 	TerminalGroupLabel,
 	TerminalIcon,
 	TerminalPanelRow,
-	TerminalSessionCard,
 	TerminalStatusLine,
 	type TerminalTab,
 	TerminalTabs,
@@ -53,6 +52,9 @@ import { detailOf, stateOf, whereOf } from "../lib/terminal-look";
 import { RunnerError, terminalsService } from "../services/terminals.service";
 import type { TerminalInfo } from "../types/terminal.types";
 
+import { ScreenState } from "@/kit/screen-state";
+import { TerminalSessionGroup } from "./terminal-session-list";
+import "./terminal-phone.css";
 import { KeyBar } from "./key-bar";
 import { type TerminalHandle, TerminalView } from "./terminal-view";
 
@@ -65,7 +67,10 @@ const STATUS_EVERY_MS = 4000;
 // A first guess at the size of a new terminal; the view corrects it as soon as it measures.
 const DEFAULT_SIZE = { cols: 80, rows: 24 };
 
-type Load = { status: "loading" } | { status: "ready" } | { status: "error"; message: string };
+type Load =
+	| { status: "loading" }
+	| { status: "ready" }
+	| { status: "error"; message: string; retry?: () => void };
 
 /**
  * Terminals shown together on a larger screen: which, side by side (`row`) or stacked
@@ -117,6 +122,7 @@ export function TerminalScreen(): JSX.Element {
 	const [titles, setTitles] = createSignal<Record<string, string>>({});
 	const [states, setStates] = createSignal<Record<string, ConnectionState>>({});
 	const [modifiers, setModifiers] = createSignal<Modifiers>(NO_MODIFIERS);
+	const closing = new Set<string>();
 	const [fontSize, setFontSize] = createSignal(initialFontSize());
 	const [busy, setBusy] = createSignal(false);
 	// Plain maps: handles are imperative objects, not state to render.
@@ -289,24 +295,38 @@ export function TerminalScreen(): JSX.Element {
 	async function closeTerminal(id: string): Promise<void> {
 		const token = auth.token();
 		if (!token) return;
+		if (closing.has(id)) return;
+		const terminal = terminals().find((item) => item.id === id);
+		if (!terminal) return;
+		closing.add(id);
+		try {
+			await terminalsService.close(token, id, terminal.environment);
+		} catch (cause) {
+			if (!(cause instanceof RunnerError && cause.status === 404)) {
+				setLoad({
+					status: "error",
+					message: `Could not close ${titleOf(terminal)}: ${describe(cause)}`,
+					retry: () => void closeTerminal(id),
+				});
+				return;
+			}
+		} finally {
+			closing.delete(id);
+		}
+		// Retain the tab, viewport and scrollback until the machine confirms the close.
 		const list = terminals();
-		const index = list.findIndex((terminal) => terminal.id === id);
-		const environment = list[index]?.environment;
+		const index = list.findIndex((item) => item.id === id);
 		const next = list[index + 1] ?? list[index - 1] ?? null;
-		setTerminals(list.filter((terminal) => terminal.id !== id));
+		const wasActive = activeId() === id;
+		setTerminals(list.filter((item) => item.id !== id));
+		setLoad({ status: "ready" });
 		if (split().ids.includes(id)) {
 			const ids = split().ids.filter((item) => item !== id);
 			setSplit(ids.length >= 2 ? { ...split(), ids, sizes: even(ids.length) } : NO_SPLIT);
 		}
 		handles.delete(id);
 		forgetScreen(id);
-		if (activeId() === id) navigate(next ? `/terminal/${next.id}` : "/terminal", { replace: true });
-		await terminalsService.close(token, id, environment).catch((cause: unknown) => {
-			// Already gone on the runner is the outcome we wanted.
-			if (!(cause instanceof RunnerError && cause.status === 404)) {
-				setLoad({ status: "error", message: describe(cause) });
-			}
-		});
+		if (wasActive) navigate(next ? `/terminal/${next.id}` : "/terminal", { replace: true });
 	}
 
 	async function restartActiveTerminal(): Promise<void> {
@@ -449,10 +469,11 @@ export function TerminalScreen(): JSX.Element {
 	/** On phones the list is the screen until a terminal is opened from it. */
 	const listing = () => !shell.desktop() && !routeId();
 
-	const newTerminal = (labelled = false) => (
+	const newTerminal = (labelled = false, phone = false) => (
 		<NewTerminal
 			busy={busy()}
 			labelled={labelled}
+			phone={phone}
 			environments={environmentsStore.environments()}
 			onOpen={(machine) => void openTerminal(machine)}
 		/>
@@ -492,7 +513,7 @@ export function TerminalScreen(): JSX.Element {
 	);
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col overflow-hidden">
+		<div class="grid-terminal-screen flex min-h-0 flex-1 flex-col overflow-hidden">
 			<ShellSlot name="crumb">
 				{active() ? titleOf(active() as TerminalInfo) : "Terminals"}
 			</ShellSlot>
@@ -577,16 +598,7 @@ export function TerminalScreen(): JSX.Element {
 			</Show>
 			<ShellSlot name="trailing">
 				<Show when={listing()} fallback={terminalMenu(true)}>
-					<IconButton
-						label="New terminal"
-						variant="secondary"
-						shape="round"
-						size="lg"
-						disabled={busy()}
-						onClick={() => void openTerminal()}
-					>
-						<PlusIcon />
-					</IconButton>
+					{newTerminal(false, true)}
 				</Show>
 			</ShellSlot>
 
@@ -597,7 +609,14 @@ export function TerminalScreen(): JSX.Element {
 							tone="danger"
 							title={message()}
 							action={
-								<Button size="sm" onClick={() => void refresh()}>
+								<Button
+									size="sm"
+									onClick={() => {
+										const state = load();
+										if (state.status === "error" && state.retry) state.retry();
+										else void refresh();
+									}}
+								>
 									Try again
 								</Button>
 							}
@@ -640,46 +659,42 @@ export function TerminalScreen(): JSX.Element {
 				</Banner>
 			</Show>
 
-			{/* Phones: each terminal as a card of its last lines; one opens it. */}
+			{/* Keep machine and session order recognizable from the desktop panel. */}
 			<Show when={listing()}>
-				<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-4">
-					<Show
-						when={load().status !== "loading"}
-						fallback={
-							<Stack gap={2}>
-								<Skeleton class="h-28" />
-								<Skeleton class="h-28" />
-							</Stack>
-						}
-					>
-						<Show
-							when={terminals().length}
-							fallback={
-								<EmptyState
-									icon={<TerminalIcon size="lg" />}
-									title="No terminal is open"
-									action={
-										<Button size="sm" variant="primary" onClick={() => void openTerminal()}>
-											New terminal
-										</Button>
-									}
-								/>
-							}
-						>
-							<Stack gap={2}>
-								<For each={terminals()} keyed={(terminal) => terminal.id}>
-									{(terminal) => (
-										<TerminalSessionCard
-											href={workspaceHref(`/terminal/${terminal().id}`)}
-											title={titleOf(terminal())}
-											detail={detailOf(terminal())}
-											state={look(terminal())}
-											lines={terminal().status?.preview ?? []}
-										/>
-									)}
-								</For>
-							</Stack>
-						</Show>
+				<div class="terminal-index min-h-0 flex-1 overflow-y-auto overscroll-contain">
+					<Show when={load().status === "loading"}>
+						<ScreenState
+							kind="loading"
+							title="Loading terminals"
+							description="Checking the workspace machines."
+						/>
+					</Show>
+					<Show when={load().status === "ready" && terminals().length === 0}>
+						<ScreenState
+							kind="empty"
+							title="No terminal is open"
+							description="Start a shell for this project on a workspace machine."
+							action={newTerminal(true)}
+						/>
+					</Show>
+					<For each={groups()} keyed={([machine]) => machine}>
+						{(group) => (
+							<TerminalSessionGroup
+								label={group()[0]}
+								items={group()[1]}
+								title={titleOf}
+								look={look}
+							/>
+						)}
+					</For>
+					<Show when={recent().length}>
+						<TerminalSessionGroup
+							label="Recent"
+							items={recent()}
+							title={titleOf}
+							look={look}
+							ended
+						/>
 					</Show>
 				</div>
 			</Show>
@@ -857,6 +872,7 @@ function NewTerminal(props: {
 	busy: boolean;
 	/** "New tab" in words (the top bar), not just a plus (the panel). */
 	labelled?: boolean;
+	phone?: boolean;
 	environments: readonly Environment[];
 	onOpen: (machine?: string | null) => void;
 }): JSX.Element {
@@ -868,7 +884,9 @@ function NewTerminal(props: {
 					when={props.labelled}
 					fallback={
 						<IconButton
-							size="sm"
+							size={props.phone ? "lg" : "sm"}
+							variant={props.phone ? "secondary" : undefined}
+							shape={props.phone ? "round" : undefined}
 							label="New terminal"
 							disabled={props.busy}
 							onClick={() => props.onOpen()}
@@ -890,6 +908,7 @@ function NewTerminal(props: {
 		>
 			<Menu
 				label="New terminal on…"
+				title="New terminal"
 				trigger={
 					props.labelled ? (
 						<>
@@ -900,7 +919,15 @@ function NewTerminal(props: {
 						<PlusIcon size="sm" />
 					)
 				}
-				triggerClass={props.labelled ? button({ size: "sm" }) : iconButton({ size: "sm" })}
+				triggerClass={
+					props.labelled
+						? button({ size: "sm" })
+						: iconButton({
+								size: props.phone ? "lg" : "sm",
+								shape: props.phone ? "round" : undefined,
+								variant: props.phone ? "secondary" : undefined,
+							})
+				}
 				groups={newTerminalGroups(props.environments)}
 				onSelect={(id) => props.onOpen(id === THIS_MACHINE ? null : id)}
 			/>

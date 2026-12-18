@@ -6,8 +6,13 @@ import { AuthProvider } from "@/modules/auth";
 
 import { MemoryScreen } from "./memory-screen";
 
+const role = vi.hoisted(() => ({ value: "owner" }));
+
 vi.mock("@/modules/workspaces", () => ({
-	useWorkspaces: () => ({ current: () => ({ slug: "acme", name: "Acme", role: "member" }) }),
+	useWorkspaces: () => ({ current: () => ({ slug: "acme", name: "Acme", role: role.value }) }),
+}));
+vi.mock("../context/workspace-context", () => ({
+	useWorkspace: () => ({ projects: () => [{ slug: "alpha", name: "Alpha" }] }),
 }));
 vi.mock("@/modules/workspaces/services/workspaces.service", () => ({
 	workspacesService: {
@@ -115,6 +120,7 @@ describe("MemoryScreen", () => {
 	afterEach(() => {
 		done();
 		vi.unstubAllGlobals();
+		role.value = "owner";
 	});
 
 	it("lists what the project kept, by kind and who kept it, and searches it", async () => {
@@ -211,5 +217,25 @@ describe("MemoryScreen", () => {
 		buttonNamed(confirm, "Remove")[0]?.click();
 		await settle();
 		expect(mounted.container.textContent).toContain("Only whoever kept it");
+	});
+	it("keeps memory visible for a viewer without exposing edit and remove", async () => {
+		role.value = "viewer";
+		const mounted = mount((url) =>
+			url.includes("/memory?project=alpha")
+				? json([
+						entry("m1", "fact", "Recorded for everyone", { kind: "person", id: "bo", name: "Bo" }),
+					])
+				: null,
+		);
+		done = mounted.done;
+		await settle();
+		expect(mounted.container.textContent).toContain("Recorded for everyone");
+		expect(mounted.container.textContent).toContain("Your role can’t change it");
+		for (const name of ["Add", "Edit", "Remove", "Memory actions"])
+			expect(
+				buttonNamed(mounted.container, name).filter(
+					(button) => !button.closest("dialog:not([open])"),
+				),
+			).toHaveLength(0);
 	});
 });

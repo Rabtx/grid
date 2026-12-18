@@ -80,6 +80,7 @@ export function PullChanges(props: {
 	project: string;
 	number: number;
 	onBack: () => void;
+	documentHref: string;
 	onChanged: () => void;
 }): JSX.Element {
 	const auth = useAuth();
@@ -489,7 +490,10 @@ export function PullChanges(props: {
 
 			<div class="flex min-h-0 flex-1">
 				{/* Desktop: the files and the conversations beside the diff. */}
-				<aside class="hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto border-line border-r p-2 md:flex">
+				<aside
+					aria-label="Review outline"
+					class="delivery-diff-outline hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto border-line border-r p-2 md:flex"
+				>
 					<div class="flex flex-col gap-2 px-2 pt-2">
 						<div class="flex items-center justify-between text-caption text-fg-subtle">
 							<span>Files</span>
@@ -553,7 +557,20 @@ export function PullChanges(props: {
 				</aside>
 
 				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-					<div class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-0 pt-0 pb-4 md:px-6 md:pt-4">
+					<div class="delivery-diff-canvas min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-0 pt-0 pb-4 md:px-6 md:pt-4">
+						<header class="delivery-diff-heading hidden lg:block">
+							<a class="delivery-context focus-ring" href={props.documentHref}>
+								{props.project} / Pull request #{props.number}
+							</a>
+							<h1>{pull()?.title ?? "Review changes"}</h1>
+							<Show when={pull()}>
+								{(record) => (
+									<p>
+										{record().branch} → {record().base}
+									</p>
+								)}
+							</Show>
+						</header>
 						<div class="delivery-diff-overview lg:hidden">
 							<div class="delivery-page-title">
 								<h2>{pull()?.title ?? "Changes"}</h2>

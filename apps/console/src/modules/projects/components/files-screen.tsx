@@ -1,4 +1,10 @@
-import { useBeforeLeave, useMatch, useNavigate, useSearchParams } from "@solidjs/router";
+import {
+	useBeforeLeave,
+	useLocation,
+	useMatch,
+	useNavigate,
+	useSearchParams,
+} from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Loading, Show, untrack } from "solid-js";
 
@@ -6,7 +12,6 @@ import { workspaceHref } from "@/lib/active-workspace";
 import { accountStorage } from "@/lib/account-storage";
 import {
 	AgentLogo,
-	Alert,
 	Avatar,
 	type BlameBlock,
 	BlameLines,
@@ -26,7 +31,6 @@ import {
 	Dialog,
 	DiffStat,
 	EditIcon,
-	EmptyState,
 	EntryIcon,
 	Field,
 	FileIcon,
@@ -51,28 +55,27 @@ import {
 	PlusIcon,
 	type PopoverControl,
 	Prose,
-	ProjectTile,
 	SearchIcon,
 	SearchInput,
 	Segmented,
-	Skeleton,
 	SparklesIcon,
-	Stack,
 	StatusDot,
 	StatusStrip,
 	Table,
 	Td,
-	Text,
 	Th,
 	Tr,
 } from "@/kit";
 import { diffLines } from "@/kit/diff";
+import { ScreenState } from "@/kit/screen-state";
+import { RunnerError } from "@/lib/runner-client";
 import { useAuth } from "@/modules/auth";
 import { highlightLines, languageFor, renderMarkdown } from "@/modules/chat/lib/markdown";
 import { draftsStore } from "@/modules/chat/stores/drafts";
 import { providersStore } from "@/modules/chat/stores/providers";
 import { placementsStore } from "@/modules/environments";
 import { ShellSlot } from "@/modules/shell";
+import { useWorkspaces } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
 import { blameRuns, changeOf, changesIn, indentation, isMine, lineMarks } from "../lib/file-git";
@@ -89,9 +92,26 @@ import {
 } from "../services/files.service";
 
 import { FileEditor } from "./file-editor";
+import { ProjectRecordHeading } from "./project-record-heading";
 import { SourceControl } from "./source-control";
 
 const NEEDS_FOLDER = "Choose this project's folder";
+
+type FileIssue = { text: string; status: number | undefined };
+function fileIssue(cause: unknown, fallback: string): FileIssue {
+	return {
+		text: message(cause, fallback),
+		status: cause instanceof RunnerError ? cause.status : undefined,
+	};
+}
+const restricted = (error: FileIssue) => error.status === 401 || error.status === 403;
+
+function fileRoute(slug: string, item: { file?: string; dir?: string }): string {
+	const query = new URLSearchParams();
+	if (item.file) query.set("file", item.file);
+	else if (item.dir) query.set("dir", item.dir);
+	return `/files/${slug}${query.size ? `?${query}` : ""}`;
+}
 
 function parent(path: string): string {
 	return path.split("/").slice(0, -1).join("/");
@@ -168,8 +188,9 @@ export function FilesScreen(): JSX.Element {
 	return (
 		<Loading
 			fallback={
-				<div class="p-4">
-					<Skeleton class="h-11" />
+				<div class="project-record-page">
+					<ProjectRecordHeading title="Files" />
+					<ScreenState kind="loading" title="Opening project files" />
 				</div>
 			}
 		>
@@ -185,9 +206,20 @@ function FilesView(): JSX.Element {
 	/** Signed in or not; a memo so a renewed token is not mistaken for a new session. */
 	const signedIn = createMemo(() => auth.token() !== null);
 	const workspace = useWorkspace();
+	const workspaces = useWorkspaces();
+	const writable = () => {
+		const role = workspaces.current()?.role;
+		return Boolean(role && role !== "viewer");
+	};
+	const location = useLocation();
 	const navigate = useNavigate();
 	const match = useMatch(() => "/files/:slug");
-	const [search, setSearch] = useSearchParams<{ file?: string; dir?: string; show?: string }>();
+	const [search, setSearch] = useSearchParams<{
+		file?: string;
+		dir?: string;
+		show?: string;
+		view?: string;
+	}>();
 	const slug = () => match()?.params.slug ?? "";
 	const project = () => workspace.projects().find((item) => item.slug === slug());
 	const file = () => search.file ?? "";
@@ -196,7 +228,7 @@ function FilesView(): JSX.Element {
 	const [listings, setListings] = createSignal<ReadonlyMap<string, readonly FolderEntry[]>>(
 		new Map(),
 	);
-	const [errors, setErrors] = createSignal<ReadonlyMap<string, string>>(new Map());
+	const [errors, setErrors] = createSignal<ReadonlyMap<string, FileIssue>>(new Map());
 	// The project's git story, read with the folder on screen: branch, changes, last commits.
 	const [repo, setRepo] = createSignal<ProjectFileListing["git"]>(null);
 	const [lasts, setLasts] = createSignal<Record<string, LastChange>>({});
@@ -251,13 +283,13 @@ function FilesView(): JSX.Element {
 				return next;
 			});
 			if (git) {
-				setRepo(listing.git ?? null);
+				if (path === dir()) setRepo(listing.git ?? null);
 				setLasts((current) => ({ ...current, ...listing.git?.last }));
 			}
 		} catch (cause) {
 			if (!current()) return;
 			setErrors((current) =>
-				new Map(current).set(path, message(cause, "Could not read this folder")),
+				new Map(current).set(path, fileIssue(cause, "Could not read this folder")),
 			);
 		} finally {
 			inFlight.delete(key);
@@ -333,7 +365,7 @@ function FilesView(): JSX.Element {
 			const { open, next } = drop();
 			const index = open.indexOf(path);
 			const neighbour = next[index] ?? next[index - 1];
-			setSearch({ file: neighbour, dir: neighbour ? undefined : parent(path) || undefined });
+			navigate(fileRoute(slug(), neighbour ? { file: neighbour } : { dir: parent(path) }));
 		});
 	}
 
@@ -345,7 +377,7 @@ function FilesView(): JSX.Element {
 
 	function open(path: string | null): void {
 		if ((path ?? "") === file()) return;
-		leave(() => setSearch({ file: path ?? undefined, dir: undefined, show: undefined }));
+		leave(() => navigate(fileRoute(slug(), path ? { file: path } : {})));
 	}
 
 	// Any other way out (a link, the sidebar, the browser's back) asks too.
@@ -362,24 +394,39 @@ function FilesView(): JSX.Element {
 			next.delete(path);
 			return next;
 		});
+		setErrors((current) => {
+			const next = new Map(current);
+			next.delete(path);
+			return next;
+		});
 		void load(path, auth.token(), slug(), path === dir());
 	}
 
 	const rootError = () => errors().get("") ?? null;
-	const href = (params: { file?: string; dir?: string }) => {
-		const query = new URLSearchParams();
-		if (params.file) query.set("file", params.file);
-		else if (params.dir) query.set("dir", params.dir);
-		const text = query.toString();
-		return workspaceHref(`/files/${slug()}${text ? `?${text}` : ""}`);
-	};
+	const href = (params: { file?: string; dir?: string }) =>
+		workspaceHref(fileRoute(slug(), params));
+	const requestedView = (): FileView =>
+		search.view === "changes" || search.view === "blame" ? search.view : "code";
+	const anchored = () => Number(/^#L([1-9]\d*)$/.exec(location.hash)?.[1]) || null;
 	/** Source control is open in place of the folder (`?show=source`). */
 	const sourceOpen = () => !file() && search.show === "source";
 	const sourceHref = () => workspaceHref(`/files/${slug()}?show=source`);
 	const machine = () => placementsStore.labelOf(placementsStore.environmentOf(slug()));
 
 	return (
-		<Show when={project()} fallback={<EmptyState title="Project not found" />}>
+		<Show
+			when={project()}
+			fallback={
+				<div class="project-record-page">
+					<ProjectRecordHeading title="Files" />
+					<ScreenState
+						kind="error"
+						title="Project not found"
+						description="Choose an available project from the workspace."
+					/>
+				</div>
+			}
+		>
 			<ShellSlot name="panel">
 				<div class="flex items-center justify-between gap-2 pr-1 pb-1 pl-2.5">
 					<a
@@ -389,7 +436,7 @@ function FilesView(): JSX.Element {
 						<EntryIcon name={project()?.name ?? ""} folder open />
 						<span class="truncate">{project()?.name}</span>
 					</a>
-					<Show when={!rootError()}>
+					<Show when={!rootError() && writable()}>
 						<span class="flex shrink-0 items-center">
 							<IconButton
 								size="xs"
@@ -421,13 +468,13 @@ function FilesView(): JSX.Element {
 					when={!rootError()}
 					fallback={
 						<NavNote>
-							{rootError()?.startsWith(NEEDS_FOLDER) ? "No folder yet." : rootError()}
+							{rootError()?.text.startsWith(NEEDS_FOLDER) ? "No folder yet." : rootError()?.text}
 						</NavNote>
 					}
 				>
 					<FolderTree
 						entries={(path) => listings().get(path)}
-						error={(path) => (path === "" ? null : (errors().get(path) ?? null))}
+						error={(path) => (path === "" ? null : (errors().get(path)?.text ?? null))}
 						onExpand={(path) => {
 							// The folder on screen is already being read, with its git story.
 							if (!listings().has(path) && path !== dir()) void load(path, auth.token(), slug());
@@ -436,7 +483,7 @@ function FilesView(): JSX.Element {
 						reveal={dir()}
 						onSelect={(entry) => {
 							if (entry.kind === "file") open(entry.path);
-							else leave(() => setSearch({ dir: entry.path || undefined, file: undefined }));
+							else leave(() => navigate(fileRoute(slug(), { dir: entry.path })));
 						}}
 						mark={(entry) => {
 							if (dirtyPath() === entry.path)
@@ -447,6 +494,7 @@ function FilesView(): JSX.Element {
 						actions={(entry) => (
 							<EntryMenu
 								entry={entry}
+								writable={writable()}
 								onCreate={setCreating}
 								onRefresh={refresh}
 								register={(path, control) => entryMenus.set(path, control)}
@@ -490,30 +538,50 @@ function FilesView(): JSX.Element {
 			<Show
 				when={!rootError()}
 				fallback={
-					<EmptyState
-						icon={<FolderIcon size="lg" />}
-						title={
-							rootError()?.startsWith(NEEDS_FOLDER) ? "No folder yet" : "Could not read the files"
-						}
-						description={
-							rootError()?.startsWith(NEEDS_FOLDER)
-								? "Link this project to a folder on this machine to browse its files."
-								: (rootError() ?? undefined)
-						}
-						action={
-							rootError()?.startsWith(NEEDS_FOLDER) ? (
-								<Button
-									size="sm"
-									variant="primary"
-									onClick={() => workspace.chooseFolderFor(slug())}
+					<div class="project-record-page">
+						<ProjectRecordHeading title="Files" context={project()?.name ?? slug()} />
+						<Show when={rootError()}>
+							{(error) => (
+								<Show
+									when={!error().text.startsWith(NEEDS_FOLDER)}
+									fallback={
+										<ScreenState
+											kind="empty"
+											title="No folder yet"
+											description={
+												writable()
+													? "Link this project to a folder on the selected machine to browse its files."
+													: "A project member needs to link a folder before you can browse its files."
+											}
+											action={
+												<Show when={writable()}>
+													<Button
+														variant="primary"
+														onClick={() => workspace.chooseFolderFor(slug())}
+													>
+														Choose folder
+													</Button>
+												</Show>
+											}
+										/>
+									}
 								>
-									Choose folder
-								</Button>
-							) : (
-								<Button onClick={() => setRevision((n) => n + 1)}>Try again</Button>
-							)
-						}
-					/>
+									<ScreenState
+										kind="error"
+										title={
+											restricted(error()) ? "Files are restricted" : "Could not read the files"
+										}
+										description={error().text}
+										action={
+											<Show when={!restricted(error())}>
+												<Button onClick={() => setRevision((n) => n + 1)}>Try again</Button>
+											</Show>
+										}
+									/>
+								</Show>
+							)}
+						</Show>
+					</div>
 				}
 			>
 				<Show
@@ -525,6 +593,8 @@ function FilesView(): JSX.Element {
 								<SourceControl
 									slug={slug()}
 									name={project()?.name ?? slug()}
+									writable={writable()}
+									filesHref={href({})}
 									fileHref={(path) => href({ file: path })}
 									onChanged={() => refresh(dir())}
 								/>
@@ -532,6 +602,7 @@ function FilesView(): JSX.Element {
 						>
 							<FolderView
 								slug={slug()}
+								projectName={project()?.name ?? slug()}
 								path={dir()}
 								name={dir() ? baseName(dir()) : (project()?.name ?? slug())}
 								entries={listings().get(dir())}
@@ -546,7 +617,11 @@ function FilesView(): JSX.Element {
 								}
 								href={href}
 								sourceHref={sourceHref()}
+								writable={writable()}
+								onRetry={() => refresh(dir())}
 								onCreate={(kind) => setCreating({ kind, in: dir() })}
+								onCreateAt={setCreating}
+								onRefresh={refresh}
 							/>
 						</Show>
 					}
@@ -558,15 +633,22 @@ function FilesView(): JSX.Element {
 							root={project()?.name ?? slug()}
 							machine={machine()}
 							crumbHref={(folder) => href({ dir: folder })}
+							view={requestedView()}
+							anchor={anchored()}
+							onView={(view) =>
+								setSearch(
+									{ view: view === "code" ? undefined : view },
+									{ replace: true, scroll: false },
+								)
+							}
+							writable={writable()}
 							openInEditor={editOnOpen() === path()}
 							onOpened={() => setEditOnOpen(null)}
 							onDirty={(dirty) => {
 								if (dirty) discarded = false;
 								setDirtyPath(dirty ? path() : null);
 							}}
-							onBack={() =>
-								leave(() => setSearch({ file: undefined, dir: parent(path()) || undefined }))
-							}
+							onBack={() => leave(() => navigate(fileRoute(slug(), { dir: parent(path()) })))}
 							onAsk={(text) => {
 								draftsStore.set(slug(), text);
 								navigate(`/chat/${slug()}`);
@@ -618,7 +700,7 @@ function Crumbs(props: {
 	const parts = () => (props.path ? props.path.split("/") : []);
 	return (
 		<span class="flex min-w-0 items-center gap-1 text-body">
-			<a href={props.href("")} class="focus-ring shrink-0 text-fg-subtle hover:text-fg">
+			<a href={props.href("")} class="focus-ring min-w-0 truncate text-fg-subtle hover:text-fg">
 				{props.root}
 			</a>
 			<For each={parts()}>
@@ -659,8 +741,9 @@ function FolderView(props: {
 	slug: string;
 	path: string;
 	name: string;
+	projectName: string;
 	entries: readonly FolderEntry[] | undefined;
-	error: string | null;
+	error: FileIssue | null;
 	changes: FileChange[];
 	lasts: Record<string, LastChange>;
 	branch: string | null;
@@ -671,7 +754,11 @@ function FolderView(props: {
 	href: (params: { file?: string; dir?: string }) => string;
 	/** The project's source control: commit, view changes, push (or start git). */
 	sourceHref: string;
+	writable: boolean;
+	onRetry: () => void;
 	onCreate: (kind: ProjectFile["kind"]) => void;
+	onCreateAt: (request: { kind: ProjectFile["kind"]; in: string }) => void;
+	onRefresh: (path: string) => void;
 }): JSX.Element {
 	const auth = useAuth();
 	const scope = () => {
@@ -749,20 +836,23 @@ function FolderView(props: {
 			(entry) => entry.kind === "file" && /^readme\.md$/i.test(entry.name),
 		) ?? null;
 	const [readmeText, setReadmeText] = createSignal<string | null>(null);
+	const [readmeError, setReadmeError] = createSignal<FileIssue | null>(null);
+	const [readmeRevision, setReadmeRevision] = createSignal(0);
 	let readmeRequest = 0;
 	createEffect(
-		() => [auth.token(), props.slug, readme()?.path] as const,
+		() => [auth.token(), props.slug, readme()?.path, readmeRevision()] as const,
 		([token, slug, path]) => {
 			const current = ++readmeRequest;
 			setReadmeText(null);
+			setReadmeError(null);
 			if (!token || !path) return;
-			// Only the latest folder's README: a slow one from the folder before is dropped.
 			void filesService.read(token, slug, path).then(
 				(value) => {
-					if (current === readmeRequest) setReadmeText(value.text);
+					if (current === readmeRequest) setReadmeText(value.text ?? "");
 				},
-				() => {
-					if (current === readmeRequest) setReadmeText(null);
+				(cause: unknown) => {
+					if (current === readmeRequest)
+						setReadmeError(fileIssue(cause, "Could not read this preview"));
 				},
 			);
 		},
@@ -794,58 +884,36 @@ function FolderView(props: {
 		].filter(Boolean);
 		return {
 			agent: agents.length ? (ids.size === 1 ? lead : null) : (last()?.agent ?? null),
-			text: parts.join(" · ") || "Not in a git repository",
+			text: parts.join(" · ") || (props.inGit ? "Working tree" : ""),
 		};
 	});
 
 	return (
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="project-record mx-auto flex w-full max-w-4xl flex-col gap-4 px-gutter pt-4 pb-8 md:pt-10">
-				<header class="phone-work-heading md:hidden">
-					<h1>{props.path ? baseName(props.path) : "Files"}</h1>
-					<p>{props.path ? `Files / ${props.path}` : "Browse files and review changes."}</p>
-				</header>
-				<header class="hidden items-center gap-3 md:flex">
-					<ProjectTile>
-						<EntryIcon name={props.name} folder open />
-					</ProjectTile>
-					<div class="flex min-w-0 flex-col">
-						<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
-							{props.name}
-						</Text>
-						<span class="flex min-w-0 items-center gap-1.5 text-caption text-fg-subtle">
-							<Show when={story().agent}>
-								{(agent) => (
-									<AgentLogo id={agent()} name={agentName(agent(), scope())} class="size-3.5" />
+			<div class="project-record project-record-page">
+				<ProjectRecordHeading
+					title={props.path ? baseName(props.path) : "Files"}
+					context={
+						<>
+							<span>{props.projectName}</span>
+							<Show when={props.branch}>
+								{(branch) => (
+									<span class="flex min-w-0 items-center gap-1">
+										<BranchIcon size="xs" /> {branch()}
+									</span>
 								)}
 							</Show>
-							<span class="truncate">{story().text}</span>
-						</span>
-					</div>
-				</header>
-
-				<Show when={props.path}>
-					<div class="lg:hidden">
-						<ButtonLink
-							href={props.href({ dir: parent(props.path) })}
-							icon={<ChevronRightIcon class="rotate-180" />}
-						>
-							Parent folder
-						</ButtonLink>
-					</div>
-				</Show>
-				<div class="project-tools flex min-w-0 flex-wrap items-center gap-2 lg:flex-nowrap">
-					<div class="flex w-full min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
-						<SearchInput
-							icon={<SearchIcon />}
-							type="search"
-							value={filter()}
-							aria-label={`Filter files in ${props.name}`}
-							placeholder={`Filter files in ${props.name}`}
-							onInput={(event) => setFilter(event.currentTarget.value)}
-							class="min-w-0 flex-1"
-						/>
-						<span class="shrink-0 lg:hidden">
+						</>
+					}
+					description={
+						props.path
+							? parent(props.path)
+								? `Inside ${parent(props.path)}`
+								: "In the project folder"
+							: story().text || "Browse project files and review changes."
+					}
+					actions={
+						<Show when={props.writable && props.entries && !props.error}>
 							<Menu
 								label="Create in this folder"
 								title="Create in this folder"
@@ -853,7 +921,8 @@ function FolderView(props: {
 								triggerClass={iconButton({
 									size: "lg",
 									variant: "secondary",
-									class: "project-add",
+									shape: "round",
+									class: "project-add project-record-touch",
 								})}
 								groups={[
 									{
@@ -867,7 +936,34 @@ function FolderView(props: {
 									if (id === "file" || id === "folder") props.onCreate(id);
 								}}
 							/>
-						</span>
+						</Show>
+					}
+				/>
+				<Show when={!props.writable}>
+					<p class="project-record-meta">Read only. Your role can browse files and changes.</p>
+				</Show>
+				<div class="project-tools project-record-tools">
+					<Show when={props.path}>
+						<ButtonLink
+							class="project-record-touch lg:hidden"
+							href={props.href({ dir: parent(props.path) })}
+							variant="ghost"
+							icon={<ChevronRightIcon class="rotate-180" />}
+						>
+							Parent folder
+						</ButtonLink>
+					</Show>
+
+					<div class="flex w-full min-w-0 flex-1 basis-full items-center gap-2 sm:basis-0">
+						<SearchInput
+							icon={<SearchIcon />}
+							type="search"
+							value={filter()}
+							aria-label={`Filter files in ${props.name}`}
+							placeholder={`Filter files in ${props.name}`}
+							onInput={(event) => setFilter(event.currentTarget.value)}
+							class="min-w-0 flex-1"
+						/>
 					</div>
 					<Show when={props.inGit}>
 						<Segmented<FolderShow>
@@ -880,91 +976,135 @@ function FolderView(props: {
 									value: "changed",
 									label: "Changed",
 									count: props.changes.length || undefined,
+									countTone: "quiet",
 								},
 								{ value: "mine", label: "Mine" },
 							]}
 						/>
 					</Show>
-					<ButtonLink href={props.sourceHref} icon={<BranchIcon />}>
-						{props.inGit ? "Commit" : "Start git"}
+					<ButtonLink href={props.sourceHref} variant="ghost" icon={<BranchIcon />}>
+						Source control
 					</ButtonLink>
 				</div>
 
-				<Show when={props.error}>{(text) => <Alert tone="danger" title={text()} />}</Show>
+				<Show when={props.error}>
+					{(error) => (
+						<ScreenState
+							kind="error"
+							title={
+								restricted(error())
+									? "Folder is restricted"
+									: error().status === 404
+										? "Folder not found"
+										: "Could not read this folder"
+							}
+							description={error().text}
+							action={
+								restricted(error()) || error().status === 404 ? (
+									<ButtonLink href={props.href({ dir: parent(props.path) })}>
+										Back to files
+									</ButtonLink>
+								) : (
+									<Button onClick={props.onRetry}>Try again</Button>
+								)
+							}
+						/>
+					)}
+				</Show>
 				<Show
-					when={props.entries}
+					when={props.entries && !props.error}
 					fallback={
-						<Stack gap={2}>
-							<Skeleton class="h-11" />
-							<Skeleton class="h-11" />
-							<Skeleton class="h-11" />
-						</Stack>
+						<Show when={!props.error}>
+							<ScreenState kind="loading" title="Loading files" />
+						</Show>
 					}
 				>
 					{/* Phones: what agents changed here, then what else is changed, then the folder. */}
 					<div class="project-file-list flex flex-col md:hidden">
-						<Show when={props.show === "all" && !filter().trim() && byAgents().length > 0}>
-							<div class="flex items-center justify-between px-1 pt-1 pb-1">
-								<p class="text-caption text-fg-subtle">Changed by agents</p>
-								<Button size="sm" variant="ghost" onClick={() => props.onShow("changed")}>
-									Review
-								</Button>
-							</div>
-							<For each={byAgents().slice(0, 5)}>
-								{(change) => (
-									<ChangeRow
-										change={change}
-										scope={scope()}
-										href={
-											change.status === "deleted" ? undefined : props.href({ file: change.path })
-										}
-									/>
-								)}
-							</For>
-							<div class="my-2 h-px bg-line" />
+						<Show when={shown().length > 0}>
+							<h2 class="project-record-subheading px-1 pt-1 pb-1">
+								{props.show === "all"
+									? "In this folder"
+									: props.show === "mine"
+										? "Changed by you"
+										: "Changes"}{" "}
+								<span class="project-record-meta">· {shown().length}</span>
+							</h2>
 						</Show>
-						<Show when={props.show === "all" && !filter().trim() && byHand().length > 0}>
-							<p class="px-1 pt-1 pb-1 text-caption text-fg-subtle">
-								Changed since the last commit
-							</p>
-							<For each={byHand().slice(0, 5)}>
-								{(change) => (
-									<ChangeRow
-										change={change}
-										scope={scope()}
-										href={
-											change.status === "deleted" ? undefined : props.href({ file: change.path })
-										}
-										detail={
-											parent(change.path).slice(props.path ? props.path.length + 1 : 0) || undefined
-										}
-									/>
-								)}
-							</For>
-							<div class="my-2 h-px bg-line" />
-						</Show>
-						<p class="px-1 pt-1 pb-1 text-caption text-fg-subtle">
-							{props.name} · {shown().length} item{shown().length === 1 ? "" : "s"}
-						</p>
 						<For each={shown()}>
 							{(entry) => (
-								<FileRow
-									href={linkTo(entry)}
-									name={entry.name}
-									folder={entry.kind === "folder"}
-									detail={lastLine(latest(entry.path))}
-									mark={
-										statusOf(entry) && entry.kind === "file" ? (
-											<GitMark status={statusOf(entry) ?? "modified"} />
-										) : undefined
-									}
-								/>
+								<div class="project-file-mobile-row flex min-w-0 items-center">
+									<div class="min-w-0 flex-1">
+										<FileRow
+											href={linkTo(entry)}
+											name={entry.name}
+											folder={entry.kind === "folder"}
+											detail={lastLine(latest(entry.path))}
+											mark={
+												statusOf(entry) && entry.kind === "file" ? (
+													<GitMark status={statusOf(entry) ?? "modified"} />
+												) : undefined
+											}
+										/>
+									</div>
+									<EntryMenu
+										entry={entry}
+										writable={props.writable}
+										visible
+										onCreate={props.onCreateAt}
+										onRefresh={props.onRefresh}
+										register={() => {}}
+									/>
+								</div>
 							)}
 						</For>
+						<div class="mt-3 flex flex-col gap-1" aria-label="Working changes">
+							<Show when={props.show === "all" && !filter().trim() && byAgents().length > 0}>
+								<div class="flex items-center justify-between px-1 pt-1 pb-1">
+									<h2 class="project-record-subheading">Changed by agents</h2>
+									<Button size="sm" variant="ghost" onClick={() => props.onShow("changed")}>
+										Review
+									</Button>
+								</div>
+								<For each={byAgents().slice(0, 5)}>
+									{(change) => (
+										<ChangeRow
+											change={change}
+											scope={scope()}
+											href={
+												change.status === "deleted" ? undefined : props.href({ file: change.path })
+											}
+										/>
+									)}
+								</For>
+								<div class="my-2 h-px bg-line" />
+							</Show>
+							<Show when={props.show === "all" && !filter().trim() && byHand().length > 0}>
+								<h2 class="project-record-subheading px-1 pt-1 pb-1">
+									Changed since the last commit
+								</h2>
+								<For each={byHand().slice(0, 5)}>
+									{(change) => (
+										<ChangeRow
+											change={change}
+											scope={scope()}
+											href={
+												change.status === "deleted" ? undefined : props.href({ file: change.path })
+											}
+											detail={
+												parent(change.path).slice(props.path ? props.path.length + 1 : 0) ||
+												undefined
+											}
+										/>
+									)}
+								</For>
+								<div class="my-2 h-px bg-line" />
+							</Show>
+						</div>
 					</div>
 					{/* Desktop: a table of the entries and their last commit. */}
 					<div class="hidden md:block">
-						<Table framed>
+						<Table>
 							<thead>
 								<tr>
 									<Th>Name</Th>
@@ -1022,42 +1162,85 @@ function FolderView(props: {
 						</Table>
 					</div>
 					<Show when={shown().length === 0}>
-						<div class="phone-filter-empty flex flex-col items-center gap-2 py-5">
-							<Text tone="subtle" class="text-center">
-								{filter()
-									? `Nothing here matches “${filter()}”.`
+						<ScreenState
+							kind="empty"
+							title={
+								filter()
+									? "No files match"
 									: props.show === "mine"
-										? "Nothing here was last changed by you."
+										? "Nothing here was last changed by you"
 										: props.show === "changed"
-											? "Nothing here is changed since the last commit."
-											: "This folder is empty."}
-							</Text>
-							<Show when={filter() || props.show !== "all"}>
-								<Button
-									variant="ghost"
-									onClick={() => {
-										setFilter("");
-										props.onShow("all");
-									}}
-								>
-									Clear filters
-								</Button>
-							</Show>
-						</div>
+											? "Nothing changed since the last commit"
+											: "This folder is empty"
+							}
+							description={
+								filter()
+									? `No names match “${filter()}”.`
+									: props.show === "all" && props.writable
+										? "Create a file or folder here when you need it."
+										: undefined
+							}
+							action={
+								<Show when={filter() || props.show !== "all"}>
+									<Button
+										variant="ghost"
+										onClick={() => {
+											setFilter("");
+											props.onShow("all");
+										}}
+									>
+										Clear filters
+									</Button>
+								</Show>
+							}
+						/>
 					</Show>
 				</Show>
 
-				<Show when={readme() && readmeText()}>
-					{(text) => (
-						<section aria-label={readme()?.name} class="flex flex-col gap-2">
-							<a
-								href={props.href({ file: readme()?.path })}
-								class="focus-ring flex items-center gap-2 self-start font-medium text-body text-fg"
+				<Show when={props.error ? null : readme()}>
+					{(entry) => (
+						<section aria-label={entry().name} class="project-record-group">
+							<h2 class="project-record-subheading">
+								<a
+									href={props.href({ file: entry().path })}
+									class="project-record-touch focus-ring inline-flex items-center gap-2"
+								>
+									<EntryIcon name={entry().name} folder={false} />
+									{entry().name}
+								</a>
+							</h2>
+							<Show when={readmeError()}>
+								{(error) => (
+									<ScreenState
+										kind="error"
+										variant="compact"
+										title="README preview unavailable"
+										description={error().text}
+										action={
+											<Show when={!restricted(error())}>
+												<Button size="sm" onClick={() => setReadmeRevision((n) => n + 1)}>
+													Retry preview
+												</Button>
+											</Show>
+										}
+									/>
+								)}
+							</Show>
+							<Show
+								when={readmeText() !== null && !readmeError()}
+								fallback={
+									<Show when={!readmeError()}>
+										<ScreenState kind="loading" variant="compact" title="Opening README preview" />
+									</Show>
+								}
 							>
-								<EntryIcon name={readme()?.name ?? "README.md"} folder={false} />
-								{readme()?.name}
-							</a>
-							<Prose html={renderMarkdown(text())} framed />
+								<Show
+									when={readmeText()}
+									fallback={<ScreenState kind="empty" variant="compact" title="No text preview" />}
+								>
+									{(text) => <Prose html={renderMarkdown(text())} framed />}
+								</Show>
+							</Show>
 						</section>
 					)}
 				</Show>
@@ -1148,6 +1331,10 @@ function FilePane(props: {
 	slug: string;
 	root: string;
 	machine: string;
+	writable: boolean;
+	view: FileView;
+	anchor: number | null;
+	onView: (view: FileView) => void;
 	crumbHref: (folder: string) => string;
 	/** Open straight into the editor: a file just created to be written in. */
 	openInEditor?: boolean;
@@ -1160,9 +1347,15 @@ function FilePane(props: {
 }): JSX.Element {
 	const auth = useAuth();
 	const [content, setContent] = createSignal<ProjectFileContent | null>(null);
-	const [error, setError] = createSignal<string | null>(null);
+	const [error, setError] = createSignal<FileIssue | null>(null);
+	const [reading, setReading] = createSignal(0);
 	const [editing, setEditing] = createSignal(false);
-	const [view, setView] = createSignal<FileView>("code");
+	const view = () =>
+		props.view === "changes" && (change() === null || before() === null)
+			? "code"
+			: props.view === "blame" && !tracked()
+				? "code"
+				: props.view;
 	/** The lines picked in the code, for the bar's Ask. */
 	const [selected, setSelected] = createSignal<LineRange | null>(null);
 	/** Where the caret is, for the status strip and the symbol in the path. */
@@ -1171,7 +1364,8 @@ function FilePane(props: {
 	const [symbols, setSymbols] = createSignal<CodeSymbol[]>([]);
 	/** Who wrote each line; read when Blame is first opened. */
 	const [blamed, setBlamed] = createSignal<FileBlame | null>(null);
-	const [blameError, setBlameError] = createSignal<string | null>(null);
+	const [blameError, setBlameError] = createSignal<FileIssue | null>(null);
+	const [blameRevision, setBlameRevision] = createSignal(0);
 	/** The element the code scrolls in, for the minimap. */
 	const [scroller, setScroller] = createSignal<HTMLElement>();
 	// Memos, so the read below runs again only when these really change: read directly, a renewed
@@ -1188,7 +1382,7 @@ function FilePane(props: {
 	// (and on every tab switch near expiry), and re-reading on each rotation tore down the editor
 	// mid-edit, silently discarding an unsaved draft.
 	createEffect(
-		() => [signedIn(), props.slug, props.path, scope()] as const,
+		() => [signedIn(), props.slug, props.path, scope(), reading()] as const,
 		([, slug, path]) => {
 			// Read untracked: the flag is consumed here and cleared by `onOpened`, which must not
 			// send this effect round again and close the editor it just opened.
@@ -1199,7 +1393,7 @@ function FilePane(props: {
 			setContent(null);
 			setError(null);
 			setEditing(false);
-			setView("code");
+			blameRequest++;
 			setCaret(null);
 			setSelected(null);
 			setSymbols([]);
@@ -1210,13 +1404,13 @@ function FilePane(props: {
 				(value) => {
 					if (current !== request) return;
 					setContent(value);
-					if (openInEditor && value.text !== null) {
+					if (openInEditor && value.text !== null && props.writable) {
 						setEditing(true);
 						props.onOpened?.();
 					}
 				},
 				(cause) => {
-					if (current === request) setError(message(cause, "Could not read this file"));
+					if (current === request) setError(fileIssue(cause, "Could not read this file"));
 				},
 			);
 		},
@@ -1228,7 +1422,7 @@ function FilePane(props: {
 	const language = () => languageFor(props.path);
 	const editable = () => {
 		const file = content();
-		return file !== null && file.text !== null && file.hash !== null;
+		return props.writable && file !== null && file.text !== null && file.hash !== null;
 	};
 	/** What the file was at the last commit: its text, or nothing for a new file. */
 	const before = () => (change()?.status === "added" ? "" : (git()?.base ?? null));
@@ -1273,10 +1467,19 @@ function FilePane(props: {
 
 	// Blame is read when it is first shown, and again for a file that changed since.
 	createEffect(
-		() => [view(), auth.token(), props.slug, props.path, content()?.hash ?? null] as const,
+		() =>
+			[
+				view(),
+				auth.token(),
+				props.slug,
+				props.path,
+				content()?.hash ?? null,
+				blameRevision(),
+			] as const,
 		([shown, token, slug, path]) => {
 			if (shown !== "blame" || !token) return;
 			const current = ++blameRequest;
+			setBlamed(null);
 			setBlameError(null);
 			void filesService.blame(token, slug, path).then(
 				(value) => {
@@ -1284,7 +1487,7 @@ function FilePane(props: {
 				},
 				(cause) => {
 					if (current === blameRequest)
-						setBlameError(message(cause, "Could not read who wrote this"));
+						setBlameError(fileIssue(cause, "Could not read who wrote this"));
 				},
 			);
 		},
@@ -1351,13 +1554,12 @@ function FilePane(props: {
 	const folder = () => parent(props.path);
 	/** Code, the changes and Blame: what there is to switch between for this file. */
 	const showViews = () => !editing() && ((change() !== null && before() !== null) || tracked());
-	const views = (block: boolean) => (
+	const views = () => (
 		<Segmented<FileView>
 			label="View"
 			value={view()}
-			onChange={setView}
-			block={block}
-			size={block ? "md" : "sm"}
+			onChange={props.onView}
+			size="sm"
 			options={[
 				{ value: "code", label: "Code" },
 				...(change() && before() !== null
@@ -1366,6 +1568,7 @@ function FilePane(props: {
 								value: "changes" as const,
 								label: "Changes",
 								count: (change()?.added ?? 0) + (change()?.removed ?? 0) || undefined,
+								countTone: "quiet" as const,
 							},
 						]
 					: []),
@@ -1373,69 +1576,96 @@ function FilePane(props: {
 			]}
 		/>
 	);
+	createEffect(
+		() => [scroller(), content()?.path, props.anchor, view(), editing()] as const,
+		([frame, path, line, mode, isEditing]) => {
+			if (!frame || !path || !line || mode !== "code" || isEditing) return;
+			let row: Element | null = null;
+			const frameId = requestAnimationFrame(() => {
+				row = frame.querySelector(`[data-line="${line}"]`);
+				row?.classList.add("project-files-line-target");
+				row?.scrollIntoView({ block: "nearest", inline: "nearest" });
+			});
+			return () => {
+				cancelAnimationFrame(frameId);
+				row?.classList.remove("project-files-line-target");
+			};
+		},
+	);
 	return (
-		<div class="project-record flex min-h-0 flex-1 flex-col">
-			{/* Where the file is, who last changed it, and how to look at it. */}
-			<div class="flex h-11 shrink-0 items-center gap-2 border-line border-b px-3 md:px-4">
-				<IconButton size="sm" label="Back to the folder" onClick={props.onBack} class="md:hidden">
-					<ChevronRightIcon class="rotate-180" />
-				</IconButton>
-				<span class="hidden min-w-0 items-center gap-1 md:flex">
-					<Crumbs path={folder()} root={props.root} href={props.crumbHref} />
-					<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
-				</span>
-				<span class="flex min-w-0 items-center gap-1.5 text-body text-fg">
-					<EntryIcon name={name()} folder={false} />
-					<span class="truncate">{name()}</span>
-					<Show when={change()}>{(changed) => <GitMark status={changed().status} />}</Show>
-				</span>
-				<For each={editing() || view() !== "code" ? [] : here()}>
-					{(symbol) => (
-						<span class="hidden min-w-0 items-center gap-1 text-body text-fg md:flex">
-							<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
-							<span class="truncate">{symbol.name}</span>
-						</span>
-					)}
-				</For>
-				<span class="flex-1" />
-				<Show when={lastWord()}>
-					{(word) => (
-						<span class="hidden min-w-0 items-center gap-1.5 text-caption text-fg-subtle lg:flex">
-							<Show when={word().agent}>
-								{(agent) => (
-									<AgentLogo id={agent()} name={agentName(agent(), scope())} class="size-3.5" />
-								)}
+		<div class="project-record project-file-view project-files-reader">
+			<div class="project-files-toolbar">
+				<ProjectRecordHeading
+					title={name()}
+					context={
+						<>
+							<IconButton
+								class="project-record-touch md:hidden"
+								size="sm"
+								label="Back to the folder"
+								onClick={props.onBack}
+							>
+								<ChevronRightIcon class="rotate-180" />
+							</IconButton>
+							<Crumbs path={folder()} root={props.root} href={props.crumbHref} />
+						</>
+					}
+					description={editing() ? "Editing" : lastWord()?.text}
+					actions={
+						<>
+							<Show when={!editing() && editable()}>
+								<Button
+									size="sm"
+									variant="primary"
+									icon={<EditIcon size="sm" />}
+									onClick={() => setEditing(true)}
+								>
+									Edit
+								</Button>
 							</Show>
-							<span class="truncate">{word().text}</span>
-						</span>
-					)}
-				</Show>
+							<IconButton
+								class="project-record-touch"
+								size="sm"
+								label="Copy path"
+								onClick={() => void copy(props.path, "the path")}
+							>
+								<CopyIcon />
+							</IconButton>
+						</>
+					}
+				/>
 				<Show when={showViews()}>
-					<span class="hidden md:contents">{views(false)}</span>
+					<div class="project-record-tools mt-2">
+						{views()}
+						<Show when={content()?.text}>
+							<span class="hidden md:inline">
+								<Button
+									size="sm"
+
+									variant="ghost"
+									icon={<SparklesIcon size="sm" />}
+									onClick={() => ask(selected())}
+								>
+									{selected() ? "Ask about the selection" : "Ask an agent"}
+								</Button>
+							</span>
+						</Show>
+					</div>
 				</Show>
-				<Show when={!editing() && editable()}>
-					{/* Phones edit from the bar along the foot. */}
-					<span class="hidden md:contents">
-						<Button size="sm" icon={<EditIcon size="sm" />} onClick={() => setEditing(true)}>
-							Edit
+				<Show when={!showViews() && !editing() && content()?.text}>
+					<span class="mt-1 hidden md:inline">
+						<Button
+							size="sm"
+
+							variant="ghost"
+							icon={<SparklesIcon size="sm" />}
+							onClick={() => ask(selected())}
+						>
+							Ask an agent
 						</Button>
 					</span>
 				</Show>
-				<Show when={!editing() && content()?.text}>
-					<span class="hidden md:contents">
-						<Button size="sm" icon={<SparklesIcon size="sm" />} onClick={() => ask(selected())}>
-							{selected() ? "Ask about the selection" : "Ask an agent"}
-						</Button>
-					</span>
-				</Show>
-				<IconButton size="sm" label="Copy path" onClick={() => void copy(props.path, "the path")}>
-					<CopyIcon />
-				</IconButton>
 			</div>
-			{/* Phones: the views get a row of their own under the path. */}
-			<Show when={showViews()}>
-				<div class="shrink-0 border-line border-b px-3 py-2 md:hidden">{views(true)}</div>
-			</Show>
 
 			<Show
 				when={editing() && content()}
@@ -1445,51 +1675,76 @@ function FilePane(props: {
 							<Show
 								when={content()}
 								fallback={
-									<Show
-										when={error()}
-										fallback={
-											<Stack gap={2} class="p-4">
-												<Skeleton class="h-4 w-2/3" />
-												<Skeleton class="h-4 w-1/2" />
-												<Skeleton class="h-4 w-3/4" />
-											</Stack>
-										}
-									>
-										{(text) => (
-											<div class="p-4">
-												<Alert tone="danger" title={text()} />
-											</div>
-										)}
-									</Show>
+									<div class="px-gutter py-3">
+										<Show
+											when={error()}
+											fallback={
+												<ScreenState kind="loading" variant="detail" title="Reading file" />
+											}
+										>
+											{(error) => (
+												<ScreenState
+													kind="error"
+													variant="detail"
+													title={
+														restricted(error())
+															? "File access is restricted"
+															: error().status === 404
+																? "File not found"
+																: "Could not read this file"
+													}
+													description={error().text}
+													action={
+														restricted(error()) || error().status === 404 ? (
+															<Button variant="ghost" onClick={props.onBack}>
+																Back to files
+															</Button>
+														) : (
+															<Button onClick={() => setReading((n) => n + 1)}>Try again</Button>
+														)
+													}
+												/>
+											)}
+										</Show>
+									</div>
 								}
 							>
 								{(file) => (
 									<Show
 										when={file().text !== null}
 										fallback={
-											<EmptyState
-												icon={<FileIcon size="lg" />}
-												title={file().binary ? "Not a text file" : "Too large to show"}
-												description={
-													file().binary
-														? "This file is binary, so there is nothing to read here."
-														: `This file is ${Math.round(file().size / 1024)} KB; files over 512 KB are not shown.`
-												}
-											/>
+											<div class="px-gutter py-3">
+												<ScreenState
+													kind="empty"
+													variant="detail"
+													title={file().binary ? "Not a text file" : "Too large to show"}
+													description={
+														file().binary
+															? "This binary file has no text preview."
+															: `This file is ${Math.round(file().size / 1024)} KB; files over 512 KB are not shown.`
+													}
+												/>
+											</div>
 										}
 									>
 										<Show
 											when={(file().text ?? "").length > 0}
 											fallback={
-												<EmptyState
-													title="Empty file"
-													description="There is nothing in it yet."
-													action={
-														<Button size="sm" variant="primary" onClick={() => setEditing(true)}>
-															Write in it
-														</Button>
-													}
-												/>
+												<div class="px-gutter py-3">
+													<ScreenState
+														kind="empty"
+														variant="detail"
+														title="Empty file"
+														description="There is nothing in it yet."
+														action={
+															<Show when={editable()}>
+																<Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+																	Write in it
+																</Button>
+															</Show>
+														}
+													/>
+												</div>
 											}
 										>
 											<Show
@@ -1536,21 +1791,37 @@ function FilePane(props: {
 														<Show
 															when={blamed()}
 															fallback={
-																<Show
-																	when={blameError()}
-																	fallback={
-																		<Stack gap={2} class="p-4">
-																			<Skeleton class="h-4 w-2/3" />
-																			<Skeleton class="h-4 w-1/2" />
-																		</Stack>
-																	}
-																>
-																	{(text) => (
-																		<div class="p-4">
-																			<Alert tone="danger" title={text()} />
-																		</div>
-																	)}
-																</Show>
+																<div class="px-gutter py-3">
+																	<Show
+																		when={blameError()}
+																		fallback={
+																			<ScreenState
+																				kind="loading"
+																				variant="detail"
+																				title="Looking up line history"
+																			/>
+																		}
+																	>
+																		{(error) => (
+																			<ScreenState
+																				kind="error"
+																				variant="detail"
+																				title="Could not read line history"
+																				description={error().text}
+																				action={
+																					<Show when={!restricted(error())}>
+																						<Button
+																							size="sm"
+																							onClick={() => setBlameRevision((n) => n + 1)}
+																						>
+																							Try again
+																						</Button>
+																					</Show>
+																				}
+																			/>
+																		)}
+																	</Show>
+																</div>
 															}
 														>
 															<BlameLines
@@ -1578,6 +1849,27 @@ function FilePane(props: {
 						</div>
 						<Show when={view() === "code" && content()?.text}>
 							{(text) => <CodeMinimap text={text()} marks={marks()} scroller={scroller()} />}
+						</Show>
+						<Show when={content() && (view() === "changes" || view() === "blame")}>
+							<aside class="project-file-inspector" aria-label="File context">
+								<h2 class="project-record-subheading">File context</h2>
+								<p class="project-record-meta">{props.path}</p>
+								<Show when={here().length}>
+									<p class="project-record-meta">
+										{here()
+											.map((symbol) => symbol.name)
+											.join(" · ")}
+									</p>
+								</Show>
+								<Show when={lastWord()}>
+									{(word) => <p class="project-record-meta">{word().text}</p>}
+								</Show>
+								<Show when={change()}>
+									{(changed) => (
+										<DiffStat added={changed().added ?? 0} removed={changed().removed ?? 0} />
+									)}
+								</Show>
+							</aside>
 						</Show>
 					</div>
 				}
@@ -1642,31 +1934,23 @@ function FilePane(props: {
 						</>
 					}
 				/>
-				{/* Phones: edit, and ask an agent about the file, in thumb reach. */}
-				<div class="flex shrink-0 items-center gap-2 border-line border-t px-3 py-2 pb-safe md:hidden">
-					<Show when={editable()}>
-						<IconButton
-							label="Edit"
-							variant="secondary"
-							shape="round"
-							onClick={() => setEditing(true)}
+				<Show when={content()?.text}>
+					<div class="project-file-footer flex flex-wrap items-center gap-2 md:hidden">
+						<Show when={view() === "code" ? caret() : null}>
+							{(at) => <span class="project-record-meta tabular-nums">Line {at().line}</span>}
+						</Show>
+						<span class="flex-1" />
+						<Button
+							class="project-record-touch"
+							size="sm"
+							variant="ghost"
+							icon={<SparklesIcon />}
+							onClick={() => ask(selected())}
 						>
-							<EditIcon />
-						</IconButton>
-					</Show>
-					<Show when={view() === "code" ? caret() : null}>
-						{(at) => (
-							<span class="flex items-center gap-1.5 text-caption text-fg-subtle tabular-nums [&_svg]:size-3.5">
-								<BranchIcon />
-								Ln {at().line}
-							</span>
-						)}
-					</Show>
-					<span class="flex-1" />
-					<Button variant="primary" size="xl" icon={<SparklesIcon />} onClick={() => ask(null)}>
-						Ask an agent
-					</Button>
-				</div>
+							{selected() ? "Ask about the selection" : "Ask an agent"}
+						</Button>
+					</div>
+				</Show>
 			</Show>
 		</div>
 	);
@@ -1675,6 +1959,8 @@ function FilePane(props: {
 /** A tree row's ⋯: new items inside a folder, and copying its path or name. */
 function EntryMenu(props: {
 	entry: FolderEntry;
+	writable: boolean;
+	visible?: boolean;
 	onCreate: (request: { kind: ProjectFile["kind"]; in: string }) => void;
 	onRefresh: (path: string) => void;
 	/** Hands over this row's menu, so a long press on the row can open it. */
@@ -1682,7 +1968,7 @@ function EntryMenu(props: {
 }): JSX.Element {
 	let menu: PopoverControl | undefined;
 	const groups = (): MenuGroup[] => [
-		...(props.entry.kind === "folder"
+		...(props.entry.kind === "folder" && props.writable
 			? [
 					{
 						items: [
@@ -1704,10 +1990,13 @@ function EntryMenu(props: {
 		<Menu
 			label={`Actions for ${props.entry.name}`}
 			trigger={<MoreIcon size="sm" />}
-			triggerClass={iconButton({ size: "xs" })}
+			triggerClass={iconButton({
+				size: props.visible ? "lg" : "xs",
+				class: props.visible ? "project-record-touch" : undefined,
+			})}
 			groups={groups()}
 			placement="bottom-end"
-			pointerOnly
+			pointerOnly={!props.visible}
 			control={(control) => {
 				menu = control;
 				props.register(props.entry.path, control);

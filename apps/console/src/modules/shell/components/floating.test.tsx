@@ -8,6 +8,7 @@ import { FloatingSidebar, FloatingTopBar } from "./floating";
 
 const switchTo = vi.fn();
 vi.mock("@/modules/workspaces", () => ({
+	useProjectCreation: () => () => true,
 	useWorkspaces: () => ({
 		current: () => ({ slug: "rabtx", name: "RabtX", color: null, logoUrl: null }),
 		list: () => [

@@ -3,16 +3,15 @@ import { createEffect, createSignal, onCleanup, onSettled, Show, untrack } from 
 
 import {
 	BackIcon,
-	BrowserIcon,
 	Button,
 	CloseIcon,
-	EmptyState,
 	IconButton,
 	Input,
 	notify,
 	RemotePage,
 	RestoreIcon,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { chatService } from "@/modules/chat/services/chat.service";
 import type { BrowserState } from "@/modules/chat/types/chat.types";
@@ -35,6 +34,10 @@ export function BrowserPane(props: { place: ThreadPlace; active: boolean }): JSX
 	const [state, setState] = createSignal<BrowserState | null>(null);
 	const [frame, setFrame] = createSignal<string | null>(null);
 	const [address, setAddress] = createSignal("");
+	const [problem, setProblem] = createSignal<string | null>(null);
+	let generation = 0;
+	let reading = false;
+	let previousPlace = "";
 	const [busy, setBusy] = createSignal(false);
 	let typed = "";
 	let typeTimer: ReturnType<typeof setTimeout> | undefined;
@@ -48,16 +51,24 @@ export function BrowserPane(props: { place: ThreadPlace; active: boolean }): JSX
 
 	async function look(force = false): Promise<void> {
 		const token = auth.token();
-		if (!token) return;
+		if (!token || (reading && !force)) return;
+		reading = true;
+		const mine = ++generation;
 		try {
 			const next = await chatService.browser(token, props.place.thread, scope());
+			if (mine !== generation) return;
+			setProblem(null);
 			setState(next);
 			if (!untrack(address) || force) setAddress(next.url === "about:blank" ? "" : next.url);
 			if (!next.open) return showFrame(null);
 			// Every look takes a fresh picture: a page changes by itself (a spinner, a live feed).
-			showFrame(await chatService.browserFrame(token, props.place.thread, scope()));
-		} catch {
-			// The runner is unreachable for now: keep what is shown and look again soon.
+			const image = await chatService.browserFrame(token, props.place.thread, scope());
+			if (mine === generation) showFrame(image);
+		} catch (cause) {
+			if (mine === generation)
+				setProblem(cause instanceof Error ? cause.message : "Could not reach the thread browser.");
+		} finally {
+			if (mine === generation) reading = false;
 		}
 	}
 
@@ -94,12 +105,24 @@ export function BrowserPane(props: { place: ThreadPlace; active: boolean }): JSX
 	};
 
 	createEffect(
-		() => props.active,
-		(active) => {
+		() => [props.active, props.place.thread, props.place.environment] as const,
+		([active, thread, environment]) => {
+			const key = JSON.stringify([thread, environment]);
+			if (key !== previousPlace) {
+				previousPlace = key;
+				setState(null);
+				setProblem(null);
+				setAddress("");
+				showFrame(null);
+			}
 			if (!active) return;
 			void look();
 			const timer = setInterval(() => void look(), FRAME_EVERY_MS);
-			onCleanup(() => clearInterval(timer));
+			onCleanup(() => {
+				generation++;
+				reading = false;
+				clearInterval(timer);
+			});
 		},
 	);
 	onSettled(() => () => {
@@ -115,7 +138,7 @@ export function BrowserPane(props: { place: ThreadPlace; active: boolean }): JSX
 
 	const bar = (
 		<form
-			class="flex h-kit-control shrink-0 items-center gap-1.5 border-line border-b px-2"
+			class="tool-pane-toolbar shrink-0"
 			onSubmit={(event) => {
 				event.preventDefault();
 				open();
@@ -153,46 +176,78 @@ export function BrowserPane(props: { place: ThreadPlace; active: boolean }): JSX
 	);
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
-			<Show
-				when={state()?.available !== false}
-				fallback={
-					<div class="grid flex-1 place-items-center">
-						<EmptyState
-							icon={<BrowserIcon />}
-							title="No browser on this machine"
-							description="Install Chrome or Chromium where this thread runs (or set GRID_BROWSER to one) and agents can open pages here."
+		<div class="tool-pane-body">
+			<Show when={problem()}>
+				{(message) => (
+					<div class="tool-pane-state">
+						<ScreenState
+							kind="error"
+							variant="compact"
+							title={state() ? "Browser updates paused" : "Could not load the thread browser"}
+							description={message()}
+							action={
+								<Button size="sm" onClick={() => void look()}>
+									Retry
+								</Button>
+							}
 						/>
 					</div>
+				)}
+			</Show>
+			<Show
+				when={state()}
+				fallback={
+					<Show when={!problem()}>
+						<div class="tool-pane-state">
+							<ScreenState
+								kind="loading"
+								variant="compact"
+								title="Connecting to the thread browser"
+							/>
+						</div>
+					</Show>
 				}
 			>
-				{bar}
 				<Show
-					when={state()?.open}
+					when={state()?.available !== false}
 					fallback={
-						<div class="grid flex-1 place-items-center">
-							<EmptyState
-								icon={<BrowserIcon />}
-								title="No page open"
-								description="Agents open pages here with Grid's browser, and you can too: type an address above. You both see and use the same page."
-								action={
-									<Button size="sm" disabled={!address().trim() || busy()} onClick={open}>
-										Open
-									</Button>
-								}
+						<div class="tool-pane-state">
+							<ScreenState
+								kind="empty"
+								title="No browser on this machine"
+								description="Install Chrome or Chromium where this thread runs (or set GRID_BROWSER to one) and agents can open pages here."
 							/>
 						</div>
 					}
 				>
-					<RemotePage
-						title={state()?.title || "The thread's browser page"}
-						src={frame()}
-						busy={busy()}
-						onClickAt={(x, y) => void act("click", { x, y })}
-						onType={typeSoon}
-						onKey={(key) => void act("key", { key })}
-						onScroll={(by) => void act("scroll", { by })}
-					/>
+					{bar}
+					<Show
+						when={state()?.open}
+						fallback={
+							<div class="tool-pane-state">
+								<ScreenState
+									kind="empty"
+									title="No page open"
+									description="Enter an address above to open it in this thread. You and the agent share the same page."
+									action={
+										<Button size="sm" disabled={!address().trim() || busy()} onClick={open}>
+											Open
+										</Button>
+									}
+								/>
+							</div>
+						}
+					>
+						<RemotePage
+							title={state()?.title || "The thread's browser page"}
+							src={frame()}
+							busy={busy()}
+							onClickAt={(x, y) => void act("click", { x, y })}
+							onType={typeSoon}
+							onKey={(key) => void act("key", { key })}
+							onScroll={(by) => void act("scroll", { by })}
+						/>
+					</Show>
 				</Show>
 			</Show>
 		</div>

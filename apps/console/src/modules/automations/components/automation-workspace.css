@@ -1,0 +1,48 @@
+.jobs-page {padding:1rem var(--phone-gutter) max(2rem,env(safe-area-inset-bottom));}
+.jobs-column {display:flex;flex-direction:column;min-inline-size:0;inline-size:100%;max-width:54rem;margin-inline:auto;}
+.jobs-title-line {display:flex;align-items:center;flex-wrap:wrap;gap:.5rem 1rem;margin-block-end:1rem;}
+.jobs-title-line > div {flex:1 1 12rem;}
+.jobs-title-line h1,.jobs-detail .jobs-detail-title {font-size:1.5rem;line-height:1.16;font-weight:600;letter-spacing:-.025em;overflow-wrap:anywhere;}
+.jobs-title-line p,.jobs-record-description {margin-block-start:.3rem;color:var(--kit-fg-muted);font-size:.875rem;line-height:1.4;overflow-wrap:anywhere;}
+.jobs-column h3 {font-size:1rem;line-height:1.35;font-weight:600;color:var(--kit-fg);margin-block-end:.35rem;align-items:baseline;flex-wrap:wrap;}
+.jobs-column h3>span:nth-child(2) {font-size:.8125rem;color:var(--kit-fg-muted);font-weight:400;}
+.jobs-records {padding-inline:.8rem;background:var(--kit-surface);border:1px solid var(--kit-line);border-radius:var(--radius-kit-lg);}
+.jobs-record-name {min-inline-size:0;overflow-wrap:anywhere;font-size:1rem;line-height:1.35;font-weight:500;}
+.jobs-records>a,.jobs-records>div {min-height:3.5rem; padding-block:.6rem;}
+.jobs-section {display:flex;flex-direction:column;gap:.6rem;min-width:0;}
+.jobs-section h2,.jobs-recipe h2,.jobs-editor h2,.jobs-up-next>div:first-child>span:first-child {font-size:1rem;line-height:1.3;font-weight:600;color:var(--kit-fg);}
+.jobs-icon-settings {padding-inline:.2rem;}
+.jobs-icon-settings summary {display:flex;align-items:center;min-block-size:44px;cursor:pointer;gap:.5rem;color:var(--kit-fg-muted);font-size:.875rem;}
+.jobs-icon-settings summary::before {content:"+";font-size:1rem;}
+.jobs-icon-settings[open] summary::before {content:"−";}
+.jobs-icon-settings summary:focus-visible {outline:2px solid var(--kit-accent);outline-offset:2px;}
+.jobs-editor :is(input,textarea) {font-size:1rem;}
+.jobs-editor h2 {scroll-margin-top:.7rem;}
+.jobs-editor>section {padding-block-start:1rem;border-block-start:1px solid var(--kit-line);}
+@media(width < 64rem){
+ .jobs-page {padding-block-start:.6rem;}
+ .jobs-records,.jobs-up-next {background:var(--phone-material);border-color:transparent;}
+ .jobs-section :is(button,a),.jobs-editor button,.jobs-column button {min-block-size:44px;}
+ .jobs-detail>div {padding-inline:var(--phone-gutter);}
+ .jobs-detail :is(header,h1,header p span,.jobs-section) {overflow-wrap:anywhere;}
+ .jobs-detail-title {white-space:normal;}
+ .jobs-detail aside>section {border-radius:var(--radius-kit-lg);}
+}
+@media(width >= 64rem) { .jobs-page {padding:2rem var(--kit-gutter);} .jobs-title-line {margin-block-end:1.4rem;} }
+.jobs-actions>span.flex-1 {min-width:0;}
+.jobs-actions>button {min-height:44px; max-width:100%;}
+@media(width < 25rem){
+ .jobs-actions {gap:.3rem .5rem;padding-inline:var(--phone-gutter);}
+ .jobs-actions>button:last-child {white-space:normal;}
+}
+/* Workspace navigation can leave a desktop page narrower than a tablet. Dock the last
+   run beside the recipe only when both columns genuinely fit, including large text. */
+.jobs-detail {container:job-detail / inline-size;}
+.jobs-detail>div {grid-template-columns:minmax(0,1fr);}
+.jobs-detail>div>*,.jobs-detail>div>aside {grid-column:auto;grid-row:auto;}
+@container job-detail (min-width:46rem) {
+ .jobs-detail>div {grid-template-columns:minmax(0,1fr) minmax(15rem,.68fr);}
+ .jobs-detail>div>div:first-child {grid-column:1;grid-row:1;}
+ .jobs-detail>div>aside {grid-column:2;grid-row:1 / span 2;}
+ .jobs-detail>div>div:last-child {grid-column:1;grid-row:2;}
+}

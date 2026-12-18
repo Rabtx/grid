@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { For } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
 import {
 	AsteriskIcon,
@@ -13,11 +13,14 @@ import {
 	KeyIcon,
 	ListIcon,
 	LaptopIcon,
+	LinkButton,
 	NavLink,
 	NavSection,
 	PaletteIcon,
 	PanelHeader,
 	PlugIcon,
+	SearchIcon,
+	SearchInput,
 	SettingsIcon,
 	SparklesIcon,
 	StatusDot,
@@ -27,7 +30,12 @@ import {
 import { workspaceHref } from "@/lib/active-workspace";
 import { runnerUp } from "@/lib/runner-health";
 
-import { SETTINGS_SECTIONS, type SettingsHref, settingsReturn } from "../lib/pages";
+import {
+	filterSettingsSections,
+	settingsPageForPath,
+	type SettingsHref,
+	settingsReturn,
+} from "../lib/pages";
 
 /** Each page's glyph. */
 const ICONS: Record<SettingsHref, () => JSX.Element> = {
@@ -61,6 +69,10 @@ export function settingsIcon(href: SettingsHref): JSX.Element {
 export function SettingsSidebar(props: { bare?: boolean } = {}): JSX.Element {
 	const location = useLocation();
 	const navigate = useNavigate();
+	const [query, setQuery] = createSignal("");
+	const matches = createMemo(() => filterSettingsSections(query()));
+	const selected = createMemo(() => settingsPageForPath(location.pathname)?.page.href);
+	let searchBox: HTMLInputElement | undefined;
 	// Only what the list cannot say by itself: a machine being up is news, a count of members or
 	// roles beside its own name is not. The page answers it better than a stray number in a list.
 	const trailing = (href: SettingsHref): JSX.Element => {
@@ -76,7 +88,7 @@ export function SettingsSidebar(props: { bare?: boolean } = {}): JSX.Element {
 	};
 
 	const sections = (
-		<For each={SETTINGS_SECTIONS}>
+		<For each={matches()}>
 			{(section) => (
 				<NavSection label={section.label}>
 					<For each={section.pages}>
@@ -86,7 +98,7 @@ export function SettingsSidebar(props: { bare?: boolean } = {}): JSX.Element {
 								icon={settingsIcon(page.href)}
 								label={page.label}
 								trailing={trailing(page.href)}
-								current={location.pathname === page.href}
+								current={selected() === page.href}
 							/>
 						)}
 					</For>
@@ -95,11 +107,56 @@ export function SettingsSidebar(props: { bare?: boolean } = {}): JSX.Element {
 		</For>
 	);
 
+	const directory = (
+		<>
+			<div class="settings-nav-filter">
+				<SearchInput
+					aria-label="Filter settings pages"
+					placeholder="Find a setting"
+					icon={<SearchIcon size="sm" />}
+					ref={(node) => {
+						searchBox = node;
+					}}
+					value={query()}
+					onInput={(event) => setQuery(event.currentTarget.value)}
+					onKeyDown={(event) => {
+						if (event.key === "Escape" && query()) {
+							event.preventDefault();
+							event.stopPropagation();
+							setQuery("");
+						}
+					}}
+				/>
+			</div>
+			<div class="settings-nav-sections flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2 pb-4">
+				{sections}
+				<Show when={!matches().length}>
+					<div class="settings-nav-empty">
+						<output>No matching settings</output>
+						<LinkButton
+							tone="accent"
+							onClick={() => {
+								setQuery("");
+								searchBox?.focus();
+							}}
+						>
+							Clear filter
+						</LinkButton>
+					</div>
+				</Show>
+			</div>
+		</>
+	);
 	// Inside the floating sidebar the card is the frame: the pages alone, its views row the way back.
-	if (props.bare) return <div class="flex flex-col gap-2 pt-1">{sections}</div>;
+	if (props.bare)
+		return (
+			<nav aria-label="Settings" class="settings-nav flex min-h-0 flex-col">
+				{directory}
+			</nav>
+		);
 
 	return (
-		<nav aria-label="Settings" class="flex h-full min-h-0 flex-col">
+		<nav aria-label="Settings" class="settings-nav flex h-full min-h-0 flex-col">
 			<PanelHeader
 				title="Settings"
 				actions={
@@ -108,7 +165,7 @@ export function SettingsSidebar(props: { bare?: boolean } = {}): JSX.Element {
 					</IconButton>
 				}
 			/>
-			<div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2 pb-4">{sections}</div>
+			{directory}
 		</nav>
 	);
 }

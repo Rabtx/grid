@@ -219,7 +219,9 @@ export function InviteCard(props: {
 export function SettingsColumn(props: {
 	title: string;
 	description?: string;
-	/** A phone’s page action, beside its title (before its description when it wraps). */
+	/** Owner or location of this document: the workspace, account or local device. */
+	context?: string;
+	/** The page's own action belongs beside its title. */
 	actions?: JSX.Element;
 	children: JSX.Element;
 }): JSX.Element {
@@ -233,6 +235,9 @@ export function SettingsColumn(props: {
 				class="settings-detail mx-auto flex w-full max-w-180 flex-col gap-5 px-gutter pt-2 pb-12 lg:gap-8 lg:pt-12"
 			>
 				<header class="settings-intro flex flex-col gap-1">
+					<Show when={props.context}>
+						<p class="settings-scope max-lg:hidden">{props.context}</p>
+					</Show>
 					<div class="settings-heading-line">
 						<h1 class="font-medium text-title text-fg">{props.title}</h1>
 						<Show when={props.actions}>

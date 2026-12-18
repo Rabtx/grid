@@ -924,11 +924,12 @@ function NewChat(props: {
 									}
 								>
 									{(current) => (
-										<div class="flex items-center gap-3 px-1">
+										<div class="thread-new-project flex items-center gap-3 px-1">
 											<ProjectTile>
 												<ProjectIcon project={current()} class="size-5" />
 											</ProjectTile>
-											<div class="flex min-w-0 flex-col">
+											<div class="thread-project-intro flex min-w-0 flex-col">
+												<p class="thread-context-caption hidden lg:block">New thread</p>
 												<Text size="caption" tone="subtle" truncate>
 													{[
 														threadsStore.total(current().slug)
@@ -1004,14 +1005,8 @@ function NewChat(props: {
 						</Alert>
 					</Show>
 				</div>
-				{/* Phones keep the same prompts in the header menu. */}
+				{/* Writing comes first. Phones keep the same optional starters in the header menu. */}
 				<Stack gap={3}>
-					<Show when={ready() && shell.desktop()}>
-						<Suggestions
-							items={SUGGESTIONS.map((item) => ({ icon: item.icon(), label: item.label.trim() }))}
-							onPick={suggest}
-						/>
-					</Show>
 					<Show
 						when={available().length > 0 || props.providers.length === 0}
 						fallback={
@@ -1207,6 +1202,13 @@ function NewChat(props: {
 									)}
 								</Show>
 							}
+						/>
+					</Show>
+					<Show when={ready() && shell.desktop()}>
+						<Suggestions
+							class="thread-suggestions"
+							items={SUGGESTIONS.map((item) => ({ icon: item.icon(), label: item.label.trim() }))}
+							onPick={suggest}
 						/>
 					</Show>
 				</Stack>

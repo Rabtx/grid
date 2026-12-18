@@ -1,6 +1,6 @@
 import { useMatch, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createSignal, For, Match, Show, Switch } from "solid-js";
 
 import {
 	Alert,
@@ -14,13 +14,12 @@ import {
 	ShipListCard,
 	ShipListRow,
 	ShipPanelRow,
-	Skeleton,
-	Stack,
-	Text,
 	TextLink,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
+import { placementsStore } from "@/modules/environments";
 import { draftsStore } from "@/modules/chat/stores/drafts";
 import { useWorkspace } from "@/modules/projects";
 import { ShellSlot, useShell } from "@/modules/shell";
@@ -82,21 +81,39 @@ export function ShipScreen(): JSX.Element {
 	const [revision, setRevision] = createSignal(0);
 	const [ask, setAsk] = createSignal("");
 
+	let identity = "";
 	createEffect(
-		() => [auth.token(), slug(), workspace.folders()[slug()], revision()] as const,
-		([token, project]) => {
+		() =>
+			[
+				auth.token(),
+				slug(),
+				placementsStore.scopeOf(slug()),
+				workspace.folders()[slug()],
+				revision(),
+			] as const,
+		([token, project, where, folder]) => {
+			let current = true;
+			const target = JSON.stringify([token, project, where, folder]);
+			if (target !== identity) {
+				identity = target;
+				setOverview(null);
+				setAsk("");
+			}
 			setError(null);
 			if (!token || !project) return;
 			void shipService.overview(token, project).then(
 				(next) => {
-					if (project === untrack(slug)) setOverview(next);
+					if (current) setOverview(next);
 				},
 				(cause) => {
-					if (project !== untrack(slug)) return;
+					if (!current) return;
 					setOverview(null);
 					setError(message(cause, "Could not read Ship"));
 				},
 			);
+			return () => {
+				current = false;
+			};
 		},
 	);
 
@@ -105,13 +122,16 @@ export function ShipScreen(): JSX.Element {
 		() => [shell.desktop(), section(), overview(), slug()] as const,
 		([desktop, open, current, project]) => {
 			if (!desktop || open || !current || current.repository === "" || !project) return;
-			const first = current.environments[0];
-			navigate(
-				first
-					? `/ship/${project}/env/${encodeURIComponent(first.name)}`
-					: `/ship/${project}/pipelines/main`,
-				{ replace: true },
-			);
+			const first =
+				current.environments.find((env) => env.kind === "production") ?? current.environments[0];
+			const pipeline =
+				current.pipelines.find((item) => item.id === current.defaultBranch) ?? current.pipelines[0];
+			const path = first
+				? `/ship/${project}/env/${encodeURIComponent(first.name)}`
+				: pipeline
+					? `/ship/${project}/pipelines/${encodeURIComponent(pipeline.id)}`
+					: null;
+			if (path) navigate(path, { replace: true });
 		},
 	);
 
@@ -129,7 +149,7 @@ export function ShipScreen(): JSX.Element {
 								title={reason()}
 								action={
 									<Button size="sm" onClick={changed}>
-										Try again
+										{section() ? "Retry release list" : "Try again"}
 									</Button>
 								}
 							/>
@@ -172,13 +192,7 @@ export function ShipScreen(): JSX.Element {
 		</Show>
 	);
 
-	const loading = () => (
-		<Stack gap={2} class="p-2">
-			<Skeleton class="h-11" />
-			<Skeleton class="h-11" />
-			<Skeleton class="h-11" />
-		</Stack>
-	);
+	const loading = () => <ScreenState kind="loading" title="Reading releases and pipelines" />;
 
 	const current = (kind: Section, value: string) => section() === kind && name() === value;
 
@@ -241,32 +255,69 @@ export function ShipScreen(): JSX.Element {
 			<Switch
 				fallback={
 					<Show
-						when={!shell.desktop()}
+						when={
+							!shell.desktop() ||
+							(Boolean(overview()?.repository) &&
+								!overview()?.environments.length &&
+								!overview()?.pipelines.length)
+						}
 						fallback={
 							<div class="grid min-h-0 flex-1 place-items-center p-4">
-								<Show when={error()} fallback={<Skeleton class="h-40 w-full max-w-xl" />}>
+								<Show
+									when={error()}
+									fallback={
+										<Show when={overview()?.repository === ""} fallback={loading()}>
+											<ScreenState
+												kind="empty"
+												title="No connected repository"
+												description="Choose a project folder linked to GitHub to see its releases."
+												action={
+													<Button onClick={() => workspace.chooseFolderFor(slug())}>
+														Choose folder
+													</Button>
+												}
+											/>
+										</Show>
+									}
+								>
 									{problem()}
 								</Show>
 							</div>
 						}
 					>
 						{/* Phones: environments, pipelines, then asking an agent to ship. */}
-						<ShellSlot name="heading">
-							<div class="flex min-w-0 flex-col items-center">
-								<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-									Ship
-								</Text>
-								<Text size="caption" tone="subtle" truncate>
-									{overview() ? shipLine(overview() as ShipOverview) : slug()}
-								</Text>
-							</div>
-						</ShellSlot>
-						<div class="project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6">
+
+						<div
+							data-operations="true"
+							class="operations-overview project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-6"
+						>
+							<header class="operations-document-heading operations-list-title">
+								<div>
+									<p class="operations-context hidden lg:block">{slug()}</p>
+									<h1>Ship</h1>
+									<p>
+										{overview()
+											? shipLine(overview() as ShipOverview)
+											: "Environments, previews and pipelines"}
+									</p>
+								</div>
+								<IconButton label="Refresh releases" onClick={changed}>
+									<RestoreIcon />
+								</IconButton>
+							</header>
 							{problem()}
 							<Show when={overview()} fallback={<Show when={!error()}>{loading()}</Show>}>
 								{(ship) => (
 									<>
 										<ShipGroupLabel phone>Environments</ShipGroupLabel>
+										<Show when={!ship().environments.length}>
+											<ScreenState
+												kind="empty"
+												variant="compact"
+												title="No environments yet"
+												description="Deployments reported by the repository will appear here."
+											/>
+										</Show>
 										<ShipListCard>
 											<For each={ship().environments}>
 												{(env) => (
@@ -276,7 +327,9 @@ export function ShipScreen(): JSX.Element {
 														line={envLine(env)}
 														tone={envTone(env)}
 														action={
-															env.kind === "staging" && env.ahead ? (
+															env.kind === "staging" &&
+															env.ahead &&
+															ship().environments.some((item) => item.kind === "production") ? (
 																<Button
 																	size="sm"
 																	variant="primary"
@@ -302,6 +355,9 @@ export function ShipScreen(): JSX.Element {
 											/>
 										</ShipListCard>
 										<ShipGroupLabel phone>Pipelines</ShipGroupLabel>
+										<Show when={!ship().pipelines.length}>
+											<ScreenState kind="empty" variant="compact" title="No pipeline runs" />
+										</Show>
 										<ShipListCard>
 											<For each={ship().pipelines}>
 												{(pipeline) => (

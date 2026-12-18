@@ -1,0 +1,122 @@
+/* Shared only by the Files, Notes and Memory interiors; the shell and global kit own chrome. */
+.project-record-page {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	min-inline-size: 0;
+	inline-size: 100%;
+	max-inline-size: 66rem;
+	margin-inline: auto;
+	padding: 1.125rem var(--phone-gutter, var(--kit-gutter)) 1.75rem;
+	container-type: inline-size;
+}
+.project-record-page--writing { max-inline-size: 53rem; }
+.project-record-heading { display: flex; flex-wrap: wrap; align-items: end; gap: .7rem 1rem; }
+.project-record-heading-copy { min-inline-size: 0; flex: 1 1 12ch; }
+.project-record-heading h1,
+.project-note-title { margin: 0; color: var(--kit-fg); font-size: 1.5rem; font-weight: 590; line-height: 1.16; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.project-record-context { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .55rem; margin-block-end: .25rem; }
+.project-record-context, .project-record-description, .project-record-meta {
+	color: var(--kit-fg-muted); font-size: .875rem; line-height: 1.4; overflow-wrap: anywhere;
+}
+.project-record-description { margin: .35rem 0 0; max-inline-size: 58ch; }
+.project-record-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; align-self: end; }
+.project-record-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; min-inline-size: 0; }
+.project-record-tools > :is(div,fieldset) { min-inline-size: 0; }
+.project-record-tools fieldset { flex-wrap: wrap; max-inline-size: 100%; align-content: center; }
+.project-record-tools fieldset button { height: auto; min-inline-size: 0; }
+.project-record-subheading { color: var(--kit-fg); margin: 0; font-size: 1rem; font-weight: 590; line-height: 1.3; overflow-wrap: anywhere; }
+.project-record-group { display: flex; flex-direction: column; gap: .35rem; min-inline-size: 0; }
+.project-record-group .project-record-list { list-style: none; margin: 0; padding: 0; }
+.project-record-list > :not(:first-child) { border-block-start: 1px solid var(--kit-line); }
+.project-record-list > li { min-inline-size: 0; }
+.project-record-note-row { display: flex; flex-wrap: nowrap; align-items: center; gap: .4rem; min-inline-size: 0; }
+.project-record-note-row > ul { flex: 1; min-inline-size: 0; }
+.project-record-note-row .project-note-list { margin: 0; }
+.project-record-note-row .project-note-list > li > a { padding-inline: 0 .125rem; }
+.project-record-note-row .project-note-list > li > a span { min-inline-size: 0; }
+.project-record-note-row .project-note-list > li > a > span { border: 0; }
+.project-record-source-layout { display: grid; gap: 1.5rem; min-inline-size: 0; }
+.project-record-source-section { min-inline-size: 0; padding-block-start: .65rem; border-block-start: 1px solid var(--kit-line); }
+.project-record-source-section:focus-within { min-inline-size: 0; }
+.project-record-source-change { min-inline-size: 0; }
+.project-files-toolbar, .project-editor-toolbar { flex: none; padding: .5rem var(--phone-gutter, var(--kit-gutter)); border-block-end: 1px solid var(--kit-line); min-inline-size: 0; }
+.project-files-reader { display: flex; flex-direction: column; min-block-size: 0; min-inline-size: 0; flex: 1; }
+.project-files-reader-context { display: none; }
+.project-files-line-target { background: color-mix(in srgb, var(--signal-accent) 13%, transparent); }
+.project-editor-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .35rem; }
+.project-editor-toolbar output { white-space: nowrap; }
+.project-note-doc-scroll { overflow-y: auto; overscroll-behavior: contain; flex: 1; min-block-size: 0; }
+.project-note-doc-scroll textarea { min-inline-size: 0; }
+.project-note-doc-scroll .project-record-page { gap: 1.15rem; }
+.project-note-title { display: block; width: 100%; }
+.project-note-title:focus-visible,
+.project-note-doc-scroll textarea:focus-visible { outline: 2px solid var(--signal-accent); outline-offset: 3px; border-radius: var(--kit-radius-sm); }
+.project-note-reading-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.project-note-edit-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .22rem; padding: .4rem .25rem; border-block: 1px solid var(--kit-line); }
+.project-note-saving { min-block-size: 1.3rem; }
+.project-note-footer, .project-file-footer {
+	flex: none; padding: .5rem var(--phone-gutter, var(--kit-gutter)) max(.5rem, env(safe-area-inset-bottom));
+	border-block-start: 1px solid var(--kit-line);
+}
+.project-memory-entry { display: flex; align-items: flex-start; justify-content: space-between; gap: .45rem 1rem; padding-block: .85rem; min-inline-size: 0; }
+.project-memory-body { margin: 0; font-size: 1rem; font-weight: 500; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--kit-fg); }
+.project-memory-caption { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .5rem; min-inline-size: 0; }
+.project-memory-summary { min-inline-size: 0; display: grid; gap: .45rem; }
+
+@container (width >= 46rem) {
+	.project-record-source-layout { grid-template-columns: minmax(0, 1.5fr) minmax(16rem, 1fr); align-items: start; gap: 1.75rem; }
+	.project-record-source-commit { border-inline-start: 1px solid var(--kit-line); padding-inline-start: 1.25rem; }
+}
+@media (width < 64rem) {
+	.project-record-actions :is(button, a),
+	.project-record-touch,
+	.project-record-tools :is(button, a),
+	.project-note-reading-actions :is(button, a),
+	.project-note-edit-tools button,
+	.project-editor-toolbar button { min-block-size: 44px; min-inline-size: 44px; }
+	.project-files-toolbar fieldset button { min-block-size: 44px; }
+	.project-note-edit-tools button { flex-shrink: 0; }
+	.project-record-source-change input[type="checkbox"] { min-inline-size: 1.05rem; min-block-size: 1.05rem; }
+	.project-memory-caption .project-record-meta { overflow-wrap: anywhere; }
+}
+@media (width >= 64rem) {
+	.project-record-page { padding-block-start: 2rem; }
+	.project-files-reader-context { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+	.project-files-toolbar,.project-editor-toolbar { padding-inline: 1rem; }
+}
+@media (forced-colors: active) {
+	.project-files-line-target { outline: 1px solid Highlight; }
+}
+.project-file-view { container-type: inline-size; }
+.project-files-toolbar .project-record-heading h1 { font-size: 1.18rem; }
+.project-files-toolbar .project-record-context { min-block-size: 1.4rem; }
+.project-files-toolbar .project-record-context > span { min-inline-size: 0; overflow-wrap: anywhere; }
+.project-file-mobile-row + .project-file-mobile-row { border-block-start: 1px solid var(--kit-line); }
+.project-file-mobile-row a { overflow-wrap: anywhere; }
+.project-file-mobile-row .truncate { white-space: normal; overflow-wrap: anywhere; }
+.project-file-inspector { display: none; }
+.project-note-edit-tools .project-record-touch { min-block-size: 44px; }
+@container (width >= 52rem) {
+	.project-file-inspector {
+		display: flex; flex: 0 0 13rem; flex-direction: column; gap: .5rem;
+		border-inline-start: 1px solid var(--kit-line); padding: 1rem .9rem;
+	}
+}
+.project-record-source-section .project-record-tools > span:has([role="switch"]) { min-height: 44px; }
+.project-record-source-layout > div:first-child { grid-area: changes; }
+.project-record-source-commit { grid-area: commit; }
+.project-record-source-history { grid-area: history; }
+.project-record-source-layout { grid-template-areas: "changes" "commit" "history"; }
+.project-note-edit-tools { border-inline: 0; }
+.project-note-saving { display: block; }
+.project-file-mobile-row + .project-file-mobile-row { border-color: var(--kit-line); }
+.project-note-doc-scroll section[aria-label$="suggests an addition"] button { min-block-size: 44px; }
+.project-note-doc-scroll section[aria-label$="suggests an addition"] button:focus-visible { outline-offset: -2px; }
+@container (width >= 46rem) {
+	.project-record-source-layout {
+		grid-template-areas: "changes commit" "history commit";
+		grid-template-rows: auto 1fr;
+	}
+}

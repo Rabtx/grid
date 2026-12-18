@@ -211,11 +211,9 @@ describe("HomeScreen", () => {
 		expect(container.textContent).toContain("1 thing needs you · 2 tasks moving");
 		expect(rowTitles("Needs you")).toEqual(["Debounce typing"]);
 		// Blocked work comes first, and each row says whose it is.
-		expect(rowTitles("Agents' plan for today")).toEqual(["Task 7", "Task 1"]);
-		expect(section("Agents' plan for today")?.textContent).toContain("Beta · Ayesha · Blocked");
-		expect(section("Agents' plan for today")?.textContent).toContain(
-			"Alpha · Claude Code · In progress",
-		);
+		expect(rowTitles("Work in progress")).toEqual(["Task 7", "Task 1"]);
+		expect(section("Work in progress")?.textContent).toContain("Beta · Ayesha · Blocked");
+		expect(section("Work in progress")?.textContent).toContain("Alpha · Claude Code · In progress");
 		expect(rowTitles("Scheduled")).toEqual(["Weekly digest"]);
 		// What was dealt with is news in the aside, and only there.
 		expect(section("While you were away")?.textContent).toContain("Shipped the fix");
@@ -237,7 +235,7 @@ describe("HomeScreen", () => {
 		await settle();
 
 		const row =
-			section("Agents' plan for today")?.querySelector<HTMLButtonElement>("button:has(.truncate)");
+			section("Work in progress")?.querySelector<HTMLButtonElement>("button:has(.truncate)");
 		row?.click();
 		await settle();
 		expect(container.querySelector('[data-testid="where"]')?.textContent).toBe(
@@ -261,7 +259,7 @@ describe("HomeScreen", () => {
 		mount();
 		await settle();
 
-		expect(rowTitles("Agents' plan for today")).toEqual(["Task 3"]);
+		expect(rowTitles("Work in progress")).toEqual(["Task 3"]);
 		// The note names the project and why, and the runner's own sentence says what is wrong.
 		expect(container.textContent).toContain("Beta's board did not answer");
 		expect(container.textContent).toContain("Automations did not answer: offline");
@@ -273,15 +271,15 @@ describe("HomeScreen", () => {
 		mount();
 		await settle();
 
-		expect(section("Agents' plan for today")?.textContent).toContain("The boards did not answer");
+		expect(section("Work in progress")?.textContent).toContain("The boards did not answer");
 		answers.alpha = [task(4, "review", null)];
 		answers.beta = [];
-		[...(section("Agents' plan for today")?.querySelectorAll("button") ?? [])]
+		[...(section("Work in progress")?.querySelectorAll("button") ?? [])]
 			.find((button) => button.textContent === "Try again")
 			?.click();
 		await settle();
 
-		expect(rowTitles("Agents' plan for today")).toEqual(["Task 4"]);
+		expect(rowTitles("Work in progress")).toEqual(["Task 4"]);
 	});
 
 	it("names the region still loading and does not claim work is empty", async () => {
@@ -289,10 +287,10 @@ describe("HomeScreen", () => {
 		mount();
 		await settle();
 
-		expect(section("Agents' plan for today")?.querySelector('[role="status"]')?.textContent).toBe(
+		expect(section("Work in progress")?.querySelector('[role="status"]')?.textContent).toBe(
 			"Loading active work…",
 		);
-		expect(rowTitles("Agents' plan for today")).toEqual([]);
+		expect(rowTitles("Work in progress")).toEqual([]);
 		expect(container.textContent).not.toContain("No work in flight.");
 		expect(container.textContent).not.toContain("tasks moving");
 	});

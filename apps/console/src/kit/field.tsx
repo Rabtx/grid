@@ -118,7 +118,12 @@ export function InlineInput(props: {
 			aria-label={props.label}
 			onKeyDown={(event) => {
 				if (event.key === "Enter") finish(true, event.currentTarget.value);
-				else if (event.key === "Escape") finish(false, event.currentTarget.value);
+				else if (event.key === "Escape") {
+					// Dismiss the inline editor first, not its native parent dialog too.
+					event.preventDefault();
+					event.stopPropagation();
+					finish(false, event.currentTarget.value);
+				}
 			}}
 			onBlur={(event) => finish(true, event.currentTarget.value)}
 			class="surface-field h-[calc(var(--kit-h-row)-0.25rem)] w-full px-2 text-body text-fg outline-none pointer-coarse:h-11 pointer-coarse:text-field"

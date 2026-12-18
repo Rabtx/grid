@@ -92,10 +92,10 @@ describe("Operate logs and costs", () => {
 		vi.useRealTimers();
 		vi.resetAllMocks();
 	});
-	function mount() {
+	function mount(path = "/operate/grid") {
 		const Router = createRouter({
 			routes: [{ path: "/operate/:slug", component: OperateScreen }],
-			history: memoryHistory("/operate/grid"),
+			history: memoryHistory(path),
 		});
 		dispose = render(
 			() => <Router>{(route) => <ShellProvider>{route.children}</ShellProvider>}</Router>,
@@ -118,6 +118,29 @@ describe("Operate logs and costs", () => {
 		element.value = value;
 		element.dispatchEvent(new Event("input", { bubbles: true }));
 	}
+	it("reopens a named log source from a link without offering edits to a read-only operator", async () => {
+		vi.mocked(operateService.logs).mockResolvedValue({
+			project: "grid",
+			allowed: false,
+			sources: [
+				{ name: "Application", path: "logs/app.log" },
+				{ name: "Deploy supervisor", path: "logs/release.log" },
+			],
+		});
+		mount("/operate/grid?view=logs&source=Deploy%20supervisor");
+		await settle();
+		expect(operateService.tail).toHaveBeenLastCalledWith("token", "grid", "Deploy supervisor");
+		expect(container.querySelector('button[aria-label^="Remove log source"]')).toBeNull();
+		expect(container.textContent).not.toContain("Add log source");
+	});
+
+	it("does not read a source outside the selected project’s returned list", async () => {
+		mount("/operate/grid?view=logs&source=Not%20listed");
+		await settle();
+		expect(operateService.tail).toHaveBeenLastCalledWith("token", "grid", "Application");
+		expect(operateService.tail).not.toHaveBeenCalledWith("token", "grid", "Not listed");
+	});
+
 	it("reads only the active tab, safely renders the tail and stops polling on leave", async () => {
 		vi.useFakeTimers();
 		mount();

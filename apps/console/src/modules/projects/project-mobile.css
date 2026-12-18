@@ -60,6 +60,11 @@
 	.project-pins > a {
 		@apply min-h-24 flex-col-reverse items-start justify-between px-4 py-3;
 	}
+	/* Pinned notes are return destinations like the launcher's tiles. Keep their real link
+	   and its sibling actions separate; recent notes remain ordinary document rows. */
+	.project-record-note-row[data-pinned] .project-note-list > li > a {
+		@apply phone-card min-h-16 px-3 py-2;
+	}
 	.project-note-list {
 		@apply mx-4 overflow-hidden;
 	}

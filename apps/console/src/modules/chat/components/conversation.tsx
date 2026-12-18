@@ -2,6 +2,7 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
 	createEffect,
+	createUniqueId,
 	createMemo,
 	createSignal,
 	flush,
@@ -29,6 +30,7 @@ import {
 	openTab,
 	SplitFrame,
 	SplitButton,
+	tabId,
 	toggleTab,
 	type WorkspaceProps,
 	WorkspaceToggle,
@@ -45,6 +47,9 @@ import {
 	ComposerBannerRow,
 	CrewPanel,
 	ContextMeter,
+	InfoIcon,
+	CloseIcon,
+	IconButton,
 	TimelineMinimap,
 	ThreadHeader,
 	notify,
@@ -143,6 +148,10 @@ export function Conversation(props: {
 	embedded?: boolean;
 }): JSX.Element {
 	const embedded = untrack(() => props.embedded === true);
+	const [inspectorOpen, setInspectorOpen] = createSignal(false);
+	const inspectorId = `thread-inspector-${createUniqueId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+	let inspectorToggle: HTMLButtonElement | undefined;
+	let frame: HTMLDivElement | undefined;
 	const auth = useAuth();
 	const shell = useShell();
 	const workspace = useWorkspace();
@@ -995,6 +1004,20 @@ export function Conversation(props: {
 			onSideChat: () => void openSide(),
 		};
 	};
+	function openChangedFile(path: string): void {
+		if (!workspaceProps()) return;
+		const file = { kind: "file", path } as const;
+		layoutsStore.update(props.id, (layout) => openTab(layout, file));
+		requestAnimationFrame(() => {
+			// When both a preview and a file pane are open, focus the exact file rather
+			// than whichever active tab happens to come first in the document.
+			frame
+				?.querySelector<HTMLElement>(
+					`.tool-pane [data-workspace-tab="${CSS.escape(tabId(file))}"][aria-selected="true"]`,
+				)
+				?.focus();
+		});
+	}
 	const split = () => layoutsStore.of(props.id).mode !== "focus";
 
 	/** What the thread's details card says; null until the thread is known. */
@@ -1031,7 +1054,7 @@ export function Conversation(props: {
 	};
 
 	const threadColumn = (): JSX.Element => (
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+		<div data-thread-document class="flex min-h-0 min-w-0 flex-1 flex-col">
 			<Show when={!embedded && subtitle()}>
 				<ShellSlot name="subtitle">{subtitle()}</ShellSlot>
 			</Show>
@@ -1062,10 +1085,15 @@ export function Conversation(props: {
 					}}
 					class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-gutter lg:py-6"
 				>
-					<div class="mx-auto flex w-full max-w-160 flex-col gap-6">
+					<div class="thread-reading-column mx-auto flex w-full max-w-160 flex-col gap-6">
 						<Show when={embedded ? null : session()}>
 							{(current) => (
-								<div class="hidden md:block">
+								<div class="thread-document-heading hidden md:block">
+									<p class="thread-context-caption hidden lg:block">
+										{workspace.projects().find((p) => p.slug === current().project)?.name ??
+											current().project}
+										<span aria-hidden="true"> / </span>Thread
+									</p>
 									<ThreadHeader title={current().title} status={status()} />
 								</div>
 							)}
@@ -1411,7 +1439,12 @@ export function Conversation(props: {
 		);
 
 	return (
-		<div class="flex min-h-0 flex-1">
+		<div
+			class="flex min-h-0 min-w-0 flex-1"
+			ref={(el) => {
+				frame = el;
+			}}
+		>
 			<ConfirmDialog
 				open={undoTurn() !== null}
 				onClose={() => setUndoTurn(null)}
@@ -1449,7 +1482,11 @@ export function Conversation(props: {
 						<Show when={details()}>
 							{(data) => (
 								<Joined label="Details">
-									<ThreadDetailsButton data={data()} joined />
+									<ThreadDetailsButton
+										data={data()}
+										onOpenFile={workspaceProps() ? openChangedFile : undefined}
+										joined
+									/>
 								</Joined>
 							)}
 						</Show>
@@ -1464,7 +1501,32 @@ export function Conversation(props: {
 				<ShellSlot name="actions">
 					<Show when={details()}>
 						{(data) => (
-							<ThreadDetailsButton data={data()} class={split() ? undefined : "xl:hidden"} />
+							<>
+								<ThreadDetailsButton
+									data={data()}
+									onOpenFile={workspaceProps() ? openChangedFile : undefined}
+									class={split() ? undefined : "xl:hidden"}
+								/>
+								<Show when={!split()}>
+									<div class="hidden xl:block">
+										<Button
+											size="sm"
+											variant="ghost"
+											class="thread-header-action"
+											icon={<InfoIcon size="sm" />}
+											ref={(el) => {
+												inspectorToggle = el;
+											}}
+											aria-label="Thread details"
+											aria-controls={inspectorOpen() ? inspectorId : undefined}
+											aria-expanded={inspectorOpen() ? "true" : "false"}
+											onClick={() => setInspectorOpen((open) => !open)}
+										>
+											Details
+										</Button>
+									</div>
+								</Show>
+							</>
 						)}
 					</Show>
 					<Show when={workspaceProps()}>
@@ -1473,22 +1535,41 @@ export function Conversation(props: {
 					</Show>
 				</ShellSlot>
 			</Show>
-			{/* The column is built once and moved into the workspace frame when the thread's folder
-			    is known: building it again there would drop what is being typed into the composer. */}
-			<Show when={workspaceProps()} fallback={column}>
-				{(workspaceOf) => (
-					<SplitFrame {...workspaceOf()} wide={shell.desktop()}>
-						{column}
-					</SplitFrame>
-				)}
-			</Show>
-			{/* The thread's details beside it where there is room (after T3 Code's details card);
-			    split gives that side to the workspace, and the header's button opens them instead. */}
-			<Show when={shell.desktop() && !split() && details()}>
+			{/* Render the editor in one stable frame before the machine responds. Moving it
+			    from a Show fallback into a fresh frame interrupts the live field's focus
+			    and selection, even if its draft text has been restored from storage. */}
+			<SplitFrame thread={props.id} workspace={workspaceProps()} wide={shell.desktop()}>
+				{column}
+			</SplitFrame>
+			{/* Open the inspector where there is room; an open tool takes the same space.
+			    The thread and its editor stay mounted when inspecting or returning to it. */}
+			<Show when={shell.desktop() && !split() && inspectorOpen() && details()}>
 				{(data) => (
-					<div class="hidden w-76 shrink-0 flex-col px-3 pt-3 pb-14 xl:flex">
-						<ThreadDetails data={data()} />
-					</div>
+					<aside
+						id={inspectorId}
+						aria-label="Thread inspector"
+						class="thread-inspector hidden shrink-0 xl:flex"
+					>
+						<header>
+							<h2>Thread details</h2>
+							<IconButton
+								label="Close thread details"
+								size="sm"
+								variant="bare"
+								onClick={() => {
+									setInspectorOpen(false);
+									inspectorToggle?.focus();
+								}}
+							>
+								<CloseIcon />
+							</IconButton>
+						</header>
+						<ThreadDetails
+							data={data()}
+							bare
+							onOpenFile={workspaceProps() ? openChangedFile : undefined}
+						/>
+					</aside>
 				)}
 			</Show>
 		</div>

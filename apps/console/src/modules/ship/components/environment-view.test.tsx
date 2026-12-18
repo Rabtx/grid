@@ -1,6 +1,6 @@
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { render } from "@solidjs/web";
-import { flush } from "solid-js";
+import { createSignal, flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShellProvider } from "@/modules/shell";
@@ -115,7 +115,10 @@ const production: EnvironmentDetail = {
 describe("EnvironmentView", () => {
 	let container: HTMLElement;
 	let dispose: () => void;
+	let selectProject: (next: string) => void;
 	beforeEach(() => {
+		const [project, setProject] = createSignal("grid");
+		selectProject = setProject;
 		vi.mocked(shipService.environment).mockResolvedValue(production);
 		container = document.createElement("div");
 		document.body.append(container);
@@ -125,7 +128,7 @@ describe("EnvironmentView", () => {
 					path: "/ship/grid/env/production",
 					component: () => (
 						<EnvironmentView
-							project="grid"
+							project={project()}
 							name="production"
 							onChanged={() => {}}
 							onBack={() => {}}
@@ -144,6 +147,33 @@ describe("EnvironmentView", () => {
 		dispose();
 		container.remove();
 		vi.clearAllMocks();
+	});
+
+	it("does not replace the open environment with a delayed failure from a previous project", async () => {
+		await settle();
+		let reject!: (error: Error) => void;
+		vi.mocked(shipService.environment).mockImplementationOnce(
+			() =>
+				new Promise<EnvironmentDetail>((_, fail) => {
+					reject = fail;
+				}),
+		);
+		selectProject("earlier");
+		await settle();
+		expect(container.textContent).not.toContain("Fix ETA rounding off-by-one");
+		vi.mocked(shipService.environment).mockResolvedValueOnce({
+			...production,
+			version: "v2.7",
+			promotion: null,
+			history: [],
+		});
+		selectProject("current");
+		await settle();
+		expect(container.textContent).toContain("v2.7");
+		reject(new Error("Earlier response unavailable"));
+		await settle();
+		expect(container.textContent).toContain("v2.7");
+		expect(container.textContent).not.toContain("Earlier response unavailable");
 	});
 
 	it("shows health, what staging would ship, and each deploy with what can be done", async () => {

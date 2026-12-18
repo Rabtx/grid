@@ -30,28 +30,38 @@ describe("DiagnosticsScreen", () => {
 	let container: HTMLElement;
 	let dispose: () => void;
 	let fetcher: ReturnType<typeof vi.fn>;
+	let failErrors: boolean;
 
 	beforeEach(() => {
 		localStorage.clear();
+		failErrors = false;
 		fetcher = vi.fn(async (input: string | URL | Request) => {
 			const url = input.toString();
 			if (url.endsWith("/auth/refresh")) {
 				return json({
 					accessToken: "token",
-					accessTokenExpiresAt: "2026-09-23T01:00:00.000Z",
+					accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1_000).toISOString(),
 					user: { id: "u1", email: "person@example.com", username: "person" },
 				});
 			}
+			if (url.endsWith("/workspaces")) {
+				return json([{
+					id: "ws-1", slug: "team", name: "Team", role: "owner", isDefault: true,
+					icon: null, color: null, createdAt: "2026-01-01", updatedAt: "2026-01-01",
+				}]);
+			}
 			if (url.includes("/runner/diagnostics")) {
+				const errors = url.includes("kind=error");
+				if (errors && failErrors) return json(null, 503);
 				return json({
 					events: [
 						{
 							id: 1,
 							at: Date.now(),
 							workspace: "ws-1",
-							kind: "connection",
+							kind: errors ? "error" : "connection",
 							source: "chat",
-							message: "chat socket closed",
+							message: errors ? "runner request failed" : "chat socket closed",
 							details: { code: 1006, reason: "The connection dropped", sessionId: "session-1" },
 						},
 					],
@@ -126,4 +136,34 @@ describe("DiagnosticsScreen", () => {
 			expect.stringContaining("session-1"),
 		);
 	});
+
+	it("keeps an unavailable filter distinct from empty and retries the current query", async () => {
+		await settle();
+		expect(container.textContent).toContain("chat socket closed");
+
+		failErrors = true;
+		const errors = [...container.querySelectorAll("button")].find(
+			(button) => button.textContent === "Errors",
+		);
+		expect(errors).toBeDefined();
+		errors?.click();
+		await settle();
+
+		expect(container.textContent).toContain("Diagnostics couldn’t load");
+		expect(container.textContent).not.toContain("chat socket closed");
+		expect(container.textContent).not.toContain("No diagnostic events");
+		expect(container.querySelector<HTMLButtonElement>('button[aria-label="Copy as text"]')?.disabled).toBe(true);
+
+		failErrors = false;
+		const retry = [...container.querySelectorAll("button")].find(
+			(button) => button.textContent === "Try again",
+		);
+		expect(retry).toBeDefined();
+		retry?.click();
+		await settle();
+		expect(container.textContent).toContain("runner request failed");
+		expect(container.textContent).not.toContain("Diagnostics couldn’t load");
+		expect(fetcher.mock.calls.filter(([input]) => input.toString().includes("kind=error"))).toHaveLength(2);
+	});
+
 });

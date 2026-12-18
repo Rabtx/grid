@@ -17,20 +17,22 @@ import { Workspace, type WorkspaceProps } from "./workspace";
  * workspace is hidden, not unmounted, once it has been opened, so coming back finds the terminal
  * still connected. ⌘\ opens (asking what) or shuts it; ⌘⇧↵ maximizes or restores.
  */
-export function SplitFrame(
-	props: WorkspaceProps & {
-		/** The thread itself: its transcript and composer. */
-		children: JSX.Element;
-		/** Desktop-wide: phones keep the thread full width and dock the workspace instead. */
-		wide: boolean;
-	},
-): JSX.Element {
-	const thread = () => props.place.thread;
+export function SplitFrame(props: {
+	/** Known from the route even while the machine is attaching. */
+	thread: string;
+	/** Tool access waits for the actual thread placement; the editor does not. */
+	workspace: WorkspaceProps | null;
+	/** The thread itself: its transcript and composer. */
+	children: JSX.Element;
+	/** Desktop-wide: phones keep the thread full width and dock the workspace instead. */
+	wide: boolean;
+}): JSX.Element {
+	const thread = () => props.thread;
 	const layout = () => layoutsStore.of(thread());
-	const open = () => props.wide && layout().mode !== "focus";
+	const open = () => props.wide && Boolean(props.workspace) && layout().mode !== "focus";
 	const zoomed = () => open() && layout().zoomed === true;
 	useCommand("split.toggle", () => {
-		if (!props.wide) return false;
+		if (!props.wide || !props.workspace) return false;
 		toggleSplit(thread());
 	});
 	useCommand("split.zoom", () => {
@@ -98,11 +100,11 @@ export function SplitFrame(
 				/>
 				{/* The slide-in replays each time it is shown again: hidden takes it out of the page. */}
 				<SplitShare share={zoomed() ? 1 : 1 - layout().ratio} hidden={!open()} row enter="side">
-					<Workspace {...props} />
+					<Show when={props.workspace}>{(current) => <Workspace {...current()} />}</Show>
 				</SplitShare>
 			</Show>
-			<Show when={props.wide}>
-				<SplitPicker {...props} />
+			<Show when={props.wide && props.workspace}>
+				{(current) => <SplitPicker {...current()} />}
 			</Show>
 		</div>
 	);

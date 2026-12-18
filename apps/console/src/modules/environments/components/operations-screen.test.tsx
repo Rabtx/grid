@@ -19,7 +19,13 @@ vi.mock("@/modules/workspaces", () => ({
 vi.mock("@/modules/chat/stores/providers", () => ({
 	agentName: () => "Claude Code",
 	offeredProviders: (list: unknown[]) => list,
-	providersStore: { load: vi.fn(), providers: () => [] },
+	providersStore: {
+		load: vi.fn(),
+		reload: vi.fn(),
+		loaded: () => true,
+		error: () => null,
+		providers: () => [],
+	},
 }));
 vi.mock("@/modules/terminal/services/terminals.service", () => ({
 	terminalsService: { list: vi.fn(async () => []) },
