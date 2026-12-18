@@ -1,6 +1,9 @@
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, omit, onCleanup, Show } from "solid-js";
 
+import "./settings-surface.css";
+import { SettingsJumps } from "./settings-jumps";
+
 import { type FeedTone, ToneTile } from "./feed";
 import { CheckIcon, ChevronRightIcon, CopyIcon } from "./icons";
 
@@ -14,8 +17,8 @@ export function SettingsGroup(props: {
 	children: JSX.Element;
 }): JSX.Element {
 	return (
-		<section class="phone-settings-section flex flex-col gap-2 md:gap-3">
-			<div class="flex items-end justify-between gap-3">
+		<section class="settings-group phone-settings-section flex flex-col gap-2 md:gap-3">
+			<div class="settings-group-head flex items-end justify-between gap-3">
 				<div class="min-w-0">
 					<h2 class="phone-section-title font-medium text-body-lg text-fg max-lg:px-1 max-lg:text-body max-lg:text-fg-muted">
 						{props.title}
@@ -29,7 +32,7 @@ export function SettingsGroup(props: {
 			<Show
 				when={props.plain}
 				fallback={
-					<div class="phone-records divide-y divide-line rounded-kit-lg bg-surface ring-line">
+					<div class="settings-rows phone-records divide-y divide-line rounded-kit-lg bg-surface ring-line">
 						{props.children}
 					</div>
 				}
@@ -60,7 +63,7 @@ export function SettingsRow(props: {
 }): JSX.Element {
 	return (
 		<div
-			class={`relative flex min-h-12 gap-3 px-4 py-2.5 max-lg:py-3 md:min-h-16 md:py-3 ${props.inline ? "items-center" : "flex-col md:flex-row md:items-center"} ${props.href ? "transition-colors duration-fast hover:bg-fill/40" : ""}`}
+			class={`settings-row relative flex min-h-12 gap-3 px-4 py-2.5 max-lg:py-3 md:min-h-16 md:py-3 ${props.inline ? "items-center" : "flex-col md:flex-row md:items-center"} ${props.href ? "transition-colors duration-fast hover:bg-fill/40" : ""}`}
 		>
 			<div class="flex min-w-0 flex-1 items-center gap-3">
 				<Show when={props.mark}>
@@ -74,7 +77,9 @@ export function SettingsRow(props: {
 					</span>
 				</Show>
 				<div class="min-w-0 flex-1 max-lg:[overflow-wrap:anywhere]">
-					<p class={`text-body-lg md:text-body ${props.danger ? "text-danger" : "text-fg"}`}>
+					<p
+						class={`settings-row-title text-body-lg md:text-body ${props.danger ? "text-danger" : "text-fg"}`}
+					>
 						<Show when={props.href} fallback={props.label}>
 							{(href) => (
 								<a
@@ -87,7 +92,7 @@ export function SettingsRow(props: {
 						</Show>
 					</p>
 					<Show when={props.description}>
-						<p class="text-caption text-fg-subtle">{props.description}</p>
+						<p class="settings-row-meta text-caption text-fg-subtle">{props.description}</p>
 					</Show>
 				</div>
 			</div>
@@ -109,6 +114,7 @@ export function SettingsLinkRow(
 		label: string;
 		description?: string;
 		value?: JSX.Element;
+		selected?: boolean;
 		leading?: JSX.Element;
 		/** Before the words as it is, without a tile (a service's own tile). */
 		mark?: JSX.Element;
@@ -139,14 +145,32 @@ export function SettingsLinkRow(
 					{props.value}
 				</span>
 			</Show>
-			<ChevronRightIcon class="size-4 shrink-0 text-fg-faint" />
+			<Show
+				when={props.selected === undefined}
+				fallback={
+					<span class="grid size-5 shrink-0 place-items-center text-fg" aria-hidden="true">
+						<Show when={props.selected}>
+							<CheckIcon class="size-4" />
+						</Show>
+					</span>
+				}
+			>
+				<ChevronRightIcon class="size-4 shrink-0 text-fg-faint" />
+			</Show>
 		</>
 	);
 	return (
 		<Show
 			when={props.href}
 			fallback={
-				<button class={rowClass} type="button" onClick={() => props.onClick?.()}>
+				<button
+					class={rowClass}
+					type="button"
+					aria-pressed={
+						props.selected === undefined ? undefined : props.selected ? "true" : "false"
+					}
+					onClick={() => props.onClick?.()}
+				>
 					{content()}
 				</button>
 			}
@@ -195,17 +219,31 @@ export function InviteCard(props: {
 export function SettingsColumn(props: {
 	title: string;
 	description?: string;
+	/** A phone’s page action, beside its title (before its description when it wraps). */
+	actions?: JSX.Element;
 	children: JSX.Element;
 }): JSX.Element {
+	let column: HTMLDivElement | undefined;
 	return (
-		<div class="relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="mx-auto flex w-full max-w-180 flex-col gap-5 px-gutter pt-2 pb-12 lg:gap-8 lg:pt-12">
-				<header class={`flex flex-col gap-1 ${props.description ? "" : "max-lg:hidden"}`}>
-					<h1 class="font-medium text-title text-fg max-lg:hidden">{props.title}</h1>
+		<div class="settings-scroller relative min-h-0 flex-1 overflow-y-auto overscroll-contain">
+			<div
+				ref={(node) => {
+					column = node;
+				}}
+				class="settings-detail mx-auto flex w-full max-w-180 flex-col gap-5 px-gutter pt-2 pb-12 lg:gap-8 lg:pt-12"
+			>
+				<header class="settings-intro flex flex-col gap-1">
+					<div class="settings-heading-line">
+						<h1 class="font-medium text-title text-fg">{props.title}</h1>
+						<Show when={props.actions}>
+							{(actions) => <div class="settings-heading-actions">{actions()}</div>}
+						</Show>
+					</div>
 					<Show when={props.description}>
 						<p class="text-body text-fg-muted">{props.description}</p>
 					</Show>
 				</header>
+				<SettingsJumps column={() => column} />
 				{props.children}
 			</div>
 		</div>

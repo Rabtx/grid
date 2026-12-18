@@ -138,7 +138,7 @@ export function ReviewsDialog(props: {
 				</Show>
 			}
 		>
-			<Stack gap={4}>
+			<Stack gap={4} class="delivery-agent-settings">
 				<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
 				<Show
 					when={shown() && draft()}

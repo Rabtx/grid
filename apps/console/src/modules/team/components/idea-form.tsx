@@ -66,7 +66,7 @@ export function IdeaForm(props: {
 			reviewers: reviewers(),
 		});
 	return (
-		<section class="flex min-w-0 flex-col gap-5" aria-label="New proposal">
+		<section class="team-idea-form flex min-w-0 flex-col gap-5" aria-label="New proposal">
 			<Show when={props.source}>
 				<blockquote class="line-clamp-3 border-l-2 border-line-strong pl-3 text-body text-fg-muted [overflow-wrap:anywhere]">
 					{props.source?.text}
@@ -122,7 +122,7 @@ export function IdeaForm(props: {
 				<h2 class="text-heading font-medium text-fg">Roadmap</h2>
 				<For each={steps()} keyed={false}>
 					{(step, index) => (
-						<div class="flex min-w-0 flex-col gap-2 lg:surface-card p-3 max-lg:phone-card">
+						<div class="team-step flex min-w-0 flex-col gap-2 lg:surface-card lg:p-3">
 							<div class="flex min-w-0 items-center gap-2">
 								<span class="text-caption text-fg-muted tabular-nums">{index + 1}</span>
 								<Input

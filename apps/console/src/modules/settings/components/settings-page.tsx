@@ -64,24 +64,26 @@ export function SettingsPage(props: {
 						Saved automatically
 					</Text>
 				</Show>
-				{props.actions}
+				<Show when={shell.desktop()}>{props.actions}</Show>
 				{props.menu?.(false)}
 			</ShellSlot>
 			{/* Phones: the page's menu on the right, or nothing (never another screen's action). */}
-			<ShellSlot name="trailing">{props.menu?.(true) ?? <span aria-hidden="true" />}</ShellSlot>
+			<ShellSlot name="trailing">
+				{props.menu?.(true) ?? <span aria-hidden="true" class="size-11 shrink-0" />}
+			</ShellSlot>
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-						{props.title}
+					<Text as="span" tone="strong" weight="medium" size="body-lg" truncate>
+						{props.parent?.label ?? "Settings"}
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
-						{props.subtitle ?? workspaces.current()?.name ?? "Settings"}
+						{props.subtitle ?? workspaces.current()?.name ?? "Workspace"}
 					</Text>
 				</div>
 			</ShellSlot>
 			<ShellSlot name="leading">
 				<IconButton
-					label="Settings"
+					label={props.parent ? `Back to ${props.parent.label}` : "Back to Settings"}
 					variant="secondary"
 					shape="round"
 					size="lg"
@@ -90,14 +92,11 @@ export function SettingsPage(props: {
 					<BackIcon />
 				</IconButton>
 			</ShellSlot>
-			<SettingsColumn title={props.title} description={props.description}>
-				{/* The phone header has room for Back and the page menu. Actions like New key,
-				    Add skill, and audit filters belong in the page on the same small screen. */}
-				<Show when={!shell.desktop() && props.actions}>
-					{(actions) => (
-						<div class="flex min-w-0 flex-wrap items-center justify-end gap-2">{actions()}</div>
-					)}
-				</Show>
+			<SettingsColumn
+				title={props.title}
+				description={props.description}
+				actions={!shell.desktop() ? props.actions : undefined}
+			>
 				{props.children}
 			</SettingsColumn>
 		</div>

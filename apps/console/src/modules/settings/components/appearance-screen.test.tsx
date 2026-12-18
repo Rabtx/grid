@@ -2,7 +2,7 @@ import { createRouter, memoryHistory } from "@solidjs/router";
 import { type JSX, render } from "@solidjs/web";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetAppearance } from "@/lib/appearance";
+import { appearance, resetAppearance, updateAppearance } from "@/lib/appearance";
 import { AuthProvider } from "@/modules/auth";
 import { WorkspaceProvider } from "@/modules/projects";
 import { ShellProvider, useShell } from "@/modules/shell";
@@ -86,95 +86,47 @@ describe("AppearanceScreen", () => {
 		localStorage.clear();
 	});
 
-	it("renders its groups, its controls and the device note, with no preview", async () => {
+	it("offers only theme and accessible reading preferences, without reset or decorative controls", async () => {
 		await settle();
-
 		const text = container.textContent ?? "";
-		expect(text).toContain("Appearance");
-		for (const group of ["Theme", "Accent", "Text & layout", "Colour & surfaces", "Motion & sound"])
-			expect(text).toContain(group);
-		for (const row of ["Text size", "Density", "Corners", "Code font"]) expect(text).toContain(row);
-		for (const name of ["Hue", "Saturation", "Dark-mode lightness", "Line strength"])
-			expect(container.querySelector(`input[aria-label="${name}"]`), name).not.toBeNull();
-		// One accent, one density, one zoom: the old duplicates are gone.
-		for (const gone of ["Button colour", "Spacing", "Interface scale", "Corner roundness"])
-			expect(text).not.toContain(gone);
-		expect(container.querySelector('[aria-label="Preview field"]')).toBeNull();
-		expect(text).toContain("Make Grid feel like yours. Changes apply on this device.");
+		for (const label of [
+			"Theme",
+			"System",
+			"Light",
+			"Dark",
+			"Accessibility",
+			"Text size",
+			"Reduce motion",
+		])
+			expect(text).toContain(label);
+		for (const removed of [
+			"Accent color",
+			"Corners",
+			"Rail labels",
+			"Hue",
+			"Background",
+			"Celebrations",
+			"Restore defaults",
+		])
+			expect(text).not.toContain(removed);
 	});
-
-	it("applies a hue change to the document root as it happens", async () => {
+	it("changes the theme without resetting previously saved appearance values", async () => {
+		updateAppearance({ hue: 117, density: "compact", uiScale: 1.4 });
 		await settle();
-
-		const hue = container.querySelector<HTMLInputElement>('input[aria-label="Hue"]');
-		expect(hue).not.toBeNull();
-		if (hue) {
-			hue.value = "120";
-			hue.dispatchEvent(new Event("input", { bubbles: true }));
-		}
-		await settle();
-
-		expect(document.documentElement.style.getPropertyValue("--hue")).toBe("120");
-	});
-
-	it("sets one accent for buttons and signals from its swatches, and back to automatic", async () => {
-		await settle();
-
-		const root = document.documentElement;
-		const violet = container.querySelector<HTMLButtonElement>('button[aria-label="Violet"]');
-		violet?.click();
-		await settle();
-		expect(root.style.getPropertyValue("--signal-accent")).toBe("#8e5cf0");
-		expect(root.style.getPropertyValue("--user-accent")).toBe("#8e5cf0");
-		expect(violet?.getAttribute("aria-pressed")).toBe("true");
-
-		container.querySelector<HTMLButtonElement>('button[title="Automatic"]')?.click();
-		await settle();
-		expect(root.style.getPropertyValue("--signal-accent")).toBe("");
-		expect(root.style.getPropertyValue("--user-accent")).toBe("");
-	});
-
-	it("labels the rail and slows motion when asked", async () => {
-		await settle();
-
-		container.querySelector<HTMLButtonElement>('button[aria-label="Rail labels"]')?.click();
-		container.querySelector<HTMLButtonElement>('button[aria-label="Reduce motion"]')?.click();
-		await settle();
-		expect(document.documentElement.getAttribute("data-rail-labels")).toBe("on");
-		expect(document.documentElement.getAttribute("data-motion")).toBe("reduced");
-	});
-
-	it("switches to the dark theme", async () => {
-		await settle();
-
 		const dark = [...container.querySelectorAll("button")].find(
 			(button) => button.textContent === "Dark",
 		);
 		expect(dark).toBeDefined();
 		dark?.click();
 		await settle();
-
 		expect(document.documentElement.classList.contains("dark")).toBe(true);
+		expect(appearance()).toMatchObject({ hue: 117, density: "compact", uiScale: 1.4 });
 	});
-
-	it("restores the defaults from the page's menu", async () => {
+	it("reduces motion without overwriting the stored scale", async () => {
+		updateAppearance({ uiScale: 1.4 });
+		container.querySelector<HTMLButtonElement>('button[aria-label="Reduce motion"]')?.click();
 		await settle();
-
-		const hue = container.querySelector<HTMLInputElement>('input[aria-label="Hue"]');
-		if (hue) {
-			hue.value = "120";
-			hue.dispatchEvent(new Event("input", { bubbles: true }));
-		}
-		await settle();
-		expect(document.documentElement.style.getPropertyValue("--hue")).toBe("120");
-
-		container.querySelector<HTMLButtonElement>('button[aria-label="Appearance"]')?.click();
-		await settle();
-		[...document.querySelectorAll<HTMLButtonElement>("button")]
-			.find((button) => button.textContent?.trim() === "Restore defaults")
-			?.click();
-		await settle();
-
-		expect(document.documentElement.style.getPropertyValue("--hue")).toBe("240");
+		expect(document.documentElement.getAttribute("data-motion")).toBe("reduced");
+		expect(appearance().uiScale).toBe(1.4);
 	});
 });

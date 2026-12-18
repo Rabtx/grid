@@ -3,6 +3,7 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import { onRunnerRecovered, runnerUp } from "@/lib/runner-health";
+import { workspaceHref } from "@/lib/active-workspace";
 import { accountStorage } from "@/lib/account-storage";
 import { now } from "@/lib/clock";
 import { shortcutHint, useCommand } from "@/lib/keybindings";
@@ -36,6 +37,7 @@ import {
 	Stack,
 	Suggestions,
 	Text,
+	TextLink,
 	ToolIcon,
 	UserIcon,
 } from "@/kit";
@@ -65,6 +67,7 @@ import type { ChatProvider, ChatSession, Role, RoleDraft } from "../types/chat.t
 
 import { NoMachine } from "./no-machine";
 
+import { ThreadSetting } from "./thread-setting";
 import { GitControl, type WorkPlace } from "./git-control";
 import { Composer, type ComposerControl } from "./composer";
 import { Conversation, queueFirstMessage } from "./conversation";
@@ -175,6 +178,8 @@ export function ChatScreen(): JSX.Element {
 	// The machine this project runs on (its folder's): its agents, threads and sockets are there.
 	const scope = () => scopeFor(placementsStore.environmentOf(project()));
 	const providers = () => providersStore.providers(scope());
+	// Preserve the draft and any open sheet when just one runner endpoint fails.
+	const canCompose = () => runnerUp() || scope() !== "" || providers().length > 0;
 	const sessions = () => threadsStore.threads(project() ?? "");
 	// `tabsNow` is read at once by the commands; the signal (written in batches) draws the strip.
 	let tabsNow: TabState = { ids: [], pinned: [] };
@@ -430,8 +435,14 @@ export function ChatScreen(): JSX.Element {
 				when={activeId()}
 				keyed
 				fallback={
-					<Show when={runnerUp() || scope() !== ""} fallback={<NoMachine />}>
+					<Show when={canCompose()} fallback={<NoMachine />}>
 						<NewChat
+							providersLoaded={providersStore.loaded(scope())}
+							providerError={providersStore.error(scope())}
+							onRetryProviders={() => {
+								const token = auth.token();
+								if (token) void providersStore.reload(token, scope());
+							}}
 							project={project()}
 							projectName={projectName()}
 							providers={providers()}
@@ -471,6 +482,9 @@ function NewChat(props: {
 	project: string | null;
 	projectName: string;
 	providers: ChatProvider[];
+	providersLoaded: boolean;
+	providerError: string | null;
+	onRetryProviders: () => void;
 	/** The project's folder on this machine: where the agent works. */
 	folder: string | undefined;
 	onChooseFolder: () => void;
@@ -940,6 +954,41 @@ function NewChat(props: {
 							<p class="text-fg-muted">What should we build?</p>
 						</div>
 					</Show>
+					<Show
+						when={
+							props.project && props.folder && !props.providerError && props.providers.length === 0
+						}
+					>
+						<Show
+							when={props.providersLoaded}
+							fallback={<output class="text-body text-fg-muted">Loading agents and models…</output>}
+						>
+							<Alert
+								tone="accent"
+								title="No agents on this machine"
+								action={
+									<TextLink href={workspaceHref("/settings/agents")}>Agent settings</TextLink>
+								}
+							>
+								Connect an agent to start a thread. Your draft stays here.
+							</Alert>
+						</Show>
+					</Show>
+					<Show when={props.providerError}>
+						<Alert
+							tone="warning"
+							title="Could not refresh the agent list"
+							action={
+								<Button variant="secondary" size="sm" onClick={props.onRetryProviders}>
+									Retry
+								</Button>
+							}
+						>
+							{props.providers.length
+								? "Showing saved agents and models."
+								: "Reconnect to the project machine and try again."}
+						</Alert>
+					</Show>
 					<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 					<Show when={!props.folder && props.project}>
 						<Alert
@@ -996,57 +1045,63 @@ function NewChat(props: {
 							dock={
 								<Row wrap gap={1.5} class="w-full min-w-0">
 									<Show when={props.folder && props.project}>
-										<GitControl
-											folder={props.folder ?? ""}
-											scope={placementsStore.scopeOf(props.project)}
-											place={place()}
-											onPlace={setPlace}
-										/>
+										<ThreadSetting label="Branch">
+											<GitControl
+												folder={props.folder ?? ""}
+												scope={placementsStore.scopeOf(props.project)}
+												place={place()}
+												onPlace={setPlace}
+											/>
+										</ThreadSetting>
 									</Show>
 									<Show when={chosen()}>
 										{(provider) => (
 											<>
 												<Show when={rolesStore.loaded(roleScope())}>
 													<RoleChipGroup>
-														<RoleMenu
-															roles={roles()}
-															usable={offered}
-															providers={props.providers}
-															value={role()?.id ?? null}
-															onPick={pickRole}
-															onNew={() => setEditing({ role: null })}
-															onEdit={(target) => setEditing({ role: target })}
-														/>
+														<ThreadSetting label="Teammate">
+															<RoleMenu
+																roles={roles()}
+																usable={offered}
+																providers={props.providers}
+																value={role()?.id ?? null}
+																onPick={pickRole}
+																onNew={() => setEditing({ role: null })}
+																onEdit={(target) => setEditing({ role: target })}
+															/>
+														</ThreadSetting>
 														<Show when={role()}>
 															{(current) => (
-																<RoleSettings
-																	role={current()}
-																	agents={available()}
-																	agent={provider().id}
-																	onAgent={chooseAgent}
-																	models={models()}
-																	model={model()}
-																	onModel={chooseModel}
-																	efforts={efforts()}
-																	effort={effort()}
-																	onEffort={setPickedEffort}
-																	changed={roleChanged()}
-																	onSave={async () => {
-																		const token = auth.token();
-																		if (!token) throw new Error("Sign in again to save the role");
-																		const saved = await rolesStore.update(
-																			token,
-																			current().id,
-																			roleChanges(),
-																			roleScope(),
-																		);
-																		applyRole(saved);
-																	}}
-																	control={(control) => {
-																		roleSettings = control;
-																	}}
-																	onEdit={() => setEditing({ role: current() })}
-																/>
+																<ThreadSetting label="Teammate settings">
+																	<RoleSettings
+																		role={current()}
+																		agents={available()}
+																		agent={provider().id}
+																		onAgent={chooseAgent}
+																		models={models()}
+																		model={model()}
+																		onModel={chooseModel}
+																		efforts={efforts()}
+																		effort={effort()}
+																		onEffort={setPickedEffort}
+																		changed={roleChanged()}
+																		onSave={async () => {
+																			const token = auth.token();
+																			if (!token) throw new Error("Sign in again to save the role");
+																			const saved = await rolesStore.update(
+																				token,
+																				current().id,
+																				roleChanges(),
+																				roleScope(),
+																			);
+																			applyRole(saved);
+																		}}
+																		control={(control) => {
+																			roleSettings = control;
+																		}}
+																		onEdit={() => setEditing({ role: current() })}
+																	/>
+																</ThreadSetting>
 															)}
 														</Show>
 													</RoleChipGroup>
@@ -1065,56 +1120,63 @@ function NewChat(props: {
 													</button>
 												</Show>
 												<Show when={provider().modes.length > 0}>
-													<ModePicker
-														modes={provider().modes}
-														mode={
-															mode() ??
-															provider().settings?.mode ??
-															provider().defaultMode ??
-															provider().modes[0].id
-														}
-														onMode={setMode}
-														control={(control) => {
-															modePicker = control;
-														}}
-													/>
+													<ThreadSetting label="Permissions">
+														<ModePicker
+															modes={provider().modes}
+															mode={
+																mode() ??
+																provider().settings?.mode ??
+																provider().defaultMode ??
+																provider().modes[0].id
+															}
+															onMode={setMode}
+															control={(control) => {
+																modePicker = control;
+															}}
+														/>
+													</ThreadSetting>
 												</Show>
 												<Show when={accountsStore.accounts(provider().id, accountScope()).length}>
-													<Menu
-														label="Account"
-														title="Run as"
-														trigger={
-															<>
-																<UserIcon size="sm" />
-																<span class="max-w-32 truncate">
-																	{accountsStore.label(accountScope(), account()) ?? "Your sign-in"}
-																</span>
-															</>
-														}
-														triggerClass={DOCK_CHIP}
-														groups={[
-															{
-																label: "Run as",
-																items: [
-																	{
-																		id: "",
-																		label: "Your sign-in",
-																		description: "The machine's own sign-in",
-																		trailing: account() ? undefined : <CheckIcon size="sm" />,
-																	},
-																	...accountsStore
-																		.accounts(provider().id, accountScope())
-																		.map((item) => ({
-																			id: item.id,
-																			label: item.label,
-																			trailing:
-																				account() === item.id ? <CheckIcon size="sm" /> : undefined,
-																		})),
-																],
-															},
-														]}
-														onSelect={(id) => chooseAccount(provider().id, id || null)}
-													/>
+													<ThreadSetting label="Account">
+														<Menu
+															label="Account"
+															title="Run as"
+															trigger={
+																<>
+																	<UserIcon size="sm" />
+																	<span class="max-w-32 truncate">
+																		{accountsStore.label(accountScope(), account()) ??
+																			"Your sign-in"}
+																	</span>
+																</>
+															}
+															triggerClass={DOCK_CHIP}
+															groups={[
+																{
+																	label: "Run as",
+																	items: [
+																		{
+																			id: "",
+																			label: "Your sign-in",
+																			description: "The machine's own sign-in",
+																			trailing: account() ? undefined : <CheckIcon size="sm" />,
+																		},
+																		...accountsStore
+																			.accounts(provider().id, accountScope())
+																			.map((item) => ({
+																				id: item.id,
+																				label: item.label,
+																				trailing:
+																					account() === item.id ? (
+																						<CheckIcon size="sm" />
+																					) : undefined,
+																			})),
+																	],
+																},
+															]}
+															onSelect={(id) => chooseAccount(provider().id, id || null)}
+														/>
+													</ThreadSetting>
 												</Show>
 											</>
 										)}

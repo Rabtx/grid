@@ -11,9 +11,9 @@ import {
 	DotLine,
 	MainAside,
 	SectionCard,
-	Skeleton,
 	Text,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { now as clockNow } from "@/lib/clock";
 import { useAuth } from "@/modules/auth";
 import {
@@ -133,7 +133,7 @@ export function HomeScreen(): JSX.Element {
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
 			<ShellSlot name="crumb">Today</ShellSlot>
 
-			<div class="phone-workday flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
+			<div class="phone-workday phone-today flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav
 					current="today"
 					today={needCount() === null ? undefined : summary(needCount(), 0)}
@@ -175,7 +175,10 @@ export function HomeScreen(): JSX.Element {
 									</Button>
 								}
 							>
-								<Show when={inboxStore.loaded()} fallback={<RowsSkeleton count={2} />}>
+								<Show
+									when={inboxStore.loaded()}
+									fallback={<RowsSkeleton label="Loading updates…" />}
+								>
 									<Show when={inboxStore.error()}>
 										{(reason) => (
 											<div class="p-4">
@@ -242,7 +245,7 @@ export function HomeScreen(): JSX.Element {
 									</Button>
 								}
 							>
-								<Loading fallback={<RowsSkeleton count={3} />}>
+								<Loading fallback={<RowsSkeleton label="Loading active work…" />}>
 									<Errored
 										fallback={(error, reset) => (
 											<div class="p-4">
@@ -310,7 +313,10 @@ export function HomeScreen(): JSX.Element {
 					aside={
 						<>
 							<SectionCard title="While you were away">
-								<Show when={inboxStore.loaded()} fallback={<RowsSkeleton count={2} />}>
+								<Show
+									when={inboxStore.loaded()}
+									fallback={<RowsSkeleton label="Loading updates…" />}
+								>
 									<Show
 										when={away().length > 0}
 										fallback={<Quiet>Nothing happened since yesterday.</Quiet>}
@@ -339,7 +345,7 @@ export function HomeScreen(): JSX.Element {
 									</Button>
 								}
 							>
-								<Loading fallback={<RowsSkeleton count={2} />}>
+								<Loading fallback={<RowsSkeleton label="Loading updates…" />}>
 									<Errored fallback={() => <Quiet>Automations did not load.</Quiet>}>
 										<Show
 											when={automations().failed === null}
@@ -428,10 +434,10 @@ function Quiet(props: { children: JSX.Element }): JSX.Element {
 	);
 }
 
-function RowsSkeleton(props: { count: number }): JSX.Element {
+function RowsSkeleton(props: { label: string }): JSX.Element {
 	return (
-		<div class="flex flex-col gap-2 px-4.5 pt-1 pb-4">
-			<For each={Array.from({ length: props.count })}>{() => <Skeleton class="h-10" />}</For>
+		<div class="phone-home-state px-4.5 pb-3">
+			<ScreenState kind="loading" title={props.label} variant="compact" />
 		</div>
 	);
 }

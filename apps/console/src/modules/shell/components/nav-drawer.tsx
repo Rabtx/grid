@@ -25,7 +25,7 @@ import { threadsStore } from "@/modules/chat/stores/threads";
 import { placementsStore } from "@/modules/environments";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
-import { useTerminalAccess } from "@/modules/workspaces";
+import { useTerminalAccess, useWorkspaces } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
 
@@ -110,6 +110,7 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 		phoneTools(terminals()).filter(
 			(tool) => shell.phonePins.items().includes(tool.match) && tool.match !== "/inbox",
 		);
+	const workspaces = useWorkspaces();
 	const [page, setPage] = createSignal<"navigation" | "projects" | "panel">("navigation");
 	const close = () => {
 		shell.setDrawerOpen(false);
@@ -135,7 +136,19 @@ export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 								</Button>
 							}
 						>
-							<AccountMenu avatar />
+							<div class="phone-drawer-identity flex min-w-0 items-center gap-3">
+								<AccountMenu avatar showShortcuts />
+								<Show when={workspaces.current()?.name}>
+									{(name) => (
+										<div class="min-w-0">
+											<p class="text-caption text-fg-muted">Workspace</p>
+											<p class="truncate font-medium" title={name()}>
+												{name()}
+											</p>
+										</div>
+									)}
+								</Show>
+							</div>
 						</Show>
 						<button type="button" class="phone-tool" aria-label="Close navigation" onClick={close}>
 							<CloseIcon size="lg" />

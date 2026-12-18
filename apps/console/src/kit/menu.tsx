@@ -226,7 +226,7 @@ export function Menu(props: {
 }): JSX.Element {
 	return (
 		<Popover
-			title={props.title}
+			title={props.title ?? props.label}
 			control={props.control}
 			pointerOnly={props.pointerOnly}
 			label={props.label}

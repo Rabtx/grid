@@ -10,14 +10,17 @@ import {
 	SearchInput,
 	SettingsGroup,
 	SettingsLinkRow,
+	SettingsProfileLink,
 	StatusDot,
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { runnerUp } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
+import { useWorkspaces } from "@/modules/workspaces";
 import { ShellSlot, useShell } from "@/modules/shell";
 
 import { SETTINGS_SECTIONS, type SettingsHref } from "../lib/pages";
+import "@/kit/settings-surface.css";
 import { accountService } from "../services/account.service";
 
 import { settingsIcon } from "./settings-sidebar";
@@ -29,6 +32,7 @@ import { settingsIcon } from "./settings-sidebar";
  */
 export function SettingsRoute(): JSX.Element {
 	const shell = useShell();
+	const workspaces = useWorkspaces();
 	const navigate = useNavigate();
 
 	onSettled(() => {
@@ -37,6 +41,9 @@ export function SettingsRoute(): JSX.Element {
 
 	return (
 		<Show when={!shell.desktop()}>
+			<ShellSlot name="heading">
+				<span class="text-body-lg text-fg-muted">{workspaces.current()?.name ?? "Workspace"}</span>
+			</ShellSlot>
 			{/* No new thread here: the phone bar keeps that action for screens you work in. */}
 			<ShellSlot name="trailing">
 				{/* As wide as the menu button, so the title stays in the middle. */}
@@ -72,6 +79,7 @@ function PhoneSettings(): JSX.Element {
 		SETTINGS_SECTIONS.map((section) => ({
 			label: section.label,
 			pages: section.pages.filter((page) => {
+				if (!terms().length && page.href === "/settings/profile") return false;
 				const text = `${section.label} ${page.label} ${page.description}`.toLowerCase();
 				return terms().every((term) => text.includes(term));
 			}),
@@ -90,7 +98,11 @@ function PhoneSettings(): JSX.Element {
 		) : undefined;
 
 	return (
-		<div class="phone-settings-index mx-auto flex w-full max-w-180 flex-col gap-5">
+		<div class="settings-directory phone-settings-index mx-auto flex w-full max-w-180 flex-col gap-5">
+			<header class="settings-intro">
+				<h1>Settings</h1>
+				<p>Your account, workspace and agents.</p>
+			</header>
 			<SearchInput
 				aria-label="Search settings"
 				placeholder="Search settings"
@@ -100,14 +112,12 @@ function PhoneSettings(): JSX.Element {
 				class="phone-tool-search [&_input]:phone-plate [&_input]:phone-pill [&_input]:h-12"
 			/>
 			<Show when={!terms().length}>
-				<SettingsGroup title="Account">
-					<SettingsLinkRow
-						label={name()}
-						description={auth.user()?.email}
-						mark={<Avatar name={name()} src={me()?.photo ?? null} size="lg" />}
-						href={workspaceHref("/settings/profile")}
-					/>
-				</SettingsGroup>
+				<SettingsProfileLink
+					name={name()}
+					meta={auth.user()?.email ? `Profile · ${auth.user()?.email}` : "View your profile"}
+					mark={<Avatar name={name()} src={me()?.photo ?? null} size="lg" />}
+					href={workspaceHref("/settings/profile")}
+				/>
 			</Show>
 			<Show when={!matches().length}>
 				<EmptyState

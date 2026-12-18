@@ -95,6 +95,7 @@ import { agentCommands, availableCommands, type SlashCommand } from "../lib/slas
 
 import { Composer } from "./composer";
 import { CrewSettingsDialog } from "./crew-settings";
+import { ThreadSetting } from "./thread-setting";
 import { GitControl } from "./git-control";
 import { ModelPicker, ModePicker } from "./pickers";
 import { ThreadDetails, ThreadDetailsButton, type ThreadDetailsData } from "./thread-details";
@@ -1151,7 +1152,7 @@ export function Conversation(props: {
 					</Show>
 					<Show when={crew()}>
 						{(current) => (
-							<div class="mb-2">
+							<div class="chat-crew-panel mb-2">
 								<CrewPanel
 									name={current().name}
 									parallel={current().parallel}
@@ -1327,26 +1328,32 @@ export function Conversation(props: {
 							<>
 								<Row wrap gap={1.5} class="w-full min-w-0">
 									<Show when={!embedded && !shell.desktop()}>
-										<WorkspaceToggle thread={props.id} />
+										<ThreadSetting label="Workspace">
+											<WorkspaceToggle thread={props.id} />
+										</ThreadSetting>
 									</Show>
 									<Show when={place()}>
 										{(current) => (
-											<GitControl
-												folder={current().cwd}
-												scope={placementsStore.scopeOf(current().project)}
-												inWorktree={Boolean(current().worktree)}
-											/>
+											<ThreadSetting label="Branch">
+												<GitControl
+													folder={current().cwd}
+													scope={placementsStore.scopeOf(current().project)}
+													inWorktree={Boolean(current().worktree)}
+												/>
+											</ThreadSetting>
 										)}
 									</Show>
 									<Show when={modes().length > 0}>
-										<ModePicker
-											modes={modes()}
-											mode={mode()}
-											onMode={(next) => socket?.send({ t: "configure", mode: next })}
-											control={(control) => {
-												modePicker = control;
-											}}
-										/>
+										<ThreadSetting label="Permissions">
+											<ModePicker
+												modes={modes()}
+												mode={mode()}
+												onMode={(next) => socket?.send({ t: "configure", mode: next })}
+												control={(control) => {
+													modePicker = control;
+												}}
+											/>
+										</ThreadSetting>
 									</Show>
 									{/* On phones the context sits in the header's pill instead. */}
 									<Show when={shell.desktop() || embedded}>

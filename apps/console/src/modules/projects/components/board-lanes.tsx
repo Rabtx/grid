@@ -65,6 +65,7 @@ export function BoardLanes(props: {
 	lanes: BoardLane[];
 	hideEmptyOnPhone?: boolean;
 	onActiveChange: (laneId: string) => void;
+	onGesture: () => void;
 	/** Ask for a new status (the "Add status" column) or a new name for one. */
 	onAddStatus?: () => void;
 	onRenameStatus?: (state: WorkflowState) => void;
@@ -238,7 +239,11 @@ export function BoardLanes(props: {
 	onSettled(() => {
 		observer = new IntersectionObserver(
 			(entries) => {
-				const visible = entries.find((entry) => entry.isIntersecting);
+				// Falling below the threshold still reports isIntersecting. Only a
+				// mostly visible lane should replace the current URL selection.
+				const visible = entries.find(
+					(entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6,
+				);
 				const lane = visible?.target.getAttribute("data-lane");
 				if (lane) props.onActiveChange(lane);
 			},
@@ -271,6 +276,7 @@ export function BoardLanes(props: {
 				)}
 			</Show>
 			<LaneStrip
+				onGesture={props.onGesture}
 				ref={(el) => {
 					scroller = el;
 				}}

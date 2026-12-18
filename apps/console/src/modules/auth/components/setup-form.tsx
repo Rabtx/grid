@@ -126,6 +126,24 @@ export function SetupForm(): JSX.Element {
 			fallback={<Splash message="Opening setup…" />}
 		>
 			<AuthCard>
+				<Show when={Boolean(code()) || signedIn()}>
+					<nav class="entry-progress" aria-label="Setup progress">
+						<For each={["account", "workspace", "machine", "agent"] as const}>
+							{(stage, index) => (
+								<span aria-current={step() === stage ? "step" : undefined}>
+									<span class="sr-only">{index() + 1}. </span>
+									{stage === "account"
+										? "Account"
+										: stage === "workspace"
+											? "Workspace"
+											: stage === "machine"
+												? "Machine"
+												: "Agent"}
+								</span>
+							)}
+						</For>
+					</nav>
+				</Show>
 				<Show when={step() === "account"}>
 					<Show
 						when={code()}

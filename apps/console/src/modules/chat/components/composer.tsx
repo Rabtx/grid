@@ -215,6 +215,12 @@ export function Composer(props: {
 	const dockContent = createMemo(() => props.dock);
 	const settingsId = createUniqueId();
 	let settingsHeading: HTMLElement | undefined;
+	let settingsPanel: HTMLElement | undefined;
+	function dismissSettings(): void {
+		settingsPanel?.hidePopover?.();
+		setSettingsOpen(false);
+		form?.querySelector<HTMLButtonElement>(".writing-add")?.focus({ preventScroll: true });
+	}
 	const hasMessage = () => Boolean(draft().trim() || files().length || projectFiles().length);
 	const hasSendKey = () =>
 		typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
@@ -556,7 +562,11 @@ export function Composer(props: {
 			triggerCommand();
 		} else if (id === "settings") {
 			setSettingsOpen(true);
-			requestAnimationFrame(() => settingsHeading?.focus({ preventScroll: true }));
+			requestAnimationFrame(() => {
+				if (!props.phone || !settingsPanel?.isConnected || !untrack(settingsOpen)) return;
+				settingsPanel.showPopover?.();
+				settingsHeading?.focus({ preventScroll: true });
+			});
 		} else if (id === "dictate") {
 			void dictation.toggle(voiceTarget);
 		} else if (id === "crew") {
@@ -1051,6 +1061,17 @@ export function Composer(props: {
 							{(content) => (
 								<section
 									class="writing-settings min-w-0"
+									ref={(el) => {
+										settingsPanel = el;
+									}}
+									popover={props.phone ? "auto" : undefined}
+									onToggle={(event) => {
+										if (!props.phone || event.currentTarget.matches(":popover-open")) return;
+										setSettingsOpen(false);
+										form
+											?.querySelector<HTMLButtonElement>(".writing-add")
+											?.focus({ preventScroll: true });
+									}}
 									data-open={settingsOpen() ? "" : undefined}
 									aria-label="Thread settings"
 								>
@@ -1068,12 +1089,7 @@ export function Composer(props: {
 											type="button"
 											class="focus-ring writing-close"
 											aria-label="Close thread settings"
-											onClick={() => {
-												setSettingsOpen(false);
-												form
-													?.querySelector<HTMLButtonElement>(".writing-add")
-													?.focus({ preventScroll: true });
-											}}
+											onClick={dismissSettings}
 										>
 											<CloseIcon size="md" />
 										</button>

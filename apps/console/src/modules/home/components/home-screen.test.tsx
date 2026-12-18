@@ -284,12 +284,14 @@ describe("HomeScreen", () => {
 		expect(rowTitles("Agents' plan for today")).toEqual(["Task 4"]);
 	});
 
-	it("shows placeholders while the boards load, and says nothing about them yet", async () => {
+	it("names the region still loading and does not claim work is empty", async () => {
 		serve({ hold: true });
 		mount();
 		await settle();
 
-		expect(section("Agents' plan for today")?.querySelectorAll(".kit-shimmer").length).toBe(3);
+		expect(section("Agents' plan for today")?.querySelector('[role="status"]')?.textContent).toBe(
+			"Loading active work…",
+		);
 		expect(rowTitles("Agents' plan for today")).toEqual([]);
 		expect(container.textContent).not.toContain("No work in flight.");
 		expect(container.textContent).not.toContain("tasks moving");

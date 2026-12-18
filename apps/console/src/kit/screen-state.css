@@ -1,0 +1,38 @@
+/* One content region, not a toast, blocking spinner, or a second card inside a card. */
+.screen-state { min-inline-size: 0; padding: 1rem 0; overflow-wrap: anywhere; }
+.screen-state-copy { display: flex; align-items: flex-start; gap: .625rem; }
+.screen-state-title { color: var(--kit-fg); font-size: 1rem; font-weight: 560; line-height: 1.35; }
+.screen-state-description { margin-block-start: .25rem; max-inline-size: 53ch; color: var(--kit-fg-muted); font-size: .875rem; line-height: 1.45; }
+.screen-state[data-variant="compact"] { padding-block: .625rem; }
+.screen-state[data-variant="compact"] .screen-state-title { font-size: .9375rem; }
+.screen-state-warning { display: inline-flex; flex: none; align-items: center; min-block-size: 1.35rem; color: var(--signal-warning); }
+.screen-state-action { display: flex; flex-wrap: wrap; margin-block-start: .625rem; }
+.screen-state[data-kind="loading"] .screen-state-title { color: var(--kit-fg-muted); font-weight: 450; }
+.screen-state-shape { margin-block-start: .5rem; max-inline-size: 40rem; }
+.screen-state-shape > span { display: block; position: relative; min-block-size: 3.6rem; padding: .9rem 0; border-block-end: 1px solid var(--kit-line); }
+.screen-state-shape > span:last-child { border: 0; }
+.screen-state-shape > span::before, .screen-state-shape > span::after { content: ""; display: block; inline-size: 47%; block-size: .48rem; border-radius: 10px; background: color-mix(in srgb, var(--kit-fg-muted) 15%, transparent); }
+.screen-state-shape > span::after { margin-block-start: .45rem; inline-size: 69%; block-size: .35rem; opacity: .65; }
+.screen-state-shape > span:nth-child(2)::before { inline-size: 59%; }
+.screen-state-shape > span:nth-child(3)::after { inline-size: 52%; }
+.screen-state[data-variant="detail"] .screen-state-shape { max-inline-size: 35rem; padding-block: .75rem; }
+.screen-state[data-variant="detail"] .screen-state-shape > span { padding: 0; min-block-size: 1.15rem; border: 0; }
+.screen-state[data-variant="detail"] .screen-state-shape > span::after { display: none; }
+.screen-state[data-variant="detail"] .screen-state-shape > span::before { inline-size: 95%; }
+.screen-state[data-variant="detail"] .screen-state-shape > span:nth-child(2)::before { inline-size: 85%; }
+.screen-state[data-variant="detail"] .screen-state-shape > span:last-child::before { inline-size: 64%; }
+@media (width < 64rem) {
+  .screen-state-title { color: var(--phone-fg-primary, var(--kit-fg)); }
+  .screen-state-description, .screen-state[data-kind="loading"] .screen-state-title { color: var(--phone-fg-muted, var(--kit-fg-muted)); }
+  .screen-state-action :is(button,a) { min-block-size: 44px; }
+}
+@media (forced-colors: active) { .screen-state-shape > span::before, .screen-state-shape > span::after { background: GrayText; opacity: .6; } }
+
+.screen-arrival { box-sizing: border-box; inline-size: 100%; max-inline-size: 62rem; margin-inline: auto; padding: 1rem var(--phone-gutter,1rem) 1.5rem; }
+.screen-arrival > h2 { font-size: 1.5rem; font-weight: 580; line-height: 1.16; letter-spacing: -.023em; color: var(--phone-fg-primary, var(--kit-fg)); }
+.screen-arrival > .screen-state { padding-block-start: .625rem; }
+/* No timer in the navigation path: only fade the decorative placeholder on a cold fetch. */
+@media (prefers-reduced-motion:no-preference) {
+	:root:not([data-motion="reduced"]) .screen-arrival .screen-state-shape { animation: screen-state-arrive .14s ease-out .12s backwards; }
+}
+@keyframes screen-state-arrive { from { opacity: 0; } to { opacity: 1; } }

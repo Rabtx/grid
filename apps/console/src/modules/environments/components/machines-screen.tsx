@@ -182,8 +182,8 @@ export function MachinesScreen(): JSX.Element {
 				}
 			>
 				{(current) => (
-					<section class="flex flex-col gap-2 md:gap-3">
-						<h2 class="font-medium text-body-lg text-fg max-md:hidden">This machine</h2>
+					<section class="phone-settings-section flex flex-col gap-2 md:gap-3">
+						<h2 class="phone-section-title font-medium text-body-lg text-fg">This machine</h2>
 						<MachineCard
 							icon={<LaptopIcon />}
 							name={current().info.hostname}

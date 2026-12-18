@@ -4,6 +4,7 @@ import { createEffect, createSignal, For, Show } from "solid-js";
 import {
 	Alert,
 	Avatar,
+	Badge,
 	Button,
 	ConfirmDialog,
 	Dialog,
@@ -224,14 +225,9 @@ export function RolesScreen(): JSX.Element {
 	const roleRow = (ref: RoleRef) => (
 		<SettingsLinkRow
 			label={nameOf(ref)}
-			description={shell.desktop() ? hintOf(ref) || undefined : undefined}
-			value={
-				members()
-					? shell.desktop()
-						? peopleCount(holders(ref).length)
-						: String(holders(ref).length)
-					: ""
-			}
+			description={hintOf(ref) || undefined}
+			selected={shell.desktop() ? undefined : chosen() === keyOf(ref)}
+			value={members() ? peopleCount(holders(ref).length) : ""}
 			onClick={() => (shell.desktop() ? setOpened(ref) : setChosen(keyOf(ref)))}
 		/>
 	);
@@ -287,7 +283,16 @@ export function RolesScreen(): JSX.Element {
 				fallback={
 					<Show when={chosenRef()}>
 						{(ref) => (
-							<SettingsGroup title={`${nameOf(ref())} can`}>
+							<SettingsGroup
+								title={`${nameOf(ref())} can`}
+								description={
+									editable(ref())
+										? "Changes apply to everyone with this role."
+										: ref().kind === "built-in" && ref().role === "owner"
+											? "Owner permissions cannot be changed."
+											: "Only workspace admins can change these permissions."
+								}
+							>
 								<For each={PERMISSIONS}>
 									{(permission) => (
 										<SettingsRow inline label={permission.label}>
@@ -300,6 +305,11 @@ export function RolesScreen(): JSX.Element {
 										</SettingsRow>
 									)}
 								</For>
+								<SettingsRow inline label="Billing and delete workspace">
+									<Badge>
+										{ref().kind === "built-in" && ref().role === "owner" ? "Allowed" : "Owner only"}
+									</Badge>
+								</SettingsRow>
 							</SettingsGroup>
 						)}
 					</Show>

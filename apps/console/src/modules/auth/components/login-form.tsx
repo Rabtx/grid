@@ -169,7 +169,7 @@ export function LoginForm(): JSX.Element {
 			<Show when={step() === "email"}>
 				<form class="flex flex-col gap-6" onSubmit={toPassword}>
 					<AuthHead mark title="Sign in to Grid">
-						Welcome back. Your agents kept working.
+						Use your workspace account to continue.
 					</AuthHead>
 					<Field label="Email" pill>
 						{(id) => (

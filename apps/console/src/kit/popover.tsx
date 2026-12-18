@@ -10,15 +10,16 @@ import {
 
 import type { MenuPoint } from "./context-menu";
 import { CloseIcon } from "./icons";
+import "./mobile-sheet.css";
 
 export type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
 
 /**
  * Every sheet's and dialog's close: round and filled like the phone header's buttons, the glyph in
- * full ink. 40px on touch, 32px with a mouse.
+ * full ink. Its physical target grows to at least 44px on a phone.
  */
 export const SHEET_CLOSE =
-	"focus-ring grid size-10 shrink-0 place-items-center rounded-tile bg-fill-strong text-fg transition-colors duration-fast hover:bg-selection [&_svg]:size-5 pointer-fine:size-8 pointer-fine:[&_svg]:size-4";
+	"grid-sheet-close focus-ring grid size-10 shrink-0 place-items-center rounded-tile bg-fill-strong text-fg transition-colors duration-fast hover:bg-selection [&_svg]:size-5 pointer-fine:size-8 pointer-fine:[&_svg]:size-4";
 
 /** Open or close a popover from code: under its trigger, or at a point (right-click, long press). */
 export type PopoverControl = { open: (point?: MenuPoint) => void; close: () => void };
@@ -171,6 +172,7 @@ export function Popover(props: {
 					panel = el;
 				}}
 				popover="auto"
+				data-grid-sheet="popover"
 				onToggle={(event) => {
 					const isOpen = (event.currentTarget as HTMLElement).matches(":popover-open");
 					setOpen(isOpen);
@@ -195,10 +197,10 @@ export function Popover(props: {
 			>
 				<div
 					aria-hidden="true"
-					class="mx-auto mt-2 mb-1 h-1 w-9 rounded-full bg-fill-strong md:hidden"
+					class="grid-sheet-grip mx-auto mt-2 mb-1 h-1 w-9 rounded-full bg-fill-strong md:hidden"
 				/>
 				<Show when={props.title && open()}>
-					<div class="flex items-center justify-between gap-3 px-4 pt-1 pb-2 md:hidden">
+					<div class="grid-sheet-head flex items-center justify-between gap-3 px-4 pt-1 pb-2 md:hidden">
 						<h2 class="font-medium text-body-lg text-fg">{props.title}</h2>
 						<button
 							type="button"

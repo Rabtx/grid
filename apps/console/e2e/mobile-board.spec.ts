@@ -111,7 +111,23 @@ test("a phone can correct a search, create and assign a task, and move it withou
 		});
 	});
 
-	await page.goto("/studio/board/demo");
+	// A late initial intersection is not a gesture and must not erase a shared
+	// link. Check the actual card is onscreen, not only the location string.
+	await page.goto("/studio/board/demo?lane=review");
+	const lanes = page.getByRole("navigation", { name: "Board lanes" });
+	await expect(lanes.getByRole("button", { name: /In review/ })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(page.getByRole("link", { name: /TASK-2 Fix an unrelated route/ })).toBeInViewport();
+	await page.reload();
+	await expect(lanes.getByRole("button", { name: /In review/ })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	await expect(page.getByRole("link", { name: /TASK-2 Fix an unrelated route/ })).toBeInViewport();
+	await lanes.getByRole("button", { name: /Backlog/ }).tap();
+	await expect(page).toHaveURL(/lane=backlog/);
 	const search = page.getByRole("searchbox", { name: "Search tasks" });
 	await search.fill("nowhere");
 	await expect(page.getByText("No tasks match these filters")).toBeVisible();

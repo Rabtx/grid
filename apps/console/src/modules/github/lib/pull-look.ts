@@ -183,7 +183,7 @@ type CodeLine = Exclude<DiffLine, { kind: "hunk" }>;
  * does: within a run of removals then additions, each pair whose words match becomes context.
  */
 export function hideWhitespace(lines: readonly DiffLine[]): DiffLine[] {
-	const squash = (text: string | undefined) => (text ?? "").replace(/\s+/g, "");
+	const squash = (text: string) => text.replace(/\s+/g, "");
 	const out: DiffLine[] = [];
 	let index = 0;
 	while (index < lines.length) {
@@ -205,7 +205,11 @@ export function hideWhitespace(lines: readonly DiffLine[]): DiffLine[] {
 		for (let at = 0; at < Math.max(dels.length, adds.length); at++) {
 			const del = dels[at];
 			const add = adds[at];
-			if (del && add && squash(del.text) === squash(add.text)) {
+			if (
+				del?.text !== undefined &&
+				add?.text !== undefined &&
+				squash(del.text) === squash(add.text)
+			) {
 				same.push({ kind: "context", old: del.old, new: add.new, text: add.text, html: add.html });
 			} else {
 				if (del) keptDels.push(del);

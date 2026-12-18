@@ -3,6 +3,7 @@ import { createEffect, Show, untrack } from "solid-js";
 
 import { CloseIcon } from "./icons";
 import { SHEET_CLOSE } from "./popover";
+import "./mobile-sheet.css";
 
 import { attachSwipe } from "./sheet-gestures";
 
@@ -69,6 +70,7 @@ export function Dialog(props: {
 				);
 			}}
 			aria-label={props.title}
+			data-grid-sheet={kind()}
 			// Untracked: closing it from the effect above fires this synchronously.
 			onClose={() => untrack(() => props.onClose())}
 			onClick={(event) => {
@@ -80,11 +82,11 @@ export function Dialog(props: {
 			<Show when={kind() !== "sidebar"}>
 				<div
 					aria-hidden="true"
-					class="pointer-events-none mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-fill-strong md:hidden"
+					class="grid-sheet-grip pointer-events-none mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-fill-strong md:hidden"
 				/>
 			</Show>
 			<Show when={!props.bare}>
-				<header class="flex shrink-0 items-start gap-3 px-5 pt-4 pb-3 md:pt-5">
+				<header class="grid-sheet-head flex shrink-0 items-start gap-3 px-5 pt-4 pb-3 md:pt-5">
 					<div class="min-w-0 flex-1">
 						<h2 class="font-medium text-fg text-heading">{props.title}</h2>
 						<Show when={props.description}>
@@ -103,7 +105,7 @@ export function Dialog(props: {
 			</Show>
 			{/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- Enter in a field submits, as in a form */}
 			<div
-				class={`min-h-0 flex-1 overflow-y-auto ${props.bare ? "" : "px-5 pb-5"}`}
+				class={`grid-sheet-body min-h-0 flex-1 overflow-y-auto ${props.bare ? "" : "px-5 pb-5"}`}
 				onKeyDown={(event) => {
 					const field = event.target as HTMLElement;
 					if (
@@ -121,7 +123,7 @@ export function Dialog(props: {
 				{props.children}
 			</div>
 			<Show when={props.footer}>
-				<footer class="flex shrink-0 flex-col-reverse gap-2 border-line border-t px-5 py-3 md:flex-row md:justify-end">
+				<footer class="grid-sheet-foot flex shrink-0 flex-col-reverse gap-2 border-line border-t px-5 py-3 md:flex-row md:justify-end">
 					{props.footer}
 				</footer>
 			</Show>

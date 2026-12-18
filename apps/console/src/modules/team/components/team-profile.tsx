@@ -99,16 +99,22 @@ export function ProfileDetails(props: {
 		}
 	}
 	return (
-		<div class="flex min-w-0 flex-col gap-2 text-body text-fg-muted [overflow-wrap:anywhere]">
+		<div class="team-profile-notes flex min-w-0 flex-col gap-2 text-body text-fg-muted [overflow-wrap:anywhere]">
 			<Show
 				when={edit() && edit()?.id === props.id}
 				fallback={
 					<>
 						<Show when={props.card?.skills}>
-							<p>{props.card?.skills}</p>
+							<div class="team-fact">
+								<span class="team-fact-label">Expertise</span>
+								<p>{props.card?.skills}</p>
+							</div>
 						</Show>
 						<Show when={props.card?.context}>
-							<p class="whitespace-pre-wrap">{props.card?.context}</p>
+							<div class="team-fact">
+								<span class="team-fact-label">Working notes</span>
+								<p class="whitespace-pre-wrap">{props.card?.context}</p>
+							</div>
 						</Show>
 						<Show when={canEdit()}>
 							<button
@@ -133,7 +139,7 @@ export function ProfileDetails(props: {
 					</>
 				}
 			>
-				<div class="flex min-w-0 flex-col gap-3 lg:surface-card p-3 max-lg:phone-card">
+				<div class="team-profile-form flex min-w-0 flex-col gap-3 lg:surface-card lg:p-3">
 					<Show
 						when={agent()}
 						fallback={

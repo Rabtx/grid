@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { diffRows } from "@/modules/chat/lib/diff";
 
 import type { DiffLine } from "@/kit";
 
@@ -118,5 +119,39 @@ describe("pull look", () => {
 			{ kind: "pair", left: lines[1], right: lines[3] },
 			{ kind: "pair", left: lines[2], right: lines[4] },
 		]);
+	});
+
+	it("keeps a substantive old/new pair and both line numbers when reading a real highlighted patch", () => {
+		const parsed = diffRows({
+			path: "src/navigation.ts",
+			patch: "@@ -5,2 +9,2 @@\n-oldRoute();\n-return result;\n+newRoute();\n+return  result;",
+			added: 2,
+			removed: 2,
+		});
+		const unified = hideWhitespace(parsed);
+		expect(
+			unified.filter((x) => x.kind !== "hunk").map((x) => [x.kind, x.text, x.old, x.new]),
+		).toEqual([
+			["del", "oldRoute();", 5, null],
+			["add", "newRoute();", null, 9],
+			["context", "return  result;", 6, 10],
+		]);
+		const split = splitRows(unified);
+		expect(split[1]).toMatchObject({
+			kind: "pair",
+			left: { text: "oldRoute();", old: 5 },
+			right: { text: "newRoute();", new: 9 },
+		});
+		expect(split[2]).toMatchObject({
+			kind: "pair",
+			left: { kind: "context", old: 6 },
+			right: { kind: "context", new: 10 },
+		});
+		expect(
+			hideWhitespace([
+				{ kind: "del", html: "old" },
+				{ kind: "add", html: "new" },
+			]).map((x) => x.kind),
+		).toEqual(["del", "add"]);
 	});
 });

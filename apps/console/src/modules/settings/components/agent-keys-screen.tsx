@@ -1,8 +1,8 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import {
-	Alert,
 	Badge,
 	Button,
 	ConfirmDialog,
@@ -15,7 +15,6 @@ import {
 	Select,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
 	Stack,
 	Switch,
 	Text,
@@ -188,12 +187,27 @@ export function AgentKeysScreen(): JSX.Element {
 			title="Agent keys"
 			description="Agents outside Grid (Claude Desktop, Cursor, your scripts) use Grid over MCP with a key: they see your threads and, if the key allows, start and steer them."
 			actions={
-				<Button size="sm" onClick={() => setMaking({ ...BLANK })}>
+				<Button variant="primary" size="sm" onClick={() => setMaking({ ...BLANK })}>
 					New key
 				</Button>
 			}
 		>
-			<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
+			<Show when={error()}>
+				{(message) => (
+					<ScreenState
+						kind="error"
+						title={keys() ? "Change was not saved" : "Could not load keys"}
+						description={message()}
+						action={
+							!keys() && (
+								<Button size="sm" onClick={() => void load()}>
+									Try again
+								</Button>
+							)
+						}
+					/>
+				)}
+			</Show>
 			<SettingsGroup title="Grid's MCP endpoint">
 				<SettingsRow
 					label="Address"
@@ -207,10 +221,9 @@ export function AgentKeysScreen(): JSX.Element {
 			<Show
 				when={keys()}
 				fallback={
-					<Stack gap={2}>
-						<Skeleton class="h-14" />
-						<Skeleton class="h-14" />
-					</Stack>
+					<Show when={!error()}>
+						<ScreenState kind="loading" title="Loading agent keys…" />
+					</Show>
 				}
 			>
 				{(loaded) => (

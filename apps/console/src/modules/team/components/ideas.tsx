@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import { useSearchParams } from "@solidjs/router";
 import { createSignal, createMemo, For, onSettled, Show } from "solid-js";
 import {
@@ -5,12 +6,9 @@ import {
 	Badge,
 	Button,
 	ButtonLink,
-	EmptyState,
-	IdeaIcon,
 	Input,
 	PlusIcon,
 	Select,
-	Skeleton,
 	Switch,
 	Tabs,
 	Text,
@@ -32,7 +30,12 @@ export function Ideas(props: { members: Member[] }) {
 	const auth = useAuth(),
 		spaces = useWorkspaces(),
 		projects = useWorkspace();
-	const [params, setParams] = useSearchParams<{ idea?: string; from?: string; machine?: string }>();
+	const [params, setParams] = useSearchParams<{
+		idea?: string;
+		from?: string;
+		machine?: string;
+		tab?: string;
+	}>();
 	const machine = params.machine ?? "";
 	const scope = scopeFor(machine);
 	const me = () => "human:" + auth.user()?.id;
@@ -47,7 +50,10 @@ export function Ideas(props: { members: Member[] }) {
 	const [draft, setDraft] = createSignal<{ source?: TeamMessage; original?: Idea } | null>(null);
 	const [error, setError] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
-	const [tab, setTab] = createSignal<"open" | "published" | "closed">("open");
+	const tab = (): "open" | "published" | "closed" =>
+		params.tab === "published" || params.tab === "closed" ? params.tab : "open";
+	const setTab = (next: "open" | "published" | "closed") =>
+		setParams({ tab: next === "open" ? undefined : next });
 	const [note, setNote] = createSignal("");
 	const [project, setProject] = createSignal("");
 	const [asked, setAsked] = createSignal<string[]>([]);
@@ -178,15 +184,23 @@ export function Ideas(props: { members: Member[] }) {
 	}
 	return (
 		<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-			<div class="mx-auto flex w-full max-w-3xl flex-col gap-5 px-gutter pt-4 pb-12 text-body text-fg-muted [overflow-wrap:anywhere]">
-				<header class="flex flex-wrap items-center justify-between gap-2">
+			<div class="team-ideas mx-auto flex w-full max-w-3xl flex-col gap-5 px-gutter pt-4 pb-12 text-body text-fg-muted [overflow-wrap:anywhere]">
+				<header class="team-page-heading flex flex-wrap items-center justify-between gap-2">
 					<div>
 						<Text as="h1" size="headline" tone="strong" weight="medium">
-							Ideas
+							{draft()
+								? draft()?.original
+									? "Revise idea"
+									: "New idea"
+								: (selected()?.title ?? "Ideas")}
 						</Text>
 						<p class="text-caption text-fg-subtle">
-							{machine ? placementsStore.labelOf(machine) + " · " : ""}Decide together what to build
-							next.
+							{machine ? placementsStore.labelOf(machine) + " · " : ""}
+							{draft()
+								? "Outline the goal, the work and who needs to agree."
+								: selected()
+									? "Team idea"
+									: "Decide together what to build next."}
 						</p>
 					</div>
 					<Show
@@ -205,19 +219,33 @@ export function Ideas(props: { members: Member[] }) {
 					</Show>
 				</header>
 				<Show when={error()}>
-					<Alert title={error()} tone="danger" />
-					<Button
-						size="sm"
-						class="self-start"
-						onClick={() => {
-							setError("");
-							void refresh();
-						}}
-					>
-						Refresh
-					</Button>
+					<ScreenState
+						kind="error"
+						variant="compact"
+						title="Ideas need attention"
+						description={error()}
+						action={
+							<Button
+								size="sm"
+								class="self-start"
+								onClick={() => {
+									setError("");
+									void refresh();
+								}}
+							>
+								Refresh
+							</Button>
+						}
+					/>
 				</Show>
-				<Show when={data()} fallback={<Skeleton class="h-40" />}>
+				<Show
+					when={data()}
+					fallback={
+						<Show when={!error()}>
+							<ScreenState kind="loading" title="Loading ideas" />
+						</Show>
+					}
+				>
 					<Show when={draft()} keyed>
 						{(initial) => (
 							<IdeaForm
@@ -251,8 +279,8 @@ export function Ideas(props: { members: Member[] }) {
 						<Show
 							when={inTab(tab()).length}
 							fallback={
-								<EmptyState
-									icon={<IdeaIcon />}
+								<ScreenState
+									kind="empty"
 									title={
 										tab() === "open"
 											? "No ideas in review"
@@ -268,7 +296,7 @@ export function Ideas(props: { members: Member[] }) {
 								/>
 							}
 						>
-							<div class="divide-y divide-line max-lg:phone-card max-lg:px-3">
+							<div class="team-idea-list divide-y divide-line">
 								<For each={inTab(tab())} keyed={(item) => item.id}>
 									{(item) => (
 										<button
@@ -288,7 +316,7 @@ export function Ideas(props: { members: Member[] }) {
 													<Badge>Your vote</Badge>
 												</Show>
 											</span>
-											<span>{item().summary}</span>
+											<span class="team-idea-summary">{item().summary}</span>
 											<span class="text-caption text-fg-subtle">
 												{name(item().author)} · {item().steps.length} steps ·{" "}
 												{item().reviewers.filter((r) => item().votes[r]?.yes).length}/
@@ -300,7 +328,7 @@ export function Ideas(props: { members: Member[] }) {
 							</div>
 						</Show>
 						<Show when={admin()}>
-							<div class="flex items-center gap-4 border-t border-line py-4 max-lg:phone-card max-lg:p-4">
+							<div class="team-policy flex items-center gap-4 border-t border-line py-4">
 								<div class="min-w-0 flex-1">
 									<h2 class="font-medium text-fg">Agent-only decisions</h2>
 									<p class="text-caption">
@@ -319,15 +347,24 @@ export function Ideas(props: { members: Member[] }) {
 						</Show>
 					</Show>
 					<Show when={!draft() && params.idea}>
-						<Show when={selected()} fallback={<p>This idea is unavailable on this machine.</p>}>
+						<Show
+							when={selected()}
+							fallback={
+								<ScreenState
+									kind="empty"
+									title="This idea is unavailable on this machine."
+									description="Return to All ideas to choose an available proposal."
+								/>
+							}
+						>
 							{(item) => (
 								<>
-									<div class="flex flex-col gap-1">
+									<div class="team-idea-brief flex flex-col gap-1">
 										<span class="text-caption text-fg-subtle">
 											{name(item().author)} · {item().existing ? "Existing project" : "New project"}{" "}
 											· {item().slug}
 										</span>
-										<h2 class="text-headline font-medium text-fg">{item().title}</h2>
+
 										<p class="whitespace-pre-wrap">{item().summary}</p>
 									</div>
 									<section class="flex flex-col gap-2">
@@ -420,7 +457,7 @@ export function Ideas(props: { members: Member[] }) {
 									<Show
 										when={item().state === "open" && !viewer() && item().reviewers.includes(me())}
 									>
-										<div class="flex flex-col gap-3 surface-card p-4">
+										<div class="team-review-panel flex flex-col gap-3 lg:surface-card lg:p-4">
 											<p>
 												Everyone must agree. If you cast the last vote, Grid publishes the roadmap
 												and can start the first auto-start agent on a connected project.

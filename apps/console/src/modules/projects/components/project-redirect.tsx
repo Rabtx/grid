@@ -2,8 +2,9 @@ import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, Loading, Show } from "solid-js";
 
-import { Button, EmptyState, PlusIcon, Text } from "@/kit";
+import { Button, PlusIcon } from "@/kit";
 
+import { ScreenState } from "@/kit/screen-state";
 import { useWorkspace } from "../context/workspace-context";
 
 /**
@@ -38,25 +39,28 @@ export function ProjectRedirect(props: { to: ProjectSection }): JSX.Element {
 	return (
 		<Loading
 			fallback={
-				<Text tone="faint" class="py-12 text-center">
-					Loading projects…
-				</Text>
+				<div class="screen-arrival">
+					<ScreenState kind="loading" title="Loading projects…" />
+				</div>
 			}
 		>
 			<Show when={workspace.projects().length === 0}>
-				<EmptyState
-					title="No projects yet"
-					description="A project is a folder on this machine: its chats, terminals and board live in it."
-					action={
-						<Button
-							variant="primary"
-							icon={<PlusIcon size="sm" />}
-							onClick={() => workspace.setAddProjectOpen(true)}
-						>
-							Add project
-						</Button>
-					}
-				/>
+				<div class="screen-arrival">
+					<ScreenState
+						kind="empty"
+						title="No projects yet"
+						description="A project is a folder on this machine: its chats, terminals and board live in it."
+						action={
+							<Button
+								variant="primary"
+								icon={<PlusIcon size="sm" />}
+								onClick={() => workspace.setAddProjectOpen(true)}
+							>
+								Add project
+							</Button>
+						}
+					/>
+				</div>
 			</Show>
 		</Loading>
 	);
