@@ -2,10 +2,11 @@ import { useNavigate, useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
-import { EmptyState, Spinner, TextLink } from "@/kit";
+import { EmptyState, Skeleton, TextLink } from "@/kit";
 import { useAuth } from "@/modules/auth";
 import { placementsStore } from "@/modules/environments/stores/placements";
 
+import "./mobile-chat.css";
 import { chatService } from "../services/chat.service";
 
 /**
@@ -39,16 +40,26 @@ export function ThreadLink(): JSX.Element {
 	);
 
 	return (
-		<Show when={missing()} fallback={<Spinner />}>
-			<EmptyState
-				title="That thread is not here"
-				description="It was deleted, or it is in a workspace or on a machine you cannot reach."
-				action={
-					<TextLink tone="accent" href="/chat">
-						Go to your threads
-					</TextLink>
+		<main class="chat-thread-link">
+			<Show
+				when={missing()}
+				fallback={
+					<output class="chat-link-status">
+						<Skeleton class="h-5 w-32" />
+						<p>Finding the thread…</p>
+					</output>
 				}
-			/>
-		</Show>
+			>
+				<EmptyState
+					title="That thread is not here"
+					description="It was deleted, or it is in a workspace or on a machine you cannot reach."
+					action={
+						<TextLink tone="accent" href="/chat">
+							Go to your threads
+						</TextLink>
+					}
+				/>
+			</Show>
+		</main>
 	);
 }

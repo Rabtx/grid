@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import {
 	AgentLogo,
-	Alert,
 	Avatar,
 	BackIcon,
 	Button,
@@ -31,10 +30,9 @@ import {
 	PullReviewRow,
 	PullSection,
 	PullStat,
-	Skeleton,
-	Stack,
 	Text,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { renderMarkdown } from "@/modules/chat/lib/markdown";
 import { agentName } from "@/modules/chat/stores/providers";
@@ -95,6 +93,9 @@ export function PullDocument(props: {
 	const [history, setHistory] = createSignal<PullHistory | null>(null);
 	const [review, setReview] = createSignal<PullReview | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
+	const [historyError, setHistoryError] = createSignal(false);
+	const [reviewError, setReviewError] = createSignal(false);
+	let request = 0;
 	const [busy, setBusy] = createSignal(false);
 	const [merging, setMerging] = createSignal<MergeMethod | null>(null);
 	const [fixing, setFixing] = createSignal(false);
@@ -103,8 +104,14 @@ export function PullDocument(props: {
 		const token = auth.token();
 		const { project, number } = props;
 		if (!token) return;
+		const generation = ++request;
 		const still = () =>
-			project === untrack(() => props.project) && number === untrack(() => props.number);
+			generation === request &&
+			token === untrack(auth.token) &&
+			project === untrack(() => props.project) &&
+			number === untrack(() => props.number);
+		setHistoryError(false);
+		setReviewError(false);
 		pullsService.view(token, project, number).then(
 			(next) => {
 				if (!still()) return;
@@ -120,13 +127,17 @@ export function PullDocument(props: {
 			(next) => {
 				if (still()) setHistory(next);
 			},
-			() => undefined,
+			() => {
+				if (still()) setHistoryError(true);
+			},
 		);
 		pullsService.review(token, project, number).then(
 			(next) => {
 				if (still()) setReview(next);
 			},
-			() => undefined,
+			() => {
+				if (still()) setReviewError(true);
+			},
 		);
 	}
 
@@ -217,9 +228,13 @@ export function PullDocument(props: {
 		return shown && current ? reviewSummary(shown, current.author, nameOf) : null;
 	};
 
-	const menuGroups = (): MenuGroup[] => {
+	const menuGroups = (phone = false): MenuGroup[] => {
 		const current = pull();
-		if (!current || current.state !== "OPEN") return [];
+		if (!current) return [];
+		const external: MenuGroup[] = phone
+			? [{ items: [{ id: "github", label: "Open on GitHub", icon: <ExternalIcon size="sm" /> }] }]
+			: [];
+		if (current.state !== "OPEN") return external;
 		return [
 			{
 				items: [
@@ -236,11 +251,15 @@ export function PullDocument(props: {
 					{ id: "rebase", label: "Rebase and merge" },
 				],
 			},
+			...external,
 			{ items: [{ id: "close", label: "Close pull request", danger: true }] },
 		];
 	};
 	const onMenu = (id: string) => {
-		if (id === "fix") setFixing(true);
+		if (id === "github") {
+			const url = pull()?.url;
+			if (url) window.open(url, "_blank", "noopener,noreferrer");
+		} else if (id === "fix") setFixing(true);
 		else if (id === "review")
 			void act(
 				(token) => reviewsService.run(token, props.project, props.number).then(() => undefined),
@@ -258,7 +277,7 @@ export function PullDocument(props: {
 		else if (id === "merge" || id === "rebase") setMerging(id);
 	};
 	const menu = (phone: boolean) => (
-		<Show when={menuGroups().length}>
+		<Show when={menuGroups(phone).length}>
 			<Menu
 				label="Pull request"
 				title={phone ? "Pull request" : undefined}
@@ -269,7 +288,7 @@ export function PullDocument(props: {
 						: iconButton({ size: "sm" })
 				}
 				placement="bottom-end"
-				groups={menuGroups()}
+				groups={menuGroups(phone)}
 				onSelect={onMenu}
 			/>
 		</Show>
@@ -282,7 +301,7 @@ export function PullDocument(props: {
 	};
 
 	return (
-		<div class="project-record flex min-h-0 flex-1 flex-col">
+		<div class="delivery-pull-document project-record flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="crumb">#{props.number}</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={pull()}>
@@ -302,7 +321,7 @@ export function PullDocument(props: {
 			</ShellSlot>
 			<ShellSlot name="heading">
 				<div class="flex min-w-0 flex-col items-center">
-					<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
+					<Text as="span" tone="strong" weight="medium" size="body-lg" truncate>
 						Pull request
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
@@ -327,12 +346,17 @@ export function PullDocument(props: {
 				<Show when={error()}>
 					{(reason) => (
 						<div class="mx-auto flex max-w-170 flex-col gap-2 p-4">
-							<Alert tone="danger" title={reason()} />
-							<div>
-								<Button size="sm" onClick={load}>
-									Try again
-								</Button>
-							</div>
+							<ScreenState
+								kind="error"
+								variant="detail"
+								title="Could not open this pull request"
+								description={reason()}
+								action={
+									<Button size="sm" onClick={load}>
+										Try again
+									</Button>
+								}
+							/>
 						</div>
 					)}
 				</Show>
@@ -341,9 +365,7 @@ export function PullDocument(props: {
 					fallback={
 						<Show when={!error()}>
 							<PullColumn>
-								<Skeleton class="h-8 w-2/3" />
-								<Skeleton class="h-4 w-1/2" />
-								<Skeleton class="h-24" />
+								<ScreenState kind="loading" title="Loading pull request" variant="detail" />
 							</PullColumn>
 						</Show>
 					}
@@ -351,11 +373,24 @@ export function PullDocument(props: {
 					{(current) => (
 						<PullColumn>
 							<header class="flex flex-col gap-3">
+								<p class="delivery-record-label md:hidden">
+									<span>
+										{current().state === "MERGED"
+											? "Merged"
+											: current().state === "CLOSED"
+												? "Closed"
+												: current().draft
+													? "Draft"
+													: "Open"}
+									</span>
+									<span aria-hidden="true">·</span>
+									<span>#{current().number}</span>
+								</p>
 								<Text as="h1" size="headline" tone="strong" weight="medium">
 									{current().title}
 								</Text>
 								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-subtle [&_img]:size-3.5 [&_svg]:size-3.5">
-									<span>#{current().number}</span>
+									<span class="max-md:hidden">#{current().number}</span>
 									<PullBranch from={current().branch} to={current().base} />
 									<span aria-hidden="true">·</span>
 									<Show
@@ -369,6 +404,12 @@ export function PullDocument(props: {
 									</span>
 								</div>
 								<PullFacts facts={facts()} />
+								<Show when={current().files.length > 0}>
+									<a class="delivery-view-diff focus-ring md:hidden" href={props.changesHref}>
+										<EyeIcon size="sm" />
+										View changes <span>({current().files.length})</span>
+									</a>
+								</Show>
 							</header>
 
 							<Show when={current().body.trim()}>
@@ -423,10 +464,18 @@ export function PullDocument(props: {
 								<Show
 									when={history()}
 									fallback={
-										<Stack gap={2}>
-											<Skeleton class="h-6" />
-											<Skeleton class="h-6" />
-										</Stack>
+										<ScreenState
+											kind={historyError() ? "error" : "loading"}
+											variant="compact"
+											title={historyError() ? "History unavailable" : "Loading history"}
+											action={
+												historyError() ? (
+													<Button size="sm" onClick={load}>
+														Retry history
+													</Button>
+												) : undefined
+											}
+										/>
 									}
 								>
 									{(shown) => (
@@ -458,6 +507,19 @@ export function PullDocument(props: {
 								</Show>
 							</PullSection>
 
+							<Show when={reviewError()}>
+								<ScreenState
+									kind="error"
+									variant="compact"
+									title="Review unavailable"
+									description="The pull request is still available."
+									action={
+										<Button size="sm" onClick={load}>
+											Retry review
+										</Button>
+									}
+								/>
+							</Show>
 							<Show when={summary()}>
 								{(said) => (
 									<PullReviewRow

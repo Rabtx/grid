@@ -16,9 +16,7 @@ import {
 import { workspaceHref } from "@/lib/active-workspace";
 import {
 	AgentLogo,
-	Alert,
 	Avatar,
-	BoardSkeleton,
 	BoardStat,
 	BoardStats,
 	Button,
@@ -49,6 +47,8 @@ import {
 	ChatIcon,
 	ToneTile,
 } from "@/kit";
+import "@/kit/delivery-mobile.css";
+import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { providersStore } from "@/modules/chat/stores/providers";
@@ -106,6 +106,7 @@ export function BoardScreen(): JSX.Element {
 	// the network, and the shell around it must never wait with it.
 	// Undefined until this project's tasks have been read, so the panel never shows a stale count.
 	const [known, setKnown] = createSignal<{ slug: string | null; name: string; tasks: Task[] }>();
+	const [activityOpen, setActivityOpen] = createSignal(false);
 	const me = () => auth.user()?.username ?? null;
 	const slug = () => workspace.activeSlug();
 	const shown = () => (known()?.slug === slug() ? known() : undefined);
@@ -290,7 +291,82 @@ export function BoardScreen(): JSX.Element {
 				</Show>
 			</ShellSlot>
 			<div class="board-content flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
-				<Loading fallback={<BoardSkeleton />}>
+				<header class="delivery-page-title lg:hidden">
+					<h1>Board</h1>
+					<Show when={shown()}>
+						{(current) => (
+							<p>
+								{current().tasks.length} {current().tasks.length === 1 ? "task" : "tasks"} in this
+								project
+							</p>
+						)}
+					</Show>
+				</header>
+				<div class="board-toolbar mb-3 flex shrink-0 items-center gap-2 lg:hidden">
+					<SearchInput
+						icon={<SearchIcon />}
+						type="search"
+						enterkeyhint="search"
+						aria-label="Search tasks"
+						placeholder="Search tasks"
+						value={query()}
+						onInput={(event) =>
+							setSearchParams({ q: event.currentTarget.value || undefined }, { replace: true })
+						}
+						class="board-search min-w-0 flex-1"
+					/>
+					<Menu
+						label="Board options"
+						title="Board options"
+						trigger={
+							<FilterIcon
+								class={owner() !== "all" || view() !== "status" ? "text-link" : undefined}
+							/>
+						}
+						triggerClass="phone-tool board-options"
+						placement="bottom-end"
+						groups={[
+							{
+								label: "View",
+								items: BOARD_VIEWS.map((option) => ({
+									id: `view:${option.value}`,
+									label: option.label,
+									trailing: currentChoice(option.value === view()),
+								})),
+							},
+							{
+								label: "Show tasks",
+								items: [
+									{ value: "all", label: "All tasks" },
+									{ value: "agents", label: "Given to agents" },
+									{ value: "me", label: "Assigned to me" },
+									...ownerOptions(shown()?.tasks ?? []).filter((option) => option.value !== "all"),
+								].map((option) => ({
+									id: `owner:${option.value}`,
+									label: option.label,
+									trailing: currentChoice(option.value === owner()),
+								})),
+							},
+							{
+								label: "Project",
+								items: [
+									{
+										id: "activity",
+										label: activityOpen() ? "Close project activity" : "Project activity",
+									},
+								],
+							},
+						]}
+						onSelect={(next) => {
+							if (next === "activity") setActivityOpen(!activityOpen());
+							else if (next === "view:status" || next === "view:list" || next === "view:owner")
+								setSearchParams({ view: next === "view:status" ? undefined : next.slice(5) });
+							else if (next.startsWith("owner:"))
+								setSearchParams({ owner: next === "owner:all" ? undefined : next.slice(6) });
+						}}
+					/>
+				</div>
+				<Loading fallback={<ScreenState kind="loading" title="Loading board tasks" />}>
 					<Errored fallback={(error, reset) => <BoardError error={error()} onRetry={reset} />}>
 						<Board
 							view={view()}
@@ -302,9 +378,9 @@ export function BoardScreen(): JSX.Element {
 							onTasks={(tasks) =>
 								setKnown({ slug: slug(), name: workspace.activeProject()?.name ?? "", tasks })
 							}
-							onView={(next) => setSearchParams({ view: next === "status" ? undefined : next })}
+							activityOpen={activityOpen()}
+							onCloseActivity={() => setActivityOpen(false)}
 							onOwner={(next) => setSearchParams({ owner: next === "all" ? undefined : next })}
-							onQuery={(next) => setSearchParams({ q: next || undefined }, { replace: true })}
 							working={working().map((thread) => ({
 								provider: thread.provider,
 								name: agentName(thread.provider),
@@ -335,8 +411,8 @@ function Board(props: {
 	query: string;
 	me: string | null;
 	onTasks: (tasks: Task[]) => void;
-	onQuery: (query: string) => void;
-	onView: (view: BoardView) => void;
+	activityOpen: boolean;
+	onCloseActivity: () => void;
 	onOwner: (owner: string) => void;
 	working: Working[];
 	waiting: Waiting[];
@@ -346,7 +422,6 @@ function Board(props: {
 	createEffect(workspace.tasks, (tasks) => {
 		untrack(() => props.onTasks(tasks));
 	});
-	const [activityOpen, setActivityOpen] = createSignal(false);
 	const phoneOwner = () =>
 		props.owner === "agents"
 			? "Given to agents"
@@ -436,6 +511,14 @@ function Board(props: {
 	// An explicit stage is part of the task URL. Ignore the desktop strip's
 	// multiple simultaneous intersections, and put a returning phone back at that stage.
 	const phone = typeof matchMedia === "function" ? matchMedia("(width < 48rem)") : undefined;
+	// A saved URL owns the lane on arrival. IntersectionObserver also fires on mount,
+	// before lazy content settles; those notifications are not a user swipe.
+	let acceptsObservedLane = false;
+	function beginLaneGesture(): void {
+		acceptsObservedLane = true;
+		heading = null;
+		clearTimeout(headingTimer);
+	}
 	let heading: string | null = null;
 	let headingTimer: ReturnType<typeof setTimeout> | undefined;
 	let paint = 0;
@@ -456,7 +539,10 @@ function Board(props: {
 			style.direction === "rtl"
 				? box.right - frame.right + parseFloat(style.paddingRight)
 				: box.left - frame.left - parseFloat(style.paddingLeft);
-		strip.scrollBy?.({ left: delta, behavior: "instant" });
+		// Absolute scrolling targets the selected lane. Relative scrollBy is a
+		// directional scroll: snap-stop: always can stop it at the very next
+		// column even when a link or tab requests one three columns away.
+		strip.scrollTo?.({ left: strip.scrollLeft + delta, behavior: "instant" });
 	}
 	function restoreLane() {
 		cancelAnimationFrame(paint);
@@ -485,12 +571,14 @@ function Board(props: {
 	);
 	function selectLane(lane: string): void {
 		if (!phone?.matches) return;
+		acceptsObservedLane = false;
 		setSelectedLane(lane);
 		if (props.lane !== lane) props.onLane(lane);
 		placeLane(lane);
 	}
 	function laneInView(lane: string): void {
-		if (!phone?.matches || !phoneLanes().some((item) => item.id === lane)) return;
+		if (!acceptsObservedLane || !phone?.matches || !phoneLanes().some((item) => item.id === lane))
+			return;
 		if (heading) {
 			if (lane === heading) heading = null;
 			return;
@@ -505,7 +593,7 @@ function Board(props: {
 			<div class="-mt-1 mb-2">
 				<LoadingBar active={isPending(() => workspace.tasks())} />
 			</div>
-			<div class={["board-project-activity", { "max-lg:hidden": !activityOpen() }]}>
+			<div class={["board-project-activity", { "max-lg:hidden": !props.activityOpen }]}>
 				<div class="flex items-center justify-between lg:hidden">
 					<Text as="h2" size="body" weight="medium">
 						Project activity
@@ -513,7 +601,7 @@ function Board(props: {
 					<button
 						type="button"
 						class="board-quiet-button focus-ring"
-						onClick={() => setActivityOpen(false)}
+						onClick={props.onCloseActivity}
 					>
 						Close
 					</button>
@@ -619,68 +707,7 @@ function Board(props: {
 					</div>
 				)}
 			</Show>
-			{/* Outside the results boundary: a zero-result keystroke must not destroy the focused input. */}
-			<div class="board-toolbar mb-3 flex shrink-0 items-center gap-2 lg:hidden">
-				<SearchInput
-					icon={<SearchIcon />}
-					type="search"
-					enterkeyhint="search"
-					aria-label="Search tasks"
-					placeholder="Search tasks"
-					value={props.query}
-					onInput={(event) => props.onQuery(event.currentTarget.value)}
-					class="board-search min-w-0 flex-1"
-				/>
-				<Menu
-					label="Board options"
-					title="Board options"
-					trigger={
-						<FilterIcon
-							class={props.owner !== "all" || props.view !== "status" ? "text-link" : undefined}
-						/>
-					}
-					triggerClass="phone-tool board-options"
-					placement="bottom-end"
-					groups={[
-						{
-							label: "View",
-							items: BOARD_VIEWS.map((view) => ({
-								id: `view:${view.value}`,
-								label: view.label,
-								trailing: currentChoice(view.value === props.view),
-							})),
-						},
-						{
-							label: "Show tasks",
-							items: [
-								{ value: "all", label: "All tasks" },
-								{ value: "agents", label: "Given to agents" },
-								{ value: "me", label: "Assigned to me" },
-								...ownerOptions(workspace.tasks()).filter((option) => option.value !== "all"),
-							].map((option) => ({
-								id: `owner:${option.value}`,
-								label: option.label,
-								trailing: currentChoice(option.value === props.owner),
-							})),
-						},
-						{
-							label: "Project",
-							items: [
-								{
-									id: "activity",
-									label: activityOpen() ? "Close project activity" : "Project activity",
-								},
-							],
-						},
-					]}
-					onSelect={(next) => {
-						if (next === "activity") setActivityOpen(!activityOpen());
-						else if (next === "view:status" || next === "view:list" || next === "view:owner")
-							props.onView(next.slice(5) as BoardView);
-						else if (next.startsWith("owner:")) props.onOwner(next.slice(6));
-					}}
-				/>
-			</div>
+
 			<Show when={props.owner !== "all" || props.view !== "status"}>
 				<div
 					class="board-filter-context flex flex-wrap items-center gap-x-3 lg:hidden"
@@ -705,8 +732,10 @@ function Board(props: {
 			<Show
 				when={!filteredEmpty()}
 				fallback={
-					<EmptyState
+					<ScreenState
+						kind="empty"
 						title="No tasks match these filters"
+						description="Try a different search or clear your filters."
 						action={
 							<LinkButton tone="accent" onClick={() => props.onClearFilters()}>
 								Clear filters
@@ -720,7 +749,8 @@ function Board(props: {
 					fallback={<TaskList states={states()} tasks={filteredTasks()} />}
 				>
 					<Show when={props.view === "owner" && ownerLanes().length === 0}>
-						<EmptyState
+						<ScreenState
+							kind="empty"
 							title="No tasks to group yet"
 							description="Add a task to start this board."
 							action={<Button onClick={() => workspace.openNewTask()}>New task</Button>}
@@ -736,6 +766,7 @@ function Board(props: {
 						lanes={lanes()}
 						hideEmptyOnPhone={isFiltered()}
 						onActiveChange={laneInView}
+						onGesture={beginLaneGesture}
 						onAddStatus={() => setStatusDialog({ editing: null })}
 						onRenameStatus={(state) => setStatusDialog({ editing: state })}
 					/>
@@ -752,19 +783,18 @@ function Board(props: {
 
 function BoardError(props: { error: unknown; onRetry: () => void }): JSX.Element {
 	return (
-		<div class="py-6">
-			<Alert
-				tone="danger"
-				title="The board could not load"
-				action={
-					<Button size="sm" onClick={() => props.onRetry()}>
-						Try again
-					</Button>
-				}
-			>
-				{props.error instanceof Error ? props.error.message : "Something went wrong."}
-			</Alert>
-		</div>
+		<ScreenState
+			kind="error"
+			title="The board could not load"
+			description={
+				props.error instanceof Error ? props.error.message : "The project could not be reached."
+			}
+			action={
+				<Button size="sm" onClick={props.onRetry}>
+					Try again
+				</Button>
+			}
+		/>
 	);
 }
 

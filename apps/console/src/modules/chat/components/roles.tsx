@@ -96,7 +96,7 @@ export function RoleMenu(props: {
 			}
 		>
 			{(close) => (
-				<div class="flex flex-col pb-2 md:py-1.5">
+				<div class="chat-role-panel flex flex-col pb-2 md:py-1.5">
 					<p class="hidden px-3.5 pt-1 pb-1.5 text-caption text-fg-subtle md:block">Your team</p>
 					{/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus sits on its radios */}
 					<div

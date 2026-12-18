@@ -1,16 +1,14 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import {
-	Alert,
 	Badge,
 	Button,
 	EmptyState,
 	Select,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
-	Stack,
 	Text,
 	TextLink,
 } from "@/kit";
@@ -109,14 +107,26 @@ export function AuditScreen(): JSX.Element {
 				</div>
 			}
 		>
-			<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
+			<Show when={error()}>
+				{(message) => (
+					<ScreenState
+						kind="error"
+						title="Could not load audit log"
+						description={message()}
+						action={
+							<Button size="sm" onClick={() => void load(kind())}>
+								Try again
+							</Button>
+						}
+					/>
+				)}
+			</Show>
 			<Show
 				when={entries()}
 				fallback={
-					<Stack gap={2}>
-						<Skeleton class="h-14" />
-						<Skeleton class="h-14" />
-					</Stack>
+					<Show when={!error()}>
+						<ScreenState kind="loading" title="Loading audit log…" />
+					</Show>
 				}
 			>
 				{(shown) => (

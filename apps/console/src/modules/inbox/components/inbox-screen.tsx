@@ -1,19 +1,18 @@
+import "./inbox-workspace.css";
+import { ScreenState } from "@/kit/screen-state";
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import {
-	Alert,
 	BellIcon,
 	Button,
 	ChatIcon,
 	CheckIcon,
-	EmptyState,
 	ExternalIcon,
 	FeedGroup,
 	FeedRow,
 	IconButton,
-	InboxIcon,
 	Kbd,
 	notify,
 	NavLink,
@@ -23,7 +22,6 @@ import {
 	RestoreIcon,
 	Segmented,
 	Select,
-	Skeleton,
 	SpinnerIcon,
 	Text,
 	ToneTile,
@@ -240,7 +238,11 @@ export function InboxScreen(): JSX.Element {
 				{project() ? project() : VIEWS.find((v) => v.value === view())?.label}
 			</ShellSlot>
 			<ShellSlot name="subtitle">
-				{project() ? `${project()} · ${needLabel(unreadHere())}` : needLabel(unreadHere())}
+				{inboxStore.loaded() && !inboxStore.error()
+					? project()
+						? `${project()} · ${needLabel(unreadHere())}`
+						: needLabel(unreadHere())
+					: (project() ?? "Workspace activity")}
 			</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={!selecting() && shown().length > 0}>
@@ -311,11 +313,32 @@ export function InboxScreen(): JSX.Element {
 			</ShellSlot>
 
 			<div class="flex min-h-0 flex-1">
-				<div class="flex min-h-0 w-full flex-col overflow-y-auto overscroll-contain p-2 lg:w-100 lg:shrink-0 lg:border-line lg:border-r">
+				<div class="inbox-activity flex min-h-0 w-full flex-col overflow-y-auto overscroll-contain p-2 lg:w-100 lg:shrink-0 lg:border-line lg:border-r">
 					{/* The list's own 8px and this 4px: the 12px gutter every screen shares. */}
 					<div
 						class={`phone-inbox-toolbar flex flex-col gap-2 px-1 pt-1 pb-2 ${shell.collapsed() ? "" : "lg:hidden"}`}
 					>
+						<header class="inbox-mobile-heading lg:hidden">
+							<div>
+								<h1>{VIEWS.find((entry) => entry.value === view())?.label}</h1>
+								<p>
+									{project() ?? "All projects"}
+									{inboxStore.loaded() && !inboxStore.error()
+										? " · " + shown().length + (shown().length === 1 ? " item" : " items")
+										: ""}
+								</p>
+							</div>
+							<IconButton
+								label="Refresh"
+								size="sm"
+								disabled={inboxStore.loading()}
+								onClick={refresh}
+							>
+								<Show when={inboxStore.loading()} fallback={<RestoreIcon />}>
+									<SpinnerIcon />
+								</Show>
+							</IconButton>
+						</header>
 						<Segmented
 							label="Show"
 							block
@@ -332,7 +355,7 @@ export function InboxScreen(): JSX.Element {
 							}))}
 						/>
 						{/* Phones: the bar has no room for the page's actions, so they sit over the list. */}
-						<div class="flex min-w-0 flex-wrap items-center gap-2 lg:hidden">
+						<div class="inbox-scope-actions flex min-w-0 flex-wrap items-center gap-2 lg:hidden">
 							<Show when={projects().length > 0 || project()}>
 								<Select
 									label="Filter inbox by project"
@@ -368,22 +391,12 @@ export function InboxScreen(): JSX.Element {
 									{project() ? "Clear shown" : "Clear done"}
 								</Button>
 							</Show>
-							<IconButton
-								label="Refresh"
-								size="sm"
-								disabled={inboxStore.loading()}
-								onClick={refresh}
-							>
-								<Show when={inboxStore.loading()} fallback={<RestoreIcon />}>
-									<SpinnerIcon />
-								</Show>
-							</IconButton>
 						</div>
 					</div>
 
 					{/* Picking many: how many, all of them, delete, or stop. */}
 					<Show when={selecting()}>
-						<div class="sticky top-0 z-10 flex items-center gap-2 bg-canvas px-2 py-2">
+						<div class="inbox-batch sticky top-0 z-10 flex items-center gap-2 bg-canvas px-2 py-2">
 							<Text size="caption" tone="subtle" class="min-w-0 flex-1">
 								{picked().size ? `${picked().size} selected` : "Tap items to select them"}
 							</Text>
@@ -417,9 +430,10 @@ export function InboxScreen(): JSX.Element {
 
 					<Show when={inboxStore.error()}>
 						{(reason) => (
-							<Alert
-								tone="danger"
-								title={reason()}
+							<ScreenState
+								kind="error"
+								title="Inbox unavailable"
+								description={reason()}
 								action={
 									<Button size="sm" onClick={refresh}>
 										Try again
@@ -431,13 +445,7 @@ export function InboxScreen(): JSX.Element {
 
 					<Show
 						when={inboxStore.loaded()}
-						fallback={
-							<div class="flex flex-col gap-1.5 p-1">
-								<Skeleton class="h-16" />
-								<Skeleton class="h-16" />
-								<Skeleton class="h-16" />
-							</div>
-						}
+						fallback={<ScreenState kind="loading" title="Loading activity" />}
 					>
 						<Show
 							when={shown().length > 0}
@@ -446,18 +454,21 @@ export function InboxScreen(): JSX.Element {
 									<Show
 										when={view() === "needs"}
 										fallback={
-											<EmptyState
-												icon={<InboxIcon size="md" />}
-												title="Nothing here yet"
-												description="An agent asking for approval, a turn that ended while you were away, or a pull request wanting your review shows up here."
+											<ScreenState
+												kind="empty"
+												title={view() === "done" ? "No completed activity" : "Nothing here yet"}
+												description={
+													view() === "done"
+														? "Items you mark done appear here."
+														: "Reviews, finished work and requests for approval appear here."
+												}
 											/>
 										}
 									>
-										<EmptyState
-											icon={<CheckIcon size="md" />}
-											tone="success"
+										<ScreenState
+											kind="empty"
 											title="You're all caught up"
-											description="When an agent needs a decision, it lands here. Nothing is waiting on you right now."
+											description="Nothing is waiting on you. New requests will appear here."
 											action={
 												<Show when={inboxStore.items().length > 0}>
 													<Button size="sm" onClick={() => setSearch({ view: "all" })}>

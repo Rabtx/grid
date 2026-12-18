@@ -1,6 +1,15 @@
 import { useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, Match, onCleanup, onSettled, Show, Switch } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	Match,
+	onCleanup,
+	Show,
+	Switch,
+} from "solid-js";
 
 import {
 	AgentMessage,
@@ -20,6 +29,8 @@ import {
 
 import { type GuestEvent, guestBlocks, type GuestPage } from "../lib/guest-view";
 import { renderMarkdown } from "../lib/markdown";
+
+import "./mobile-chat.css";
 
 const POLL_MS = 3000;
 const NAME_KEY = "grid:guest-name";
@@ -63,14 +74,22 @@ export function GuestScreen(): JSX.Element {
 	const [error, setError] = createSignal<string | null>(null);
 	const blocks = createMemo(() => guestBlocks(events()));
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let stopped = false;
+	const [connectionProblem, setConnectionProblem] = createSignal(false);
+	let generation = 0;
+	let reading = false;
 
 	async function poll(): Promise<void> {
+		if (reading) return;
+		clearTimeout(timer);
+		reading = true;
+		const current = generation;
 		const after = page()?.next;
 		try {
 			const next = await guestCall<GuestPage>(
 				`${encodeURIComponent(params.token)}${after === undefined ? "" : `?after=${after}`}`,
 			);
+			if (current !== generation) return;
+			setConnectionProblem(false);
 			setPage({
 				title: next.title,
 				running: next.running,
@@ -79,23 +98,46 @@ export function GuestScreen(): JSX.Element {
 			});
 			if (next.events.length) setEvents((current) => [...current, ...next.events]);
 		} catch (cause) {
+			if (current !== generation) return;
 			if ((cause as { status?: number }).status === 404) {
 				setEnded(cause instanceof Error ? cause.message : "This link has ended.");
 				return;
 			}
+			setConnectionProblem(true);
+		} finally {
+			if (current === generation) reading = false;
 		}
-		if (!stopped) timer = setTimeout(() => void poll(), POLL_MS);
+		if (current === generation) timer = setTimeout(() => void poll(), POLL_MS);
 	}
 
-	onSettled(() => void poll());
+	createEffect(
+		() => params.token,
+		() => {
+			generation++;
+			reading = false;
+			setPage(null);
+			setEvents([]);
+			setEnded(null);
+			setError(null);
+			setText("");
+			setSending(false);
+			setConnectionProblem(false);
+			// After resetting state, the next poll must not use the previous thread's cursor.
+			const id = generation;
+			queueMicrotask(() => {
+				if (generation === id) void poll();
+			});
+		},
+	);
 	onCleanup(() => {
-		stopped = true;
+		generation++;
 		clearTimeout(timer);
 	});
 
 	async function ask(): Promise<void> {
 		const question = text().trim();
-		if (!question || sending()) return;
+		if (!question || sending() || !page() || ended()) return;
+		const mine = generation;
 		setSending(true);
 		setError(null);
 		try {
@@ -108,27 +150,35 @@ export function GuestScreen(): JSX.Element {
 				method: "POST",
 				body: JSON.stringify({ name: name().trim(), text: question }),
 			});
-			setText("");
+			if (mine === generation) setText("");
 		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Not sent");
+			if (mine === generation) setError(cause instanceof Error ? cause.message : "Not sent");
 		} finally {
-			setSending(false);
+			if (mine === generation) setSending(false);
 		}
 	}
 
 	return (
-		<div class="flex min-h-dvh flex-col bg-surface pt-safe text-fg">
+		<div class="chat-guest flex min-h-dvh flex-col bg-surface pt-safe text-fg">
 			<Show
 				when={!ended()}
 				fallback={
-					<main class="flex flex-1 items-center justify-center p-4">
+					<main class="chat-guest-end flex flex-1 items-center justify-center p-4">
 						<EmptyState title="This link has ended" description={ended() ?? undefined} />
 					</main>
 				}
 			>
 				<header class="sticky top-0 z-10 border-line border-b bg-surface/90 px-4 py-3 backdrop-blur">
-					<div class="mx-auto flex w-full max-w-3xl items-center gap-2">
-						<Show when={page()} fallback={<Skeleton class="h-6 w-48" />}>
+					<div class="chat-guest-heading mx-auto flex w-full max-w-3xl items-center gap-2">
+						<span class="chat-guest-context hidden">Shared thread</span>
+						<Show
+							when={page()}
+							fallback={
+								<output aria-label="Loading shared thread">
+									<Skeleton class="h-6 w-48" />
+								</output>
+							}
+						>
 							{(shown) => (
 								<>
 									<h1 class="min-w-0 flex-1 truncate font-medium text-body-lg">{shown().title}</h1>
@@ -142,7 +192,22 @@ export function GuestScreen(): JSX.Element {
 						</Show>
 					</div>
 				</header>
-				<main class="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
+				<main class="chat-guest-history mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-6">
+					<Show when={connectionProblem()}>
+						<Alert
+							tone="warning"
+							title={page() ? "Updates paused" : "Could not load the shared thread"}
+							action={
+								<Button variant="secondary" size="sm" onClick={() => void poll()}>
+									Retry
+								</Button>
+							}
+						>
+							{page()
+								? "The last conversation is still here. Grid will reconnect automatically."
+								: "Check your connection or try again."}
+						</Alert>
+					</Show>
 					<For each={blocks()}>
 						{(block) => (
 							<Switch>
@@ -185,13 +250,16 @@ export function GuestScreen(): JSX.Element {
 						)}
 					</For>
 					<Show when={page() && blocks().length === 0}>
-						<Text tone="subtle">Nothing has been said yet.</Text>
+						<div class="chat-guest-empty">
+							<Text tone="subtle">Nothing has been said yet.</Text>
+							<p class="hidden">The conversation will appear here as the team works.</p>
+						</div>
 					</Show>
 				</main>
-				<footer class="sticky bottom-0 border-line border-t bg-surface px-4 pt-3 pb-safe">
+				<footer class="chat-guest-footer sticky bottom-0 border-line border-t bg-surface px-4 pt-3 pb-safe">
 					<Stack gap={2} class="mx-auto w-full max-w-3xl">
 						<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
-						<div class="flex flex-col gap-2 sm:flex-row">
+						<div class="chat-guest-compose flex flex-col gap-2 sm:flex-row">
 							<Input
 								aria-label="Your name"
 								placeholder="Your name"
@@ -204,7 +272,8 @@ export function GuestScreen(): JSX.Element {
 								aria-label="Ask something"
 								rows={1}
 								maxlength={4000}
-								placeholder="Ask something; the thread's person sends it on"
+								placeholder="Ask about this thread"
+								aria-describedby="guest-review-note"
 								value={text()}
 								onInput={(event) => setText(event.currentTarget.value)}
 								onKeyDown={(event) => {
@@ -215,10 +284,13 @@ export function GuestScreen(): JSX.Element {
 								}}
 								class="min-h-kit-control flex-1"
 							/>
-							<Button disabled={sending() || !text().trim()} onClick={() => void ask()}>
+							<Button disabled={!page() || sending() || !text().trim()} onClick={() => void ask()}>
 								Ask
 							</Button>
 						</div>
+						<p id="guest-review-note" class="chat-guest-note">
+							The thread owner reviews your question before sending it to the agent.
+						</p>
 						<Show when={page()}>
 							{(shown) => (
 								<Text size="caption" tone="faint">

@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { Loading, Show } from "solid-js";
+import { Errored, Loading, Show } from "solid-js";
 
 import { BellIcon, Count, EditIcon, IconButton, JOINED_BUTTON, Row, Text } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
@@ -55,17 +55,23 @@ export function Breadcrumb(): JSX.Element {
 						<h1 class="min-w-0">
 							<ProjectSwitcher />
 						</h1>
-						<Show when={workspace.activeSlug()}>
-							<Text
-								as="span"
-								size="caption"
-								tone="subtle"
-								tabular
-								class="hidden shrink-0 whitespace-nowrap sm:inline"
-							>
-								{workspace.tasks().length} task{workspace.tasks().length === 1 ? "" : "s"}
-							</Text>
-						</Show>
+						{/* The count is optional. A slow or failed Board request must not hide the
+							project switcher or prevent the Board from offering its own retry. */}
+						<Errored fallback={() => null}>
+							<Loading fallback={null}>
+								<Show when={workspace.activeSlug()}>
+									<Text
+										as="span"
+										size="caption"
+										tone="subtle"
+										tabular
+										class="hidden shrink-0 whitespace-nowrap sm:inline"
+									>
+										{workspace.tasks().length} task{workspace.tasks().length === 1 ? "" : "s"}
+									</Text>
+								</Show>
+							</Loading>
+						</Errored>
 					</Row>
 				</Loading>
 			</Show>

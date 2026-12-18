@@ -111,11 +111,13 @@ export function ModelRow(props: {
 }): JSX.Element {
 	return (
 		<div
+			data-model-row=""
 			data-index={props.index}
 			class={`group/model relative flex min-w-0 items-center rounded-kit-md transition-colors duration-fast ${props.selected ? "bg-selection" : props.active ? "bg-fill" : "hover:bg-fill"}`}
 		>
 			<button
 				type="button"
+				data-pick-model=""
 				aria-label={props.name}
 				title={props.title}
 				aria-pressed={props.selected ? "true" : "false"}
@@ -126,24 +128,30 @@ export function ModelRow(props: {
 				<Show when={props.icon}>
 					<span class="grid shrink-0 place-items-center text-fg-subtle">{props.icon}</span>
 				</Show>
-				<span class="flex min-w-0 flex-1 items-baseline gap-2">
+				<span data-model-copy="" class="flex min-w-0 flex-1 items-baseline gap-2">
 					<span
+						data-model-name=""
 						class={`shrink-0 truncate text-ui ${props.selected ? "font-medium text-fg" : "text-fg"}`}
 					>
 						{props.name}
 					</span>
 					{props.badge}
 					<Show when={props.description}>
-						<span class="min-w-0 truncate text-ui-xs text-fg-subtle">{props.description}</span>
+						<span data-model-note="" class="min-w-0 truncate text-ui-xs text-fg-subtle">
+							{props.description}
+						</span>
 					</Show>
 				</span>
-				<span class="flex shrink-0 items-center gap-2 pl-4">
+				<span data-model-trailing="" class="flex shrink-0 items-center gap-2 pl-4">
 					<Show when={props.detail}>
-						<span class="flex items-center gap-1.5 text-ui-xs text-fg-faint tabular-nums">
+						<span
+							data-model-facts=""
+							class="flex items-center gap-1.5 text-ui-xs text-fg-faint tabular-nums"
+						>
 							{props.detail}
 						</span>
 					</Show>
-					<span class="grid size-4 place-items-center text-accent">
+					<span data-model-check="" class="grid size-4 place-items-center text-accent">
 						<Show when={props.selected}>
 							<CheckIcon size="sm" />
 						</Show>
@@ -157,6 +165,7 @@ export function ModelRow(props: {
 						? `Remove ${props.name} from favourites`
 						: `Add ${props.name} to favourites`
 				}
+				data-model-star=""
 				aria-pressed={props.favorite ? "true" : "false"}
 				onClick={() => props.onFavorite()}
 				class={`focus-ring absolute left-1 grid size-6 place-items-center rounded-control-sm transition-opacity duration-fast hover:bg-fill-strong aria-pressed:text-warning ${props.favorite ? "" : "text-fg-faint opacity-0 group-hover/model:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-50"}`}

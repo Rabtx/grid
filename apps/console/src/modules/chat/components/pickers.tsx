@@ -11,6 +11,7 @@ import {
 	AgentLogo,
 	AgentMark,
 	Badge,
+	CloseIcon,
 	ChevronDownIcon,
 	EffortSlider,
 	Icon,
@@ -38,6 +39,8 @@ import {
 import { celebrateModel } from "../lib/celebrate";
 import { favoritesStore } from "../stores/favorites";
 import type { ChatProvider, Choice } from "../types/chat.types";
+
+import "./mobile-chat.css";
 
 const MODE_ICONS: Record<ModeGlyph, IconData> = {
 	lock: LockKeyholeIcon,
@@ -139,7 +142,13 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 	const long = () => folded().choices.length > LONG_LIST;
 	const [query, setQuery] = createSignal("");
 	const [active, setActive] = createSignal(-1);
+	const [reasoningOpen, setReasoningOpen] = createSignal(false);
+	const currentEffort = () =>
+		props.efforts.find((level) => level.id === props.effort && level.id !== "default")?.name ??
+		"Model default";
 	let list: HTMLDivElement | undefined;
+	let search: HTMLInputElement | undefined;
+	const effortId = createUniqueId();
 	const modelId = createUniqueId();
 
 	const shown = createMemo<Choice[]>(() => {
@@ -161,6 +170,14 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 		return [...byGroup.entries()].map(([group, choices]) => ({ group, choices }));
 	});
 	const showGroups = () => groups().length > 1;
+	// A provider may send interleaved labs. Keyboard movement and Enter must follow the
+	// *visible* grouped rows, not the source order.
+	const displayed = createMemo(() => groups().flatMap((group) => group.choices));
+	function clearSearch(): void {
+		setQuery("");
+		setActive(-1);
+		search?.focus({ preventScroll: true });
+	}
 
 	const chosen = (choice: Choice) =>
 		choice.id === props.model || folded().aliases.get(choice.id) === props.model;
@@ -172,9 +189,9 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 	}
 
 	function move(delta: number): void {
-		const count = shown().length;
+		const count = displayed().length;
 		if (count === 0) return;
-		const next = (active() + delta + count) % count;
+		const next = active() < 0 ? (delta < 0 ? count - 1 : 0) : (active() + delta + count) % count;
 		setActive(next);
 		list?.querySelector(`[data-index="${next}"]`)?.scrollIntoView({ block: "nearest" });
 	}
@@ -194,26 +211,32 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 	const agentRow = () => (props.agents?.length ?? 0) > 1;
 
 	return (
-		<div class="flex min-h-0 flex-col">
+		<div class="chat-model-sheet flex min-h-0 flex-col" data-long={long() ? "" : undefined}>
 			{/* The agent, while it can still change: named chips across the top. */}
 			<Show when={agentRow()}>
-				<div class="border-stroke border-b px-2 pt-1 pb-2 md:pt-2">
+				<div class="chat-providers border-stroke border-b px-2 pt-1 pb-2 md:pt-2">
+					<p class="chat-section-label md:hidden">Agent</p>
 					<AgentChoices
 						label="Agent"
 						items={agentChoices()}
 						value={agent()}
 						onChange={(id) => {
-							if (id !== agent()) props.onAgent?.(id);
+							if (id !== agent()) {
+								setQuery("");
+								setActive(-1);
+								setReasoningOpen(false);
+								props.onAgent?.(id);
+							}
 						}}
 					/>
 				</div>
 			</Show>
-			<section aria-labelledby={modelId} class="flex min-h-0 flex-col">
+			<section aria-labelledby={modelId} class="chat-catalog flex min-h-0 flex-col">
 				<h3 id={modelId} class="sr-only">
 					Model
 				</h3>
 				{/* The search is a line of its own, not a box: the list is what matters. */}
-				<label class="flex items-center gap-2 border-stroke border-b px-3 text-fg-faint focus-within:text-fg-muted">
+				<div class="chat-catalog-search flex items-center gap-2 border-stroke border-b px-3 text-fg-faint focus-within:text-fg-muted">
 					<SearchIcon size="sm" />
 					<input
 						type="search"
@@ -226,12 +249,13 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 						enterkeyhint="done"
 						class="h-field min-w-0 flex-1 bg-transparent text-ui-input text-fg outline-none placeholder:text-fg-faint [&::-webkit-search-cancel-button]:hidden"
 						ref={(el: HTMLInputElement) => {
+							search = el;
 							// A physical keyboard types into the search at once; on phones it would pop
 							// the keyboard over the list, so wait for a tap.
 							if (matchMedia("(pointer: fine)").matches) {
 								requestAnimationFrame(() => {
 									el.focus();
-									setActive(Math.max(0, shown().findIndex(chosen)));
+									setActive(Math.max(0, displayed().findIndex(chosen)));
 								});
 							}
 						}}
@@ -248,12 +272,22 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 								move(-1);
 							} else if (event.key === "Enter") {
 								event.preventDefault();
-								const choice = shown()[Math.max(0, active())];
+								const choice = displayed()[Math.max(0, active())];
 								if (choice) pick(choice);
 							}
 						}}
 					/>
-				</label>
+					<Show when={query()}>
+						<button
+							type="button"
+							aria-label="Clear model search"
+							onClick={clearSearch}
+							class="chat-clear-search focus-ring md:hidden"
+						>
+							<CloseIcon size="sm" />
+						</button>
+					</Show>
+				</div>
 				{/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- arrow keys between the row buttons inside it */}
 				<div
 					ref={(el) => {
@@ -277,23 +311,30 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 					<Show
 						when={shown().length > 0}
 						fallback={
-							<Text tone="subtle" class="px-3 py-8 text-center">
-								{query() ? `No model matches “${query()}”.` : "No models here yet."}
-							</Text>
+							<div class="chat-model-empty px-3 py-8 text-center" aria-live="polite">
+								<Text tone="subtle">
+									{query() ? `No model matches “${query()}”.` : "No models here yet."}
+								</Text>
+								<p class="chat-empty-guidance md:hidden">
+									{query()
+										? "Try a model name or provider."
+										: "This agent has not reported any models."}
+								</p>
+							</div>
 						}
 					>
 						<For each={groups()}>
 							{(group) => (
 								<section aria-label={group.group || "Models"}>
 									<Show when={group.group && showGroups()}>
-										<p class="sticky top-0 z-10 flex items-baseline justify-between bg-surface-raised px-2.5 pt-2 pb-1 text-caption text-fg-subtle">
+										<p class="chat-model-group sticky top-0 z-10 flex items-baseline justify-between bg-surface-raised px-2.5 pt-2 pb-1 text-caption text-fg-subtle">
 											<span>{providerLabel(group.group)}</span>
 											<span class="text-fg-faint tabular-nums">{group.choices.length}</span>
 										</p>
 									</Show>
 									<For each={group.choices}>
 										{(choice) => {
-											const index = () => shown().indexOf(choice);
+											const index = () => displayed().indexOf(choice);
 											const facts = () => modelFacts(choice);
 											return (
 												<ModelRow
@@ -332,14 +373,31 @@ function ModelPanel(props: ModelPickerProps & { close: () => void }): JSX.Elemen
 					</Show>
 				</div>
 			</section>
-			<Show when={props.efforts.length > 0}>
-				<div class="border-stroke border-t px-3 pt-2.5 pb-3">
-					<EffortSlider
-						label="Reasoning effort"
-						levels={props.efforts}
-						value={props.effort}
-						onChange={(id) => props.onEffort(id)}
-					/>
+			<Show when={props.efforts.some((level) => level.id !== "default")}>
+				<div class="chat-reasoning border-stroke border-t px-3 pt-2.5 pb-3">
+					<button
+						type="button"
+						class="chat-reasoning-trigger focus-ring md:hidden"
+						aria-expanded={reasoningOpen() ? "true" : "false"}
+						aria-controls={effortId}
+						onClick={() => setReasoningOpen(!reasoningOpen())}
+					>
+						<span>Reasoning effort</span>
+						<span>{currentEffort()}</span>
+						<ChevronDownIcon size="sm" />
+					</button>
+					<div
+						id={effortId}
+						class="chat-effort-control"
+						data-expanded={reasoningOpen() ? "" : undefined}
+					>
+						<EffortSlider
+							label="Reasoning effort"
+							levels={props.efforts}
+							value={props.effort}
+							onChange={(id) => props.onEffort(id)}
+						/>
+					</div>
 				</div>
 			</Show>
 		</div>
@@ -358,6 +416,7 @@ export function ModePicker(props: {
 	return (
 		<Select
 			label="Mode"
+			sheetTitle="Permission mode"
 			look="dock"
 			placement="top-start"
 			width="md:w-72"

@@ -514,17 +514,31 @@ function TaskFields(props: { task: Task }): JSX.Element {
 						</Stack>
 					}
 					bar={
-						<>
-							{statusSelect()}
-							{assigneeSelect()}
+						<div class="delivery-task-properties">
+							<div>
+								<span class="delivery-property-name">Status</span>
+								{statusSelect()}
+							</div>
+							<div>
+								<span class="delivery-property-name">Assignee</span>
+								{assigneeSelect()}
+							</div>
 							<Show when={ownerChoice() === "human" || ownerChoice() === "agent"}>
-								<span class="w-36">{ownerNameInput()}</span>
+								<div>
+									<span class="delivery-property-name">
+										{ownerKind() === "agent" ? "Agent" : "Person"}
+									</span>
+									{ownerNameInput()}
+								</div>
 							</Show>
-							<span class="flex min-w-0 flex-1 basis-40 items-center gap-1 text-fg-subtle [&_svg]:size-4">
-								<BranchIcon />
-								{branchInput()}
-							</span>
-						</>
+							<div class="delivery-task-branch">
+								<span class="delivery-property-name">Branch</span>
+								<span class="flex min-w-0 items-center gap-1 text-fg-subtle [&_svg]:size-4">
+									<BranchIcon />
+									{branchInput()}
+								</span>
+							</div>
+						</div>
 					}
 					aside={
 						<ThreadDetailsCard>

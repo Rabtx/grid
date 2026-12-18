@@ -2,7 +2,8 @@ import { createRouter, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { lazy, Loading, onSettled, Show } from "solid-js";
 
-import { EmptyState, Text, TextLink } from "@/kit";
+import { EmptyState, TextLink } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { AuthProvider } from "@/modules/auth";
 import type { ProjectSection } from "@/modules/projects";
 import { TERMINALS_NOT_ALLOWED, useTerminalAccess } from "@/modules/workspaces";
@@ -140,14 +141,17 @@ const Router = createRouter({
 		{ path: "/invite/:token", component: InviteRoute },
 		{ path: "/guest/:token", component: GuestRoute },
 		// The first screen of the day: what needs you, the work in flight, and what runs next.
-		{ path: "/home", component: () => <Authed screen={HomeScreen} /> },
-		{ path: "/home/more", component: () => <Authed screen={MoreScreen} /> },
-		{ path: "/home/pulse", component: () => <Authed screen={PulseScreen} /> },
+		{ path: "/home", component: () => <Authed screen={HomeScreen} title="Today" /> },
+		{ path: "/home/more", component: () => <Authed screen={MoreScreen} title="More" /> },
+		{ path: "/home/pulse", component: () => <Authed screen={PulseScreen} title="Pulse" /> },
 		// What is waiting on the people in this workspace, across every project.
 		{ path: "/inbox", component: InboxRoute },
 		// Automations; the open one by its id.
-		{ path: "/automations/:id?", component: () => <Authed screen={AutomationsScreen} /> },
-		{ path: "/team/:id?", component: () => <Authed screen={TeamScreen} /> },
+		{
+			path: "/automations/:id?",
+			component: () => <Authed screen={AutomationsScreen} title="Automations" />,
+		},
+		{ path: "/team/:id?", component: () => <Authed screen={TeamScreen} title="Team" /> },
 		{ path: "/board", component: RedirectRoute },
 		{ path: "/files", component: sectionRedirect("files") },
 		{ path: "/notes", component: sectionRedirect("notes") },
@@ -177,30 +181,78 @@ const Router = createRouter({
 		// Terminals on this machine; the id keeps a tab linkable and survives a reload.
 		{ path: "/terminal", component: TerminalRoute },
 		{ path: "/terminal/:id", component: TerminalRoute },
-		{ path: "/machines/:id?", component: () => <Authed screen={MachinesOverview} /> },
-		{ path: "/agents/:provider?", component: () => <Authed screen={AgentsOverview} /> },
+		{
+			path: "/machines/:id?",
+			component: () => <Authed screen={MachinesOverview} title="Machines" />,
+		},
+		{
+			path: "/agents/:provider?",
+			component: () => <Authed screen={AgentsOverview} title="Agents" />,
+		},
 		// Settings is a section of its own, with its own sidebar: `/settings` opens it, then a page.
-		{ path: "/settings", component: () => <Authed screen={SettingsRoute} /> },
-		{ path: "/settings/appearance", component: () => <Authed screen={AppearanceScreen} /> },
-		{ path: "/settings/keybindings", component: () => <Authed screen={KeybindingsScreen} /> },
-		{ path: "/settings/notifications", component: () => <Authed screen={NotificationsScreen} /> },
-		{ path: "/settings/agents", component: () => <Authed screen={AgentsScreen} /> },
-		{ path: "/settings/agent-keys", component: () => <Authed screen={AgentKeysScreen} /> },
-		{ path: "/settings/spending", component: () => <Authed screen={SpendingScreen} /> },
-		{ path: "/settings/audit", component: () => <Authed screen={AuditScreen} /> },
-		{ path: "/settings/skills", component: () => <Authed screen={SkillsScreen} /> },
-		{ path: "/settings/roles", component: () => <Authed screen={RolesScreen} /> },
-		{ path: "/settings/machines", component: () => <Authed screen={MachinesScreen} /> },
+		{ path: "/settings", component: () => <Authed screen={SettingsRoute} title="Settings" /> },
+		{
+			path: "/settings/appearance",
+			component: () => <Authed screen={AppearanceScreen} title="Appearance" />,
+		},
+		{
+			path: "/settings/keybindings",
+			component: () => <Authed screen={KeybindingsScreen} title="Keybindings" />,
+		},
+		{
+			path: "/settings/notifications",
+			component: () => <Authed screen={NotificationsScreen} title="Notifications" />,
+		},
+		{
+			path: "/settings/agents",
+			component: () => <Authed screen={AgentsScreen} title="Agent settings" />,
+		},
+		{
+			path: "/settings/agent-keys",
+			component: () => <Authed screen={AgentKeysScreen} title="Agent keys" />,
+		},
+		{
+			path: "/settings/spending",
+			component: () => <Authed screen={SpendingScreen} title="Spending" />,
+		},
+		{ path: "/settings/audit", component: () => <Authed screen={AuditScreen} title="Audit log" /> },
+		{ path: "/settings/skills", component: () => <Authed screen={SkillsScreen} title="Skills" /> },
+		{ path: "/settings/roles", component: () => <Authed screen={RolesScreen} title="Roles" /> },
+		{
+			path: "/settings/machines",
+			component: () => <Authed screen={MachinesScreen} title="Machines" />,
+		},
 		// Environments became Machines: old links land there.
 		{ path: "/settings/environments", component: () => <Moved to="/settings/machines" /> },
-		{ path: "/settings/connectors", component: () => <Authed screen={ConnectorsScreen} /> },
-		{ path: "/settings/connectors/:id", component: () => <Authed screen={ConnectorScreen} /> },
+		{
+			path: "/settings/connectors",
+			component: () => <Authed screen={ConnectorsScreen} title="Connectors" />,
+		},
+		{
+			path: "/settings/connectors/:id",
+			component: () => <Authed screen={ConnectorScreen} title="Connector" />,
+		},
 		{ path: "/oauth/callback", component: OAuthCallbackRoute },
-		{ path: "/settings/general", component: () => <Authed screen={GeneralScreen} /> },
-		{ path: "/settings/members", component: () => <Authed screen={MembersScreen} /> },
-		{ path: "/settings/worktrees", component: () => <Authed screen={WorktreesScreen} /> },
-		{ path: "/settings/diagnostics", component: () => <Authed screen={DiagnosticsScreen} /> },
-		{ path: "/settings/profile", component: () => <Authed screen={ProfileScreen} /> },
+		{
+			path: "/settings/general",
+			component: () => <Authed screen={GeneralScreen} title="General" />,
+		},
+		{
+			path: "/settings/members",
+			component: () => <Authed screen={MembersScreen} title="Members" />,
+		},
+		{
+			path: "/settings/worktrees",
+			component: () => <Authed screen={WorktreesScreen} title="Worktrees" />,
+		},
+		{
+			path: "/settings/diagnostics",
+			component: () => <Authed screen={DiagnosticsScreen} title="Diagnostics" />,
+		},
+		{
+			path: "/settings/profile",
+			component: () => <Authed screen={ProfileScreen} title="Profile" />,
+		},
 		// Account became Profile: old links land there.
 		{ path: "/settings/account", component: () => <Moved to="/settings/profile" /> },
 		// The design system, every piece in every state; loads on its own when opened.
@@ -219,7 +271,7 @@ export function App(): JSX.Element {
 
 function LoginRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Sign in" detail />}>
 			<LoginForm />
 		</Loading>
 	);
@@ -227,7 +279,7 @@ function LoginRoute(): JSX.Element {
 
 function MagicLinkRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Sign in" detail />}>
 			<MagicLink />
 		</Loading>
 	);
@@ -235,7 +287,7 @@ function MagicLinkRoute(): JSX.Element {
 
 function SetupRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Set up Grid" detail />}>
 			<SetupForm />
 		</Loading>
 	);
@@ -245,7 +297,7 @@ const DesignGallery = lazy(() => import("./routes/design-gallery"), { export: "D
 
 function DesignRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Design library" detail />}>
 			<DesignGallery />
 		</Loading>
 	);
@@ -253,7 +305,7 @@ function DesignRoute(): JSX.Element {
 
 function InviteRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Workspace invitation" detail />}>
 			<InviteScreen />
 		</Loading>
 	);
@@ -266,7 +318,7 @@ const GuestScreen = lazy(() => import("@/modules/chat/components/guest-screen"),
 /** A thread shared with a guest: no sign-in, and none of the signed-in app around it. */
 function GuestRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Shared thread" detail />}>
 			<GuestScreen />
 		</Loading>
 	);
@@ -275,7 +327,7 @@ function GuestRoute(): JSX.Element {
 function InboxRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening…</Opening>}>
+			<Loading fallback={<Opening title="Inbox" />}>
 				<InboxScreen />
 			</Loading>
 		</RequireAuth>
@@ -316,7 +368,7 @@ function RedirectRoute(): JSX.Element {
 function BoardRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening the board…</Opening>}>
+			<Loading fallback={<Opening title="Board" />}>
 				<BoardScreen />
 				<TaskPanel />
 			</Loading>
@@ -327,7 +379,7 @@ function BoardRoute(): JSX.Element {
 function FilesRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening files…</Opening>}>
+			<Loading fallback={<Opening title="Files" />}>
 				<FilesScreen />
 			</Loading>
 		</RequireAuth>
@@ -341,7 +393,7 @@ const FilesScreen = lazy(() => import("@/modules/projects/components/files-scree
 function NotesRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening notes…</Opening>}>
+			<Loading fallback={<Opening title="Notes" detail />}>
 				<NotesScreen />
 			</Loading>
 		</RequireAuth>
@@ -355,7 +407,7 @@ const NotesScreen = lazy(() => import("@/modules/projects/components/notes-scree
 function MemoryRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening memory…</Opening>}>
+			<Loading fallback={<Opening title="Memory" />}>
 				<MemoryScreen />
 			</Loading>
 		</RequireAuth>
@@ -369,7 +421,7 @@ const MemoryScreen = lazy(() => import("@/modules/projects/components/memory-scr
 function PullsRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening pull requests…</Opening>}>
+			<Loading fallback={<Opening title="Pull requests" />}>
 				<PullsScreen />
 			</Loading>
 		</RequireAuth>
@@ -384,7 +436,7 @@ const PullsScreen = lazy(() => import("@/modules/github/components/pulls-screen"
 function ShipRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening Ship…</Opening>}>
+			<Loading fallback={<Opening title="Ship" />}>
 				<ShipScreen />
 			</Loading>
 		</RequireAuth>
@@ -394,7 +446,7 @@ function ShipRoute(): JSX.Element {
 function OperateRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening Operate…</Opening>}>
+			<Loading fallback={<Opening title="Operate" />}>
 				<OperateScreen />
 			</Loading>
 		</RequireAuth>
@@ -415,7 +467,7 @@ const ChatScreen = lazy(() => import("@/modules/chat"), { export: "ChatScreen" }
 function ChatRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening chat…</Opening>}>
+			<Loading fallback={<Opening title="Threads" detail />}>
 				<ChatScreen />
 			</Loading>
 		</RequireAuth>
@@ -429,7 +481,7 @@ const ThreadLink = lazy(() => import("@/modules/chat/components/thread-link"), {
 function ThreadLinkRoute(): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening the thread…</Opening>}>
+			<Loading fallback={<Opening title="Thread" detail />}>
 				<ThreadLink />
 			</Loading>
 		</RequireAuth>
@@ -443,7 +495,7 @@ function TerminalRoute(): JSX.Element {
 	return (
 		<RequireAuth>
 			<TerminalGate>
-				<Loading fallback={<Opening>Opening the terminal…</Opening>}>
+				<Loading fallback={<Opening title="Terminal" detail />}>
 					<TerminalScreen />
 				</Loading>
 			</TerminalGate>
@@ -467,17 +519,17 @@ function TerminalGate(props: { children: JSX.Element }): JSX.Element {
 }
 
 /** A signed-in screen that needs nothing from its route. */
-function Authed(props: { screen: () => JSX.Element }): JSX.Element {
+function Authed(props: { screen: () => JSX.Element; title: string }): JSX.Element {
 	return (
 		<RequireAuth>
-			<Loading fallback={<Opening>Opening…</Opening>}>{props.screen()}</Loading>
+			<Loading fallback={<Opening title={props.title} />}>{props.screen()}</Loading>
 		</RequireAuth>
 	);
 }
 
 function OAuthCallbackRoute(): JSX.Element {
 	return (
-		<Loading fallback={null}>
+		<Loading fallback={<Opening title="Connect account" detail />}>
 			<OAuthCallback />
 		</Loading>
 	);
@@ -485,22 +537,32 @@ function OAuthCallbackRoute(): JSX.Element {
 
 function NotFoundRoute(): JSX.Element {
 	return (
-		<EmptyState
-			title="That page does not exist"
-			action={
-				<TextLink tone="accent" href={workspaceHref("/board")}>
-					Go to your board
-				</TextLink>
-			}
-		/>
+		<div class="screen-arrival">
+			<ScreenState
+				kind="empty"
+				title="That page does not exist"
+				description="The link may have changed. Your board is still available."
+				action={
+					<TextLink tone="accent" href={workspaceHref("/board")}>
+						Go to your board
+					</TextLink>
+				}
+			/>
+		</div>
 	);
 }
 
-/** What a screen shows while its code loads: a quiet line, rarely seen for long. */
-function Opening(props: { children: JSX.Element }): JSX.Element {
+/** An actual cold route: keep the shell actionable, name the destination, and reserve only the
+ * content that is still arriving. No spinner dance, fake data, progress claim or minimum wait. */
+function Opening(props: { title: string; detail?: boolean }): JSX.Element {
 	return (
-		<Text tone="faint" class="p-4">
-			{props.children}
-		</Text>
+		<section class="screen-arrival" aria-label={props.title}>
+			<h2>{props.title}</h2>
+			<ScreenState
+				kind="loading"
+				title={`Loading ${props.title.toLowerCase()}…`}
+				variant={props.detail ? "detail" : "rows"}
+			/>
+		</section>
 	);
 }

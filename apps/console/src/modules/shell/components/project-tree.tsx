@@ -412,8 +412,9 @@ function ProjectNode(props: {
 	function onMenu(id: string): void {
 		if (id === "worktrees" || id === "idleCompact" || id === "sandbox")
 			return void toggleSetting(id);
-		// The dialogs open over the page, so the phone drawer steps aside first.
-		if (id !== "new" && id !== "board") shell.setDrawerOpen(false);
+		// Project actions live in the page shell, but bulk thread cleanup is a child of this
+		// tree. Closing its drawer first would unmount its own confirmation before it opens.
+		if (id !== "new" && id !== "board" && id !== "clean") shell.setDrawerOpen(false);
 		if (id === "new") navigate(`/chat/${slug()}`);
 		else if (id === "rename" || id === "remove" || id === "customize")
 			workspace.setProjectAction({ kind: id, slug: slug() });
@@ -449,6 +450,7 @@ function ProjectNode(props: {
 						/>
 					</IconButton>
 				}
+				touchMenu
 				onMenuAt={(point) => menu?.open(point)}
 				onClick={(event: MouseEvent) => {
 					if (event.metaKey || event.ctrlKey || event.shiftKey) return;
@@ -469,9 +471,8 @@ function ProjectNode(props: {
 						</IconButton>
 						<Menu
 							label={`${props.project.name} options`}
-							pointerOnly
 							width="md:w-56"
-							triggerClass={iconButton({ size: "xs" })}
+							triggerClass={iconButton({ size: "xs", class: "phone-row-menu" })}
 							trigger={<MoreIcon />}
 							groups={projectMenu(settings())}
 							onSelect={onMenu}
@@ -664,13 +665,13 @@ function ThreadRow(props: {
 					event.preventDefault();
 					setRenaming(true);
 				}}
+				touchMenu
 				onMenuAt={(point) => menu?.open(point)}
 				actions={
 					<Menu
 						label={`${props.session.title} options`}
-						pointerOnly
 						width="md:w-44"
-						triggerClass={iconButton({ size: "xs" })}
+						triggerClass={iconButton({ size: "xs", class: "phone-row-menu" })}
 						trigger={<MoreIcon />}
 						groups={threadMenu(props.session)}
 						control={(control) => {

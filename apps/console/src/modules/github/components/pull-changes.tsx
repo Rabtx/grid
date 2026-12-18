@@ -3,7 +3,6 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import {
 	AgentLogo,
-	Alert,
 	Avatar,
 	BackIcon,
 	Button,
@@ -13,6 +12,7 @@ import {
 	ChevronDownIcon,
 	type DiffLine,
 	EntryIcon,
+	Dialog,
 	ExternalIcon,
 	IconButton,
 	iconButton,
@@ -30,10 +30,10 @@ import {
 	ReviewSuggestion,
 	ReviewThreadBlock,
 	Segmented,
-	Skeleton,
 	Stack,
 	Text,
 } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { localStore } from "@/lib/local-store";
 import { useAuth } from "@/modules/auth";
 import { diffRows } from "@/modules/chat/lib/diff";
@@ -97,14 +97,23 @@ export function PullChanges(props: {
 	const [writing, setWriting] = createSignal<(Where & { text: string }) | null>(null);
 	const [verdict, setVerdict] = createSignal<ReviewEvent>("APPROVE");
 	const [busy, setBusy] = createSignal(false);
+	const [finish, setFinish] = createSignal(false);
+	const [lineMode, setLineMode] = createSignal(false);
+	const [reviewError, setReviewError] = createSignal(false);
+	let read = 0;
 	const [current, setCurrent] = createSignal<string | null>(null);
 
 	function load(): void {
 		const token = auth.token();
 		const { project, number } = props;
 		if (!token) return;
+		const generation = ++read;
 		const still = () =>
-			project === untrack(() => props.project) && number === untrack(() => props.number);
+			generation === read &&
+			token === untrack(auth.token) &&
+			project === untrack(() => props.project) &&
+			number === untrack(() => props.number);
+		setReviewError(false);
 		Promise.all([
 			pullsService.view(token, project, number),
 			pullsService.diff(token, project, number),
@@ -123,7 +132,9 @@ export function PullChanges(props: {
 			(next) => {
 				if (still()) setReview(next);
 			},
-			() => undefined,
+			() => {
+				if (still()) setReviewError(true);
+			},
 		);
 		void localStore.get<DraftComment[]>(draftsKey(project, number)).then((kept) => {
 			if (still()) setDrafts(kept ?? []);
@@ -138,6 +149,11 @@ export function PullChanges(props: {
 			setReview(null);
 			setError(null);
 			setWriting(null);
+			setFinish(false);
+			setLineMode(false);
+			setCurrent(null);
+			setFolded(new Set<string>());
+			setDrafts([]);
 			untrack(load);
 		},
 	);
@@ -178,6 +194,7 @@ export function PullChanges(props: {
 		const shown = review();
 		if (!token || !shown) return;
 		const before = shown.viewed;
+		const wasFolded = folded().has(path);
 		setReview({
 			...shown,
 			viewed: on ? [...before, path] : before.filter((item) => item !== path),
@@ -187,6 +204,12 @@ export function PullChanges(props: {
 			await pullsService.setViewed(token, props.project, props.number, path, on);
 		} catch (cause) {
 			setReview((now) => (now ? { ...now, viewed: before } : now));
+			if (on && !wasFolded)
+				setFolded((all) => {
+					const next = new Set(all);
+					next.delete(path);
+					return next;
+				});
 			notify({ title: message(cause, "GitHub did not mark it"), tone: "danger" });
 		}
 	}
@@ -218,6 +241,7 @@ export function PullChanges(props: {
 				comments: drafts(),
 			});
 			keepDrafts([]);
+			setFinish(false);
 			notify({
 				title:
 					event === "APPROVE"
@@ -388,7 +412,7 @@ export function PullChanges(props: {
 		pull()?.state === "OPEN" && review() !== null && review()?.viewer !== pull()?.author;
 
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="delivery-pull-changes flex min-h-0 min-w-0 flex-1 flex-col">
 			<ShellSlot name="crumb">#{props.number} / Review changes</ShellSlot>
 			<ShellSlot name="actions">
 				<Show when={pull()}>
@@ -411,7 +435,7 @@ export function PullChanges(props: {
 						Review changes
 					</Text>
 					<Text size="caption" tone="subtle" truncate>
-						#{props.number} · {viewedCount()} of {total()} viewed
+						{props.project} · #{props.number}
 					</Text>
 				</div>
 			</ShellSlot>
@@ -447,12 +471,18 @@ export function PullChanges(props: {
 									trailing: mode() === "split" ? <CheckIcon /> : undefined,
 								},
 								{ id: "space", label: quiet() ? "Show whitespace" : "Hide whitespace" },
+								...(pull()
+									? [{ id: "github", label: "Open on GitHub", icon: <ExternalIcon size="sm" /> }]
+									: []),
 							],
 						},
 					]}
 					onSelect={(id) => {
 						if (id === "unified" || id === "split") setMode(id);
-						else setQuiet((on) => !on);
+						else if (id === "github") {
+							const url = pull()?.url;
+							if (url) window.open(url + "/files", "_blank", "noopener,noreferrer");
+						} else setQuiet((on) => !on);
 					}}
 				/>
 			</ShellSlot>
@@ -523,11 +553,100 @@ export function PullChanges(props: {
 				</aside>
 
 				<div class="flex min-h-0 min-w-0 flex-1 flex-col">
-					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-0 pt-0 pb-4 md:px-6 md:pt-4">
+					<div class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-0 pt-0 pb-4 md:px-6 md:pt-4">
+						<div class="delivery-diff-overview lg:hidden">
+							<div class="delivery-page-title">
+								<h2>{pull()?.title ?? "Changes"}</h2>
+								<Show when={pull()}>
+									{(record) => (
+										<p class="break-words">
+											{record().branch} → {record().base}
+										</p>
+									)}
+								</Show>
+								<Show when={files() && !canReview()}>
+									<p>{reviewLine()}</p>
+								</Show>
+							</div>
+							<div class="delivery-diff-tools">
+								<Show when={total() > 0}>
+									<Menu
+										label="Files and conversations"
+										title="Files and conversations"
+										trigger={
+											<>
+												Files <ChevronDownIcon size="sm" />
+											</>
+										}
+										triggerClass="delivery-quiet-control focus-ring"
+										groups={[
+											{
+												label: "Changed files",
+												items: (files() ?? []).map((file) => ({
+													id: "file:" + file.path,
+													label: file.path,
+												})),
+											},
+											...(conversations().length
+												? [
+														{
+															label: "Conversations",
+															items: conversations().map((item) => ({
+																id: "thread:" + item.key,
+																label: item.title,
+																description: item.detail,
+															})),
+														},
+													]
+												: []),
+										]}
+										onSelect={(id) => {
+											if (id.startsWith("file:")) jumpTo(id.slice(5));
+											else {
+												const target = conversations().find((item) => "thread:" + item.key === id);
+												if (target) jumpTo(target.path);
+											}
+										}}
+									/>
+								</Show>
+								<Show when={canReview() && total() > 0}>
+									<button
+										type="button"
+										class="delivery-quiet-control delivery-line-toggle focus-ring"
+										aria-pressed={lineMode() ? "true" : "false"}
+										onClick={() => setLineMode((on) => !on)}
+									>
+										{lineMode() ? "Done adding comments" : "Comment on a line"}
+									</button>
+								</Show>
+							</div>
+						</div>
+						<Show when={reviewError()}>
+							<ScreenState
+								kind="error"
+								variant="compact"
+								title="Review information unavailable"
+								description="The diff is still available."
+								action={
+									<Button size="sm" onClick={load}>
+										Retry review
+									</Button>
+								}
+							/>
+						</Show>
 						<Show when={error()}>
 							{(reason) => (
 								<div class="p-4">
-									<Alert tone="danger" title={reason()} />
+									<ScreenState
+										kind="error"
+										title="Could not load changes"
+										description={reason()}
+										action={
+											<Button size="sm" onClick={load}>
+												Try again
+											</Button>
+										}
+									/>
 								</div>
 							)}
 						</Show>
@@ -563,35 +682,36 @@ export function PullChanges(props: {
 							when={files()}
 							fallback={
 								<Show when={!error()}>
-									<Stack gap={3} class="p-4 md:p-0">
-										<Skeleton class="h-40" />
-										<Skeleton class="h-24" />
-									</Stack>
+									<ScreenState kind="loading" title="Loading changes" variant="detail" />
 								</Show>
 							}
 						>
 							{(list) => (
 								<Stack gap={3}>
+									<Show when={list().length === 0}>
+										<ScreenState
+											kind="empty"
+											title="No file changes"
+											description="There is no diff to review in this pull request."
+										/>
+									</Show>
 									<For each={list()}>
 										{(file) => (
 											<div id={fileId(file.path)} class="scroll-mt-4">
 												<ReviewDiffFile
+													lineComments={lineMode()}
 													icon={
 														<EntryIcon
 															name={file.path.split("/").pop() ?? file.path}
 															folder={false}
 														/>
 													}
-													path={
-														shell.desktop() ? file.path : (file.path.split("/").pop() ?? file.path)
-													}
+													path={file.path}
 													added={file.added}
 													removed={file.removed}
 													lines={lines().get(file.path) ?? []}
 													split={
-														mode() === "split" && shell.desktop()
-															? splitRows(lines().get(file.path) ?? [])
-															: undefined
+														mode() === "split" ? splitRows(lines().get(file.path) ?? []) : undefined
 													}
 													open={!folded().has(file.path)}
 													onToggle={() =>
@@ -624,23 +744,18 @@ export function PullChanges(props: {
 							<Show
 								when={shell.desktop()}
 								fallback={
-									<div class="flex gap-2 pb-safe">
+									<div class="delivery-review-footer">
+										<span>{reviewLine()}</span>
 										<Button
-											size="xl"
-											class="flex-1"
-											disabled={busy()}
-											onClick={() => void submit("REQUEST_CHANGES")}
-										>
-											Request changes
-										</Button>
-										<Button
-											size="xl"
+											size="lg"
 											variant="primary"
-											class="flex-1"
-											disabled={busy()}
-											onClick={() => void submit("APPROVE")}
+											disabled={busy() || !total()}
+											onClick={() => {
+												setVerdict("COMMENT");
+												setFinish(true);
+											}}
 										>
-											Approve
+											Finish review
 										</Button>
 									</div>
 								}
@@ -665,6 +780,42 @@ export function PullChanges(props: {
 					</Show>
 				</div>
 			</div>
+			<Dialog
+				open={finish() && canReview()}
+				onClose={() => setFinish(false)}
+				title="Finish review"
+				description={reviewLine()}
+				footer={
+					<>
+						<Button onClick={() => setFinish(false)}>Cancel</Button>
+						<Button
+							variant="primary"
+							disabled={busy() || !canReview()}
+							onClick={() => void submit(verdict())}
+						>
+							Submit review
+						</Button>
+					</>
+				}
+			>
+				<fieldset class="delivery-verdict-options" aria-label="Your verdict">
+					<For each={EVENTS}>
+						{(event) => (
+							<button
+								type="button"
+								class="focus-ring"
+								aria-pressed={verdict() === event.value ? "true" : "false"}
+								onClick={() => setVerdict(event.value)}
+							>
+								<span>{event.label}</span>
+								<Show when={verdict() === event.value}>
+									<CheckIcon size="sm" />
+								</Show>
+							</button>
+						)}
+					</For>
+				</fieldset>
+			</Dialog>
 		</div>
 	);
 }

@@ -21,7 +21,7 @@ export const SETTINGS_SECTIONS = [
 			{
 				href: "/settings/appearance",
 				label: "Appearance",
-				description: "Theme, colour, text and motion",
+				description: "Light or dark theme, text size and motion",
 			},
 			{
 				href: "/settings/keybindings",
@@ -52,6 +52,16 @@ export const SETTINGS_SECTIONS = [
 				href: "/settings/spending",
 				label: "Spending",
 				description: "What agents cost, and limits on it",
+			},
+			{
+				href: "/settings/worktrees",
+				label: "Worktrees",
+				description: "Inspect and clean up project branches",
+			},
+			{
+				href: "/settings/diagnostics",
+				label: "Diagnostics",
+				description: "Runner connections, errors and recent events",
 			},
 			{
 				href: "/settings/audit",

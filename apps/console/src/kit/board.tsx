@@ -259,11 +259,19 @@ export function BoardColumn(props: {
 export function LaneStrip(props: {
 	children: JSX.Element;
 	ref?: (el: HTMLDivElement) => void;
+	onGesture?: () => void;
 }): JSX.Element {
 	return (
 		<div
 			ref={(el) => props.ref?.(el)}
-			class="-mx-gutter flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-gutter px-gutter pb-4 [scrollbar-width:none] motion-safe:scroll-smooth md:snap-none md:[scrollbar-width:thin]"
+			role="region"
+			aria-label="Task columns"
+			tabindex={0}
+			onPointerDown={() => props.onGesture?.()}
+			onTouchStart={() => props.onGesture?.()}
+			onWheel={() => props.onGesture?.()}
+			onKeyDown={() => props.onGesture?.()}
+			class="delivery-board-lanes -mx-gutter flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto scroll-px-gutter px-gutter pb-4 [scrollbar-width:none] motion-safe:scroll-smooth md:snap-none md:[scrollbar-width:thin]"
 		>
 			{props.children}
 		</div>

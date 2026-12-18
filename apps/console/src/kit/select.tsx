@@ -25,6 +25,8 @@ export type SelectGroup<T extends string> = { label?: string; options: readonly 
  */
 export function Select<T extends string>(props: {
 	label: string;
+	/** Visible title and dismiss action on phones. */
+	sheetTitle?: string;
 	value: T;
 	onChange: (value: T) => void;
 	groups: readonly SelectGroup<T>[];
@@ -57,6 +59,7 @@ export function Select<T extends string>(props: {
 	return (
 		<Popover
 			label={props.label}
+			title={props.sheetTitle}
 			placement={props.placement}
 			width={props.width ?? "md:w-72"}
 			disabled={props.disabled}

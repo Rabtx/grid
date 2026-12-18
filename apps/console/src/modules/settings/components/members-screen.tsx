@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
@@ -21,9 +22,7 @@ import {
 	Select,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
 	Spinner,
-	Stack,
 	Text,
 	UserIcon,
 } from "@/kit";
@@ -421,8 +420,8 @@ export function MembersScreen(): JSX.Element {
 			<SettingsGroup
 				title="People"
 				action={
-					<Show when={shell.desktop() && count() > 3}>
-						<div class="w-48">
+					<Show when={count() > 3}>
+						<div class="min-w-0 w-full md:w-48">
 							<SearchInput
 								icon={<SearchIcon size="sm" />}
 								aria-label="Search people"
@@ -437,14 +436,23 @@ export function MembersScreen(): JSX.Element {
 				<Show
 					when={members()}
 					fallback={
-						<div class="p-3">
-							<Stack gap={2}>
-								<Skeleton class="h-10" />
-								<Skeleton class="h-10" />
-							</Stack>
-						</div>
+						<Show when={!error()}>
+							<ScreenState kind="loading" title="Loading people…" />
+						</Show>
 					}
 				>
+					<Show when={query().trim() && !people().length}>
+						<ScreenState
+							kind="empty"
+							title="No matching people"
+							description="Try another name or email."
+							action={
+								<Button size="sm" onClick={() => setQuery("")}>
+									Clear search
+								</Button>
+							}
+						/>
+					</Show>
 					<For each={people()}>
 						{(member) => (
 							<SettingsRow

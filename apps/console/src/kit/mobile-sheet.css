@@ -1,0 +1,29 @@
+/* Native roles and desktop anchoring stay with the actual dialog and popover. Mobile
+   only: the sheet has one title, a reachable dismiss target and one scrolling region. */
+@media (width < 48rem) {
+	[data-grid-sheet]:is([data-grid-sheet="dialog"],[data-grid-sheet="popover"]) {
+		--sheet-sheet: var(--kit-surface-raised);
+		background: var(--sheet-sheet); color: var(--phone-fg-primary, var(--kit-fg));
+		border: 0; border-block-start: 1px solid var(--phone-edge, var(--kit-line));
+		border-start-start-radius: calc(24px * var(--kit-radius-scale));
+		border-start-end-radius: calc(24px * var(--kit-radius-scale));
+		max-block-size: min(92dvh, calc(var(--app-height,100dvh) - max(.5rem,env(safe-area-inset-top))));
+		overscroll-behavior-y: contain;
+	}
+	[data-grid-sheet] .grid-sheet-grip { inline-size: 2rem; block-size: 4px; background: color-mix(in srgb,var(--kit-fg-muted) 35%,transparent); }
+	[data-grid-sheet] > .grid-sheet-head {
+		align-items: flex-start; gap: .65rem; padding: .625rem max(var(--phone-gutter,1rem),env(safe-area-inset-right)) .75rem max(var(--phone-gutter,1rem),env(safe-area-inset-left));
+	}
+	[data-grid-sheet] .grid-sheet-head h2 { min-inline-size: 0; overflow-wrap: anywhere; padding-block-start: .22rem; font-size: 1.25rem; font-weight: 600; line-height: 1.25; letter-spacing: -.015em; }
+	[data-grid-sheet] .grid-sheet-head p { margin-block-start: .35rem; font-size: .875rem; line-height: 1.45; color: var(--phone-fg-muted,var(--kit-fg-muted)); }
+	[data-grid-sheet] .grid-sheet-close { margin: 0; border-radius: 100%; min-inline-size: 44px; min-block-size: 44px; background: var(--phone-selected,var(--kit-surface)); }
+	[data-grid-sheet] > .grid-sheet-body { overscroll-behavior-y: contain; }
+	[data-grid-sheet] > .grid-sheet-foot { padding-inline: max(var(--phone-gutter,1rem),env(safe-area-inset-left)) max(var(--phone-gutter,1rem),env(safe-area-inset-right)); }
+	[data-grid-sheet] > .grid-sheet-foot :is(a,button) { min-block-size: 44px; height: auto; padding-block: .625rem; white-space: normal; overflow-wrap: anywhere; }
+	[data-grid-sheet='popover'] > .grid-sheet-head { position: sticky; inset-block-start: 0; z-index: 1; align-items: center; background:var(--sheet-sheet); }
+	[data-grid-sheet='popover'] [role='menu'] { padding: 0 max(var(--phone-gutter,1rem),env(safe-area-inset-right)) .75rem max(var(--phone-gutter,1rem),env(safe-area-inset-left)); }
+	[data-grid-sheet='popover'] [role='menuitem'] { min-block-size: 44px; block-size: auto; padding-block: .625rem; font-size: 1rem; line-height: 1.35; }
+	[data-grid-sheet='popover'] [role='menuitem'] .truncate { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+	[data-grid-sheet='popover'] [role='menuitem']:focus-visible { outline-offset: -2px; }
+	@media (max-height: 30rem) { [data-grid-sheet='popover'] > .grid-sheet-head { position: static; } }
+}

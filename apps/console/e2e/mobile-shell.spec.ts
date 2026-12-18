@@ -72,7 +72,11 @@ test("mobile navigation, scoped pins, recent threads and the keyboard share one 
 	);
 	const search = page.getByRole("searchbox");
 	await search.fill("xyz");
-	await expect(page.getByText("No tools match your search.")).toBeVisible();
+	await expect(page.getByText("No matching tools", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Show all tools" }).tap();
+	await expect(search).toBeFocused();
+	await expect(page.getByRole("button", { name: "Board" })).toBeVisible();
+	await search.fill("xyz");
 	await page.getByRole("button", { name: "Clear search" }).tap();
 	await search.fill("term");
 	await expect(page.getByRole("button", { name: "Terminal" })).toBeVisible();
@@ -371,4 +375,65 @@ test("the launcher and active-project drawer keep ink, touch targets, and keyboa
 	await page.keyboard.press("Escape");
 	await expect(drawer).toBeHidden();
 	await expect(menu).toBeFocused();
+});
+
+test("drawer project actions and native sheet dismissal work without long press", async ({
+	page,
+}) => {
+	await workspaceFixture(page);
+	await page.goto("/studio/home/more");
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const nav = page.getByRole("dialog", { name: "Navigation" });
+	await expect(nav.getByText("Studio", { exact: true })).toBeVisible();
+	await nav.getByRole("button", { name: "Projects", exact: true }).tap();
+	const options = nav.getByRole("button", { name: "Demo options", exact: true });
+	await expect(options).toBeVisible();
+	const rectangle = await options.boundingBox();
+	expect(rectangle?.width).toBeGreaterThanOrEqual(44);
+	expect(rectangle?.height).toBeGreaterThanOrEqual(44);
+	await options.tap();
+	await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toBeVisible();
+	await page
+		.locator("[popover]:popover-open")
+		.getByRole("button", { name: "Close", exact: true })
+		.tap();
+	await expect(options).toBeFocused();
+	await expect(page.getByRole("menuitem", { name: "Rename", exact: true })).toHaveCount(0);
+});
+
+test("mobile search can be closed by touch and does not navigate away", async ({ page }) => {
+	await workspaceFixture(page);
+	await page.goto("/studio/home/more");
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	await page
+		.getByRole("dialog", { name: "Navigation" })
+		.getByRole("button", { name: "Search", exact: true })
+		.tap();
+	const search = page.getByRole("dialog", { name: "Search", exact: true });
+	await expect(search.getByRole("searchbox", { name: "Search", exact: true })).toBeVisible();
+	await search.getByRole("button", { name: "Close search", exact: true }).tap();
+	await expect(search).toBeHidden();
+	await expect(page.getByRole("button", { name: "Board", exact: true })).toBeVisible();
+});
+
+test("bulk thread management stays mounted over the drawer and cancels without deleting", async ({
+	page,
+}) => {
+	await workspaceFixture(page);
+	const deletes: string[] = [];
+	page.on("request", (r) => {
+		if (r.method() === "DELETE") deletes.push(r.url());
+	});
+	await page.goto("/studio/home/more");
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await drawer.getByRole("button", { name: "Projects", exact: true }).tap();
+	await drawer.getByRole("button", { name: "Demo options", exact: true }).tap();
+	await page.getByRole("menuitem", { name: /^Delete threads/ }).tap();
+	const confirm = page.getByRole("dialog", { name: "Delete threads", exact: true });
+	await expect(confirm).toBeVisible();
+	await confirm.getByRole("button", { name: "Close", exact: true }).tap();
+	await expect(confirm).toBeHidden();
+	await expect(drawer.getByRole("button", { name: "Demo options", exact: true })).toBeVisible();
+	expect(deletes).toEqual([]);
 });

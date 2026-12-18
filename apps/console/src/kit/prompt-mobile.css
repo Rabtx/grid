@@ -50,7 +50,7 @@
 		--writing-radius: 23px;
 		color: var(--writing-text);
 	}
-	.writing-surface[data-compact]:not(:has(textarea:focus)) {
+	:root:not([data-phone-keyboard]) .writing-surface[data-compact]:not(:has(textarea:focus, .writing-model:is(:focus, :active), [popover]:popover-open)) {
 		--writing-edge: var(--phone-gutter, 18px);
 		--writing-radius: 999px;
 	}
@@ -185,8 +185,10 @@
 	.writing-surface .writing-stop > span { inset: 5px; }
 	.writing-surface .kit-composer-loader { display: none; } /* The turn has one Stop control, not a second moving perimeter. */
 
-	/* Idle: the very same +/textarea/mic laid side by side; no invisible competing Send. */
-	.writing-surface[data-compact]:not(:has(textarea:focus)) {
+	/* Keep the editing layout through a model tap or an open sheet. A blank editor can
+	   blur before the native button click; hiding that button then cancels the tap. The
+	   visible keyboard can also outlive textarea focus while its dismissal animates. */
+	:root:not([data-phone-keyboard]) .writing-surface[data-compact]:not(:has(textarea:focus, .writing-model:is(:focus, :active), [popover]:popover-open)) {
 		& > form {
 			display: grid;
 			grid-template-columns: var(--writing-hit) minmax(0, 1fr) var(--writing-hit);

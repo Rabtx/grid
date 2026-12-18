@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import { Portrait } from "./team-profile";
 import { planning, type ProfileCard } from "../lib/planning";
 import { useNavigate, useSearchParams } from "@solidjs/router";
@@ -12,14 +13,12 @@ import {
 	Button,
 	ChatIcon,
 	CloseIcon,
-	EmptyState,
 	IconButton,
 	Menu,
 	MoreIcon,
 	iconButton,
 	Select,
 	SettingsIcon,
-	Skeleton,
 	Text,
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
@@ -283,12 +282,17 @@ function Room(props: {
 
 	return (
 		<>
-			<div id={props.participationId} class={["shrink-0", { "max-lg:hidden": !props.optionsOpen }]}>
+			<div
+				id={props.participationId}
+				class={["team-room-preferences shrink-0", { "max-lg:hidden": !props.optionsOpen }]}
+			>
 				<Show
 					when={participation()}
 					fallback={
 						<Show when={!modeError()}>
-							<p class="py-2 text-caption text-fg-muted lg:hidden">Reading room settings…</p>
+							<div class="lg:hidden">
+								<ScreenState kind="loading" title="Loading room settings" variant="compact" />
+							</div>
 						</Show>
 					}
 				>
@@ -355,11 +359,16 @@ function Room(props: {
 				</output>
 			</Show>
 			<Show when={error()}>
-				<Alert tone="danger" title={error()}>
-					<Button size="sm" onClick={() => void refresh()}>
-						Retry
-					</Button>
-				</Alert>
+				<ScreenState
+					kind="error"
+					title="Team messages unavailable"
+					description={error()}
+					action={
+						<Button size="sm" onClick={() => void refresh()}>
+							Retry
+						</Button>
+					}
+				/>
 			</Show>
 			<div
 				class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [overflow-anchor:none]"
@@ -372,12 +381,13 @@ function Room(props: {
 				}}
 			>
 				<Show when={!ready() && !error()}>
-					<Skeleton class="my-4 h-20" />
+					<ScreenState kind="loading" title="Loading team messages" />
 				</Show>
 				<Show when={ready() && !error() && !rows().length}>
 					<div class="max-lg:my-auto">
-						<EmptyState
-							icon={<ChatIcon />}
+						<ScreenState
+							kind="empty"
+							variant="detail"
 							title="Start the conversation"
 							description="Share an update or ask a question. Start a thread when someone’s ready to work."
 						/>
@@ -574,14 +584,18 @@ function Room(props: {
 			</Show>
 			<Show
 				when={!viewer()}
-				fallback={<p class="py-4 text-body text-fg-muted">You have read-only access.</p>}
+				fallback={
+					<p class="team-read-only py-4 text-body text-fg-muted">You have read-only access.</p>
+				}
 			>
 				<Show when={selection()}>
 					{(context) => (
-						<div class="max-lg:phone-card flex shrink-0 items-center gap-2 bg-fill px-3 py-2">
+						<div class="team-reply-preview flex shrink-0 items-center gap-2 bg-fill px-3 py-2">
 							<p class="min-w-0 flex-1 max-h-24 overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] text-caption text-fg-muted">
-								{context().start ? "Thread from" : "Reply to"} {name(context().row.author)} ·{" "}
-								{context().row.text}
+								<strong>
+									{context().start ? "Thread from" : "Reply to"} {name(context().row.author)}
+								</strong>{" "}
+								<span>{context().row.text}</span>
 							</p>
 							<IconButton label="Cancel reply" onClick={() => select(null)}>
 								<CloseIcon />

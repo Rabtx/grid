@@ -108,6 +108,7 @@ export function GitControl(props: {
 		<Show when={info()?.repo}>
 			<Popover
 				label="Branch and worktree"
+				title="Branch and worktree"
 				placement="top-start"
 				width="md:w-80"
 				// The branch keeps its room; the folder path beside it is what truncates.
@@ -126,7 +127,7 @@ export function GitControl(props: {
 				}
 			>
 				{(close) => (
-					<Stack gap={2} class="p-2">
+					<Stack gap={2} class="chat-git-options p-2">
 						<Show when={props.place}>
 							{(place) => (
 								<Segmented

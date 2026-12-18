@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
@@ -20,7 +21,6 @@ import {
 	SettingsGroup,
 	SettingsLinkRow,
 	SettingsRow,
-	Skeleton,
 	Spinner,
 	Stack,
 	Switch,
@@ -227,6 +227,11 @@ export function ProfileScreen(): JSX.Element {
 			<Show when={prefs()}>
 				{(saved) => (
 					<SettingsGroup title="Git identity">
+						<SettingsRow label="Commit as">
+							<MonoValue>
+								{name()} &lt;{person.email}&gt;
+							</MonoValue>
+						</SettingsRow>
 						<SettingsRow
 							inline
 							label="Credit the agent"
@@ -313,10 +318,7 @@ export function ProfileScreen(): JSX.Element {
 				when={me()}
 				fallback={
 					<Show when={!error()}>
-						<Stack gap={3}>
-							<Skeleton class="h-20" />
-							<Skeleton class="h-48" />
-						</Stack>
+						<ScreenState kind="loading" title="Loading your profile…" />
 					</Show>
 				}
 			>

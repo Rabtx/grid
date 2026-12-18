@@ -4,11 +4,13 @@ import { createEffect, createMemo, createSignal, For, Show, untrack } from "soli
 
 import {
 	AgentLogo,
-	Alert,
 	Avatar,
 	Button,
 	EmptyState,
 	IconButton,
+	Menu,
+	MoreIcon,
+	iconButton,
 	PullGroupLabel,
 	PullListRow,
 	PullPanelRow,
@@ -16,11 +18,11 @@ import {
 	RestoreIcon,
 	Segmented,
 	SparklesIcon,
-	Skeleton,
-	Stack,
 	Text,
 	TextLink,
 } from "@/kit";
+import "@/kit/delivery-mobile.css";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { agentName } from "@/modules/chat/stores/providers";
@@ -88,7 +90,13 @@ export function PullsScreen(): JSX.Element {
 	const [open, setOpen] = createSignal<PullSummary[] | null>(null);
 	const [waiting, setWaiting] = createSignal<Set<number>>(new Set());
 	const [others, setOthers] = createSignal<PullSummary[] | null>(null);
-	const [error, setError] = createSignal<string | null>(null);
+	const [openError, setOpenError] = createSignal<string | null>(null);
+	const [otherError, setOtherError] = createSignal<string | null>(null);
+	const error = () => (state() === "open" ? openError() : otherError());
+	let openScope = "",
+		otherScope = "",
+		openRequest = 0,
+		otherRequest = 0;
 	const [revision, setRevision] = createSignal(0);
 	const [openLimit, setOpenLimit] = createSignal(100);
 	const [othersLimit, setOthersLimit] = createSignal(100);
@@ -104,23 +112,31 @@ export function PullsScreen(): JSX.Element {
 	createEffect(
 		() => [auth.token(), slug(), workspace.folders()[slug()], revision(), openLimit()] as const,
 		([token, project, folder, _rev, limit]) => {
-			setOpen(null);
-			setError(null);
+			const request = ++openRequest;
+			const key = JSON.stringify([token, project, folder]);
+			if (openScope !== key) {
+				setOpen(null);
+				setWaiting(new Set<number>());
+				openScope = key;
+			}
+			setOpenError(null);
 			if (!token || !project) return;
-			if (!folder) return;
+			if (!folder) {
+				setOpenError("Choose this project's folder");
+				return;
+			}
 			void Promise.all([
 				pullsService.list(token, project, "open", "open", limit),
 				pullsService.list(token, project, "review", "open", limit).catch(() => [] as PullSummary[]),
 			]).then(
 				([all, review]) => {
-					if (project !== untrack(slug)) return;
+					if (request !== openRequest || project !== untrack(slug)) return;
 					setWaiting(new Set((review ?? []).map((pull) => pull.number)));
 					setOpen(all ?? []);
 				},
 				(cause) => {
-					if (project !== untrack(slug)) return;
-					setOpen([]);
-					setError(message(cause, "Could not read the pull requests"));
+					if (request === openRequest && project === untrack(slug))
+						setOpenError(message(cause, "Could not read the pull requests"));
 				},
 			);
 		},
@@ -138,18 +154,26 @@ export function PullsScreen(): JSX.Element {
 				othersLimit(),
 			] as const,
 		([token, project, folder, wanted, _rev, limit]) => {
-			setOthers(null);
-			setError(null);
+			const request = ++otherRequest;
+			const key = JSON.stringify([token, project, folder, wanted]);
+			if (otherScope !== key) {
+				setOthers(null);
+				otherScope = key;
+			}
+			setOtherError(null);
 			if (!token || !project || wanted === "open") return;
-			if (!folder) return;
+			if (!folder) {
+				setOtherError("Choose this project's folder");
+				return;
+			}
 			void pullsService.list(token, project, "open", wanted, limit).then(
 				(list) => {
-					if (project === untrack(slug) && wanted === untrack(state)) setOthers(list);
+					if (request === otherRequest && project === untrack(slug) && wanted === untrack(state))
+						setOthers(list);
 				},
 				(cause) => {
-					if (project !== untrack(slug) || wanted !== untrack(state)) return;
-					setOthers([]);
-					setError(message(cause, "Could not read the pull requests"));
+					if (request === otherRequest && project === untrack(slug) && wanted === untrack(state))
+						setOtherError(message(cause, "Could not read the pull requests"));
 				},
 			);
 		},
@@ -207,34 +231,38 @@ export function PullsScreen(): JSX.Element {
 						<Show
 							when={NEEDS_FOLDER.test(reason())}
 							fallback={
-								<div class="p-2">
-									<Alert
-										tone="danger"
-										title={reason()}
-										action={
-											<Button size="sm" onClick={() => setRevision((n) => n + 1)}>
-												Try again
-											</Button>
-										}
-									/>
-								</div>
+								<ScreenState
+									kind="error"
+									title="Could not load pull requests"
+									description={reason()}
+									action={
+										<Button size="sm" onClick={() => setRevision((n) => n + 1)}>
+											Try again
+										</Button>
+									}
+								/>
 							}
 						>
-							<EmptyState
-								icon={<PullRequestIcon size="md" />}
+							<ScreenState
+								kind="empty"
 								title="Choose this project's folder"
-								description="Pull requests come from the GitHub repository the folder pushes to."
+								description="Grid needs the project folder on its runner to find this repository."
 								action={
-									<Button size="sm" onClick={() => workspace.chooseFolderFor(slug())}>
-										Choose folder
-									</Button>
+									<div class="flex flex-wrap gap-2">
+										<Button size="sm" onClick={() => workspace.chooseFolderFor(slug())}>
+											Choose folder
+										</Button>
+										<Button size="sm" variant="ghost" onClick={workspace.refreshFolders}>
+											Retry connection
+										</Button>
+									</div>
 								}
 							/>
 						</Show>
 					}
 				>
-					<EmptyState
-						icon={<PullRequestIcon size="md" />}
+					<ScreenState
+						kind="empty"
 						title="Connect GitHub"
 						description="Review, merge and comment on pull requests from Grid."
 						action={
@@ -248,13 +276,8 @@ export function PullsScreen(): JSX.Element {
 		</Show>
 	);
 
-	const loading = () => (
-		<Stack gap={2} class="p-2">
-			<Skeleton class="h-12" />
-			<Skeleton class="h-12" />
-			<Skeleton class="h-12" />
-		</Stack>
-	);
+	const loading = () => <ScreenState kind="loading" title="Loading pull requests" />;
+
 	const listing = () => !shell.desktop() && number() === null;
 	const openCount = () => open()?.length ?? 0;
 
@@ -350,18 +373,6 @@ export function PullsScreen(): JSX.Element {
 					</Show>
 				</Show>
 			</ShellSlot>
-			<Show when={listing()}>
-				<ShellSlot name="heading">
-					<div class="flex min-w-0 flex-col items-center">
-						<Text as="h1" tone="strong" weight="medium" size="body-lg" truncate>
-							Pull requests
-						</Text>
-						<Text size="caption" tone="subtle" truncate>
-							{open() ? `${slug()} · ${openCount()} open` : slug()}
-						</Text>
-					</div>
-				</ShellSlot>
-			</Show>
 
 			<Show
 				when={number()}
@@ -382,6 +393,34 @@ export function PullsScreen(): JSX.Element {
 					>
 						{/* Phones: Open, Merged and Closed, what waits on you first. */}
 						<div class="project-pulls project-record min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter pt-2 pb-6">
+							<header class="delivery-page-title delivery-pulls-title">
+								<div>
+									<h1>Pull requests</h1>
+									<Show when={open()}>
+										<p>
+											{needsYou().length ? `${needsYou().length} to review · ` : ""}
+											{openCount()} open
+										</p>
+									</Show>
+								</div>
+								<Menu
+									label="Pull request options"
+									title="Pull request options"
+									trigger={<MoreIcon />}
+									triggerClass={iconButton({ size: "lg", shape: "round" })}
+									groups={[
+										{
+											items: [
+												{ id: "review", label: "Review agent" },
+												{ id: "refresh", label: "Refresh" },
+											],
+										},
+									]}
+									onSelect={(id) =>
+										id === "review" ? setReviewAgent(true) : setRevision((n) => n + 1)
+									}
+								/>
+							</header>
 							<Segmented<PullState>
 								block
 								label="Which pull requests"
@@ -403,8 +442,8 @@ export function PullsScreen(): JSX.Element {
 												<Show
 													when={list().length}
 													fallback={
-														<EmptyState
-															icon={<PullRequestIcon size="md" />}
+														<ScreenState
+															kind="empty"
 															title={state() === "merged" ? "Nothing merged yet" : "Nothing closed"}
 														/>
 													}
@@ -442,10 +481,7 @@ export function PullsScreen(): JSX.Element {
 										{listRows(rest(), false)}
 									</Show>
 									<Show when={!error() && openCount() === 0}>
-										<EmptyState
-											icon={<PullRequestIcon size="md" />}
-											title="No open pull requests"
-										/>
+										<ScreenState kind="empty" title="No open pull requests" />
 									</Show>
 									<Show when={open() && open()!.length >= openLimit()}>
 										<div class="flex flex-col items-center gap-1 pt-4 pb-2">

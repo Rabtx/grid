@@ -254,8 +254,8 @@ export function SkillsScreen(): JSX.Element {
 		];
 		let menu: PopoverControl | undefined;
 		return (
-			// Right-click on desktop and a long press on touch open the row's menu; its ⋯ is drawn
-			// only on hover or focus with a pointer, never at rest and never on touch.
+			// A visible, named touch action and optional long press open the same menu.
+			// Pointer users retain right-click and hover; read-only users get neither action.
 			<div
 				class="group/skill"
 				ref={(el) => {
@@ -292,9 +292,8 @@ export function SkillsScreen(): JSX.Element {
 						<Menu
 							label={`Actions for ${skill.name}`}
 							trigger={<MoreIcon />}
-							triggerClass={`${iconButton({ size: "sm" })} opacity-0 group-hover/skill:opacity-100 focus-visible:opacity-100`}
+							triggerClass={`${iconButton({ size: "sm" })} pointer-fine:opacity-0 group-hover/skill:opacity-100 focus-visible:opacity-100`}
 							placement="bottom-end"
-							pointerOnly
 							control={(control) => {
 								menu = control;
 							}}

@@ -6,6 +6,8 @@ import {
 	AsteriskIcon,
 	BackIcon,
 	BellIcon,
+	BranchIcon,
+	InfoIcon,
 	IconButton,
 	KeyboardIcon,
 	KeyIcon,
@@ -29,6 +31,8 @@ import { SETTINGS_SECTIONS, type SettingsHref, settingsReturn } from "../lib/pag
 
 /** Each page's glyph. */
 const ICONS: Record<SettingsHref, () => JSX.Element> = {
+	"/settings/diagnostics": () => <InfoIcon />,
+	"/settings/worktrees": () => <BranchIcon />,
 	"/settings/profile": () => <UserIcon />,
 	"/settings/notifications": () => <BellIcon />,
 	"/settings/appearance": () => <PaletteIcon />,

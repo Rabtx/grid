@@ -37,6 +37,8 @@ function replace(scope: string, next: ChatProvider): void {
 export const providersStore = {
 	/** The agents on a machine; `scope` is empty for this one. */
 	providers: (scope = ""): ChatProvider[] => byScope()[scope] ?? [],
+	/** A successful catalog read may legitimately return zero providers. */
+	loaded: (scope = ""): boolean => Object.hasOwn(byScope(), scope),
 	error: (scope = ""): string | null => errors()[scope] ?? null,
 	/** Read a machine's agents, once per visit (later calls share the first). */
 	load(token: string, scope = ""): Promise<void> {

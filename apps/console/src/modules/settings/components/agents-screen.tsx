@@ -1,4 +1,5 @@
 import { useNavigate } from "@solidjs/router";
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -24,7 +25,6 @@ import {
 	Segmented,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
 	Spinner,
 	Stack,
 	Switch,
@@ -32,6 +32,7 @@ import {
 	Text,
 	TrashIcon,
 } from "@/kit";
+import { isMachinePlacement, machinePlacementId } from "@/lib/machine-scope";
 import { useAuth } from "@/modules/auth";
 import { ModelPicker, ModePicker } from "@/modules/chat/components/pickers";
 import { chatService } from "@/modules/chat/services/chat.service";
@@ -39,7 +40,7 @@ import { limitDetail } from "@/modules/chat/components/usage-rings";
 import { accountsStore } from "@/modules/chat/stores/accounts";
 import { providersStore } from "@/modules/chat/stores/providers";
 import type { ChatProvider, ProviderSettings } from "@/modules/chat/types/chat.types";
-import { environmentsStore, MachinePicker, scopeFor } from "@/modules/environments";
+import { environmentsStore, MachinePicker, machinesStore, scopeFor } from "@/modules/environments";
 import { machineService } from "@/modules/environments/services/machine.service";
 import { useShell } from "@/modules/shell";
 import { useWorkspaces } from "@/modules/workspaces";
@@ -97,6 +98,7 @@ export function AgentsScreen(): JSX.Element {
 	const workspaces = useWorkspaces();
 	// Each machine has its own agents; this one unless an environment is picked.
 	const [machine, setMachine] = createSignal<string | null>(null);
+	const [readScope, setReadScope] = createSignal<string | null>(null);
 	const [open, setOpen] = createSignal<ChatProvider | null>(null);
 	const [adding, setAdding] = createSignal(false);
 	const scope = () => scopeFor(machine());
@@ -109,11 +111,25 @@ export function AgentsScreen(): JSX.Element {
 	createEffect(
 		() => [auth.token(), scope()] as const,
 		([token, where]) => {
-			if (token) void providersStore.reload(token, where);
+			if (!token) return;
+			setReadScope(null);
+			let active = true;
+			void providersStore.reload(token, where).then(() => {
+				if (active) setReadScope(where);
+			});
+			return () => {
+				active = false;
+			};
 		},
 	);
-	const machineLabel = () =>
-		machine() ? (environmentsStore.labelOf(machine()) ?? "that machine") : "this machine";
+	const machineLabel = () => {
+		const selected = machine();
+		return !selected
+			? "this machine"
+			: isMachinePlacement(selected)
+				? (machinesStore.labelOf(machinePlacementId(selected)) ?? "that machine")
+				: (environmentsStore.labelOf(selected) ?? "that machine");
+	};
 	const providers = () => providersStore.providers(scope());
 	const current = () => {
 		const chosen = open();
@@ -163,7 +179,7 @@ export function AgentsScreen(): JSX.Element {
 		<SettingsPage
 			title="Agents & permissions"
 			description={`Choose which coding agents work in ${workspaces.current()?.name ?? "this workspace"}, and what they can do without asking you first.`}
-			subtitle={shell.desktop() ? undefined : "Saved automatically"}
+			subtitle={workspaces.current()?.name}
 			menu={
 				admin()
 					? settingsMenu("Agents", [{ items: [{ id: "add", label: "Add ACP agent" }] }], () =>
@@ -180,13 +196,9 @@ export function AgentsScreen(): JSX.Element {
 				title="Agents"
 				description={`Running on ${machineLabel()}`}
 				action={
-					<div class="flex items-center gap-2 max-md:hidden">
-						<Show when={environmentsStore.environments().length > 0}>
-							<div class="md:w-48">
-								<MachinePicker value={machine()} onChange={setMachine} />
-							</div>
-						</Show>
-						<Show when={admin() && machine() === null}>
+					<div class="flex min-w-0 flex-wrap items-center gap-2">
+						<MachinePicker value={machine()} onChange={setMachine} />
+						<Show when={shell.desktop() && admin() && machine() === null}>
 							<Button size="sm" icon={<PlusIcon size="sm" />} onClick={() => setAdding(true)}>
 								Add ACP agent
 							</Button>
@@ -198,10 +210,19 @@ export function AgentsScreen(): JSX.Element {
 					when={providers().length > 0}
 					fallback={
 						<div class="p-3">
-							<Stack gap={2}>
-								<Skeleton class="h-10" />
-								<Skeleton class="h-10" />
-							</Stack>
+							<Show
+								when={readScope() === scope()}
+								fallback={<ScreenState kind="loading" title="Loading agents…" />}
+							>
+								<Show when={!providersStore.error(scope())}>
+									<Text tone="subtle">
+										No agents found on {machineLabel()}.{" "}
+										{admin()
+											? "Add an ACP agent to get started."
+											: "Ask a workspace admin to add an agent."}
+									</Text>
+								</Show>
+							</Show>
 						</div>
 					}
 				>

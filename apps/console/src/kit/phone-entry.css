@@ -21,3 +21,19 @@
 		.phone-entry .surface-auth { padding-block-start: 18px; gap: 16px; }
 	}
 }
+
+/* Account entry has no dismiss action. It is a full page, not a sheet; the heading, fields and
+   main action stay together while a shorter screen or software keyboard scrolls naturally. */
+.entry-progress {display:flex;flex-wrap:wrap;gap:.5rem 1rem;font-size:.75rem;color:var(--kit-fg-muted);}
+.entry-progress [aria-current=step] {font-weight:600;color:var(--kit-fg);border-block-end:2px solid currentColor;}
+@media (width < 48rem) {
+	.phone-entry > header {gap:.75rem; padding-block:1rem;}
+	.phone-entry > main {justify-content:flex-start; margin-inline:auto; padding-block-start:clamp(1rem,8vh,4rem);}
+	.phone-entry .surface-auth {background:transparent; border:0; border-radius:0; padding-block-start:0; padding-inline:max(var(--phone-gutter),env(safe-area-inset-left)) max(var(--phone-gutter),env(safe-area-inset-right));}
+	.phone-entry .surface-auth h1 {font-size:1.5rem; font-weight:600; line-height:1.16; letter-spacing:-.025em;}
+	.phone-entry .surface-auth h1 + p,.phone-entry .surface-auth form > p {font-size:.875rem;line-height:1.4;color:var(--phone-fg-muted);}
+	.phone-entry .surface-auth :is(input,textarea) {font-size:1rem;}
+	.phone-entry form {min-inline-size:0;min-block-size:0;}
+	.phone-entry .entry-progress {gap:.55rem .8rem;}
+	@media (max-height:32rem) {.phone-entry > main {padding-block-start:.25rem;}}
+}

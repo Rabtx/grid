@@ -4,6 +4,7 @@ import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import { CheckIcon, CloseIcon, Count, SearchIcon, SettingsIcon, StarIcon } from "@/kit";
 import { attachContextMenu } from "@/kit/context-menu";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
@@ -41,6 +42,7 @@ export function MoreScreen(): JSX.Element {
 	const pins = shell.phonePins.items;
 	const [editing, setEditing] = createSignal(false);
 	const [query, setQuery] = createSignal("");
+	let search: HTMLInputElement | undefined;
 	const [announcement, setAnnouncement] = createSignal("");
 	const results = createMemo(() => {
 		const views = phoneTools(terminals(), query());
@@ -114,9 +116,25 @@ export function MoreScreen(): JSX.Element {
 						<For
 							each={results()}
 							fallback={
-								<p class="col-span-2 py-12 text-center text-ui text-fg-muted">
-									No tools match your search.
-								</p>
+								<div class="phone-tool-empty col-span-2">
+									<ScreenState
+										kind="empty"
+										title="No matching tools"
+										description={`No tools match “${query().trim()}”. Try a tool name or a task like “review”.`}
+										action={
+											<button
+												type="button"
+												class="phone-pill focus-ring min-h-11 px-4 text-body font-medium text-fg"
+												onClick={() => {
+													setQuery("");
+													search?.focus();
+												}}
+											>
+												Show all tools
+											</button>
+										}
+									/>
+								</div>
 							}
 						>
 							{(view, index) => (
@@ -148,6 +166,9 @@ export function MoreScreen(): JSX.Element {
 					{announcement()}
 				</span>
 				<ToolSearch
+					inputRef={(el) => {
+						search = el;
+					}}
 					query={query()}
 					onChange={setQuery}
 					onSubmit={() => {
@@ -221,6 +242,7 @@ function ToolTile(props: {
 }
 
 function ToolSearch(props: {
+	inputRef: (el: HTMLInputElement) => void;
 	query: string;
 	onChange: (query: string) => void;
 	onSubmit: () => void;
@@ -250,6 +272,7 @@ function ToolSearch(props: {
 				<input
 					ref={(el) => {
 						field = el;
+						props.inputRef(el);
 					}}
 					type="search"
 					aria-label="Search tools"

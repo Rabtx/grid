@@ -1,8 +1,8 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createSignal, For, onSettled, Show } from "solid-js";
 
 import {
-	Alert,
 	Badge,
 	Button,
 	ConfirmDialog,
@@ -14,7 +14,6 @@ import {
 	Select,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
 	Stack,
 	Text,
 } from "@/kit";
@@ -171,6 +170,7 @@ export function SpendingScreen(): JSX.Element {
 			actions={
 				<Show when={spending()?.canManage}>
 					<Button
+						variant="primary"
 						size="sm"
 						onClick={() =>
 							setMaking({ scope: "workspace", target: null, period: "month", limitUsd: 100 })
@@ -181,14 +181,28 @@ export function SpendingScreen(): JSX.Element {
 				</Show>
 			}
 		>
-			<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
+			<Show when={error()}>
+				{(message) => (
+					<ScreenState
+						kind="error"
+						title={spending() ? "Change was not saved" : "Could not load spending"}
+						description={message()}
+						action={
+							!spending() && (
+								<Button size="sm" onClick={() => void load()}>
+									Try again
+								</Button>
+							)
+						}
+					/>
+				)}
+			</Show>
 			<Show
 				when={spending()}
 				fallback={
-					<Stack gap={2}>
-						<Skeleton class="h-14" />
-						<Skeleton class="h-14" />
-					</Stack>
+					<Show when={!error()}>
+						<ScreenState kind="loading" title="Loading spending…" />
+					</Show>
 				}
 			>
 				{(shown) => (

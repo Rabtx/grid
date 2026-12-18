@@ -77,6 +77,30 @@ phone is at least 44×44px. Keep keyboard focus visible, avoid relying on color 
 safe areas. Check 320 and 390 widths, a narrow tablet, and a desktop deep link. Compare action,
 title and project identity across those widths; do not reproduce mobile chrome on a laptop.
 
+### Operational screens and sheets
+
+Use the reference for **navigation and composition**, not as a template for every work item.
+A settings group, board card, unread event, pull request and composer still need different
+information. They should agree about what is primary, what is context and where to recover.
+
+| Role on a phone | Treatment at the default scale |
+| --- | --- |
+| Location | Keep the same workspace, project, screen or record name seen on a laptop; avoid two titles claiming the same hierarchy. A switcher should say what it switches. |
+| Page, group, row | 24px / 1.16 medium-to-semibold page title; 16–17px / 1.3 named groups and 16px / 1.35 row labels; 14px / 1.45 secondary context. Use `rem` so text grows. Wrap the selected object rather than reduce it to an unexplained icon. |
+| Actions | One high-emphasis action per decision, with other named actions quiet. Hit areas of at least 44px are independent of icon size. Provide a discoverable tap path for every context menu; long press and a hardware keyboard are shortcuts. |
+| Dialog, menu or editor | Name the current decision and make dismissal explicit. A titled sheet uses 20px / 1.25, the same side inset as the page, a recognizably round Close and a separately reachable, safe-area-aware footer when needed. A native popover remains a popover; destructive choices remain confirmed. |
+| Waiting, empty, failure | Keep the screen heading, filters, and top-level action in place; only replace the waiting region. Use `ScreenState` for labelled loading, specific empty results, and a localized problem with a real recovery action. No arbitrary minimum wait, simulated progress or indefinitely pulsing skeletons. Keep any stale work legible while revalidating. |
+
+Review the *same* URL and seeded data before/after at 390px and show failed, empty, loaded and
+selected states separately. Add narrow, light, enlarged text and keyboard checks rather than
+calling a desktop viewport a phone. A screenshot of an unopened control is not permission,
+persistence or interaction proof. Review with a fixed neutral baseline; do not erase saved preferences.
+
+Desktop direction is a separate review against the owner’s recent Codex desktop redesign, not the launch interface. Until date-matched application frames are verified, this is a design direction rather than a fidelity claim: one persistent project/thread list on the left, the active
+work in the center, and contextual details where the task needs them. Preserve deep links and
+information priority across sizes; don't paste a phone dock onto the laptop or mimic another app's
+branding. [The current official Codex page](https://openai.com/codex/) shows recent/pinned tasks, reviewing work and choosing where it runs. Those images are undated, not evidence of a specific December 15 release. A new desktop layout needs its own paired captures and workflow checks.
+
 ## Tokens
 
 Shared Tailwind 4 tokens live in `packages/tokens` (`@grid/tokens`), exported as `tokens.css`, `base.css`, and `product.css`. `@grid/ui` re-exports `tokens.css` and `base.css` for the React apps via `packages/ui/src/styles/globals.css`; `product.css` is the console's design system (below).

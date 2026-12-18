@@ -46,6 +46,8 @@ type NavItemProps = {
 	 * screens, where a long press on the row opens the menu instead.
 	 */
 	actions?: JSX.Element;
+	/** A menu also discoverable by tap: the feature marks its trigger with phone-row-menu. */
+	touchMenu?: boolean;
 	/** Right-click (desktop) and long press (touch) on the row. */
 	onMenuAt?: (point: MenuPoint) => void;
 	current?: boolean;
@@ -63,6 +65,7 @@ const OWN = [
 	"trailingAction",
 	"actions",
 	"onMenuAt",
+	"touchMenu",
 	"current",
 	"level",
 	"tone",
@@ -133,6 +136,9 @@ function RowFrame(props: { item: NavItemProps; children: JSX.Element }): JSX.Ele
 			ref={(el) => {
 				frame = el;
 			}}
+			data-touch-menu={
+				props.item.touchMenu ? (props.item.trailingAction ? "with-toggle" : "single") : undefined
+			}
 			class={`group/row relative min-w-0 ${props.item.class ?? ""}`}
 		>
 			{props.children}
@@ -143,7 +149,7 @@ function RowFrame(props: { item: NavItemProps; children: JSX.Element }): JSX.Ele
 						    and a menu in a `display: none` parent cannot open from a long press. The
 						    container itself must not take pointer events away either, or the sheet it
 						    opens would inherit them and nothing in it could be tapped. */}
-						<div class="flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-hover/row:opacity-100 focus-within:opacity-100 pointer-coarse:[&>button]:hidden">
+						<div class="nav-row-actions flex items-center gap-0.5 opacity-0 transition-opacity duration-fast group-hover/row:opacity-100 focus-within:opacity-100 pointer-coarse:[&>button]:hidden">
 							{props.item.actions}
 						</div>
 					</Show>

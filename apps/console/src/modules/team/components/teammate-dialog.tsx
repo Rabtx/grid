@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 
@@ -28,9 +29,9 @@ type Option = { value: string; label: string; hint?: string };
 /** A section of the editor: a quiet heading over its fields. */
 function Section(props: { title: string; hint?: string; children: JSX.Element }): JSX.Element {
 	return (
-		<section class="flex flex-col gap-3">
+		<section aria-label={props.title} class="team-editor-section flex flex-col gap-3">
 			<div class="flex flex-col gap-0.5">
-				<Text size="caption" tone="subtle" weight="medium">
+				<Text as="h3" size="caption" tone="subtle" weight="medium">
 					{props.title}
 				</Text>
 				<Show when={props.hint}>
@@ -105,6 +106,52 @@ export function TeammateDialog(props: {
 	const [skillOptions, setSkillOptions] = createSignal<Option[] | null>(null);
 	const [toolOptions, setToolOptions] = createSignal<Option[] | null>(null);
 
+	const [skillError, setSkillError] = createSignal("");
+	const [toolError, setToolError] = createSignal("");
+	let opening = 0;
+	function readOptions(kind: "skills" | "tools") {
+		const token = untrack(auth.token),
+			visit = opening;
+		if (!token) return;
+		const current = () => props.open && visit === opening;
+		if (kind === "skills") {
+			setSkillError("");
+			setSkillOptions(null);
+			void skillsService.view(token).then(
+				(view) => {
+					if (current())
+						setSkillOptions(
+							view.skills.map((skill) => ({
+								value: skill.id,
+								label: skill.name,
+								hint: skill.description,
+							})),
+						);
+				},
+				(cause: unknown) => {
+					if (current())
+						setSkillError(cause instanceof Error ? cause.message : "Could not read skills.");
+				},
+			);
+		} else {
+			setToolError("");
+			setToolOptions(null);
+			void connectorsService.view(token).then(
+				(view) => {
+					if (current())
+						setToolOptions(
+							view.connections
+								.filter((item) => item.enabled)
+								.map((item) => ({ value: item.id, label: item.name })),
+						);
+				},
+				(cause: unknown) => {
+					if (current())
+						setToolError(cause instanceof Error ? cause.message : "Could not read connectors.");
+				},
+			);
+		}
+	}
 	// Each opening starts from the teammate (or a blank one on the first agent), and reads the
 	// workspace's skills and connectors to choose from.
 	createEffect(
@@ -130,28 +177,9 @@ export function TeammateDialog(props: {
 			setHandoffTo(role?.handoffTo ?? null);
 			setConfirming(false);
 			setError(null);
-			const token = untrack(auth.token);
-			if (!token) return;
-			void skillsService.view(token).then(
-				(view) =>
-					setSkillOptions(
-						view.skills.map((skill) => ({
-							value: skill.id,
-							label: skill.name,
-							hint: skill.description,
-						})),
-					),
-				() => setSkillOptions([]),
-			);
-			void connectorsService.view(token).then(
-				(view) =>
-					setToolOptions(
-						view.connections
-							.filter((item) => item.enabled)
-							.map((item) => ({ value: item.id, label: item.name })),
-					),
-				() => setToolOptions([]),
-			);
+			opening++;
+			readOptions("skills");
+			readOptions("tools");
 		},
 	);
 
@@ -215,25 +243,34 @@ export function TeammateDialog(props: {
 			width="34rem"
 		>
 			<form
-				class="flex flex-col gap-6"
+				class="teammate-editor flex flex-col gap-6"
 				onSubmit={(event) => {
 					event.preventDefault();
 					void save();
 				}}
 			>
 				<Show when={!props.target}>
-					<ChoiceChips
-						label="Start from"
-						value={template() ?? ""}
-						onChange={(id) => {
-							const chosen = TEAMMATE_TEMPLATES.find((item) => item.id === id);
-							if (chosen) useTemplate(chosen);
-						}}
-						options={TEAMMATE_TEMPLATES.map((item) => ({ value: item.id, label: item.specialty }))}
-					/>
+					<details
+						class="team-template-picker"
+						open={!window.matchMedia?.("(pointer: coarse)").matches}
+					>
+						<summary>Start from a template</summary>
+						<ChoiceChips
+							label="Start from"
+							value={template() ?? ""}
+							onChange={(id) => {
+								const chosen = TEAMMATE_TEMPLATES.find((item) => item.id === id);
+								if (chosen) useTemplate(chosen);
+							}}
+							options={TEAMMATE_TEMPLATES.map((item) => ({
+								value: item.id,
+								label: item.specialty,
+							}))}
+						/>
+					</details>
 				</Show>
 
-				<div class="flex flex-col gap-3">
+				<Section title="Identity">
 					<div class="grid gap-3 sm:grid-cols-2">
 						<Field label="Name">
 							{(id) => (
@@ -270,9 +307,9 @@ export function TeammateDialog(props: {
 							/>
 						)}
 					</Field>
-				</div>
+				</Section>
 
-				<div class="flex flex-col gap-3">
+				<Section title="Agent and model">
 					<div class="grid gap-3 sm:grid-cols-2">
 						<Field label="Agent">
 							{() => (
@@ -327,17 +364,34 @@ export function TeammateDialog(props: {
 							onChange={setEffort}
 						/>
 					</Show>
-				</div>
+				</Section>
 
 				<Section title="Skills">
 					<Show
 						when={skillOptions()?.length}
 						fallback={
-							<Text size="caption" tone="subtle">
-								{skillOptions() === null
-									? "Reading skills…"
-									: "No skills yet: add them in Settings → Skills."}
-							</Text>
+							<Show
+								when={!skillError()}
+								fallback={
+									<ScreenState
+										kind="error"
+										variant="compact"
+										title="Skills unavailable"
+										description={skillError()}
+										action={
+											<Button size="sm" onClick={() => readOptions("skills")}>
+												Retry skills
+											</Button>
+										}
+									/>
+								}
+							>
+								<Text size="caption" tone="subtle">
+									{skillOptions() === null
+										? "Reading skills…"
+										: "No skills yet: add them in Settings → Skills."}
+								</Text>
+							</Show>
 						}
 					>
 						<ToggleChips
@@ -361,11 +415,28 @@ export function TeammateDialog(props: {
 						<Show
 							when={toolOptions()?.length}
 							fallback={
-								<Text size="caption" tone="subtle">
-									{toolOptions() === null
-										? "Reading connectors…"
-										: "No connectors yet: add them in Settings → Connectors."}
-								</Text>
+								<Show
+									when={!toolError()}
+									fallback={
+										<ScreenState
+											kind="error"
+											variant="compact"
+											title="Connectors unavailable"
+											description={toolError()}
+											action={
+												<Button size="sm" onClick={() => readOptions("tools")}>
+													Retry connectors
+												</Button>
+											}
+										/>
+									}
+								>
+									<Text size="caption" tone="subtle">
+										{toolOptions() === null
+											? "Reading connectors…"
+											: "No connectors yet: add them in Settings → Connectors."}
+									</Text>
+								</Show>
 							}
 						>
 							<ToggleChips
@@ -440,7 +511,12 @@ export function TeammateDialog(props: {
 						</Text>
 					)}
 				</Show>
-				<div class="flex flex-col-reverse gap-2 md:flex-row md:items-center">
+				<div class="team-editor-footer flex flex-col-reverse gap-2 md:flex-row md:items-center">
+					<Show when={confirming()}>
+						<output class="text-body text-fg-muted">
+							Remove this teammate from the workspace? Confirm below or close this sheet to keep it.
+						</output>
+					</Show>
 					<Show when={props.target && props.onDelete}>
 						<Button
 							variant="danger"
@@ -464,7 +540,7 @@ export function TeammateDialog(props: {
 								}
 							}}
 						>
-							{confirming() ? "Remove — sure?" : "Remove teammate"}
+							{confirming() ? "Confirm removal" : "Remove teammate"}
 						</Button>
 					</Show>
 					<span class="hidden flex-1 md:block" />

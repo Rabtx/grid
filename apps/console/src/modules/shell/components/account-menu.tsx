@@ -23,6 +23,7 @@ import {
 	Text,
 	WorkspaceMark,
 } from "@/kit";
+import { runCommand } from "@/lib/keybindings";
 import { appearance, type Theme, updateAppearance } from "@/lib/appearance";
 import { useAuth } from "@/modules/auth";
 import { accountService } from "@/modules/settings/services/account.service";
@@ -58,6 +59,8 @@ const [me, setMe] = createSignal<{ id: string; name: string | null; photo: strin
  */
 export function AccountMenu(props: {
 	compact?: boolean;
+	/** Touch users have no plain-key shortcut to open the help dialog. */
+	showShortcuts?: boolean;
 	/** Just the avatar, opening below it: the floating top bar's right end. */
 	avatar?: boolean;
 }): JSX.Element {
@@ -164,6 +167,7 @@ export function AccountMenu(props: {
 				{
 					items: [
 						{ id: "settings", label: "Settings", icon: <SettingsIcon />, shortcut: "Mod ," },
+						...(props.showShortcuts ? [{ id: "shortcuts", label: "Keyboard shortcuts" }] : []),
 						{ id: "signout", label: "Sign out", icon: <SignOutIcon /> },
 					],
 				},
@@ -175,6 +179,7 @@ export function AccountMenu(props: {
 					if (target && target.slug !== workspaces.current()?.slug) workspaces.switchTo(target);
 				} else if (id === "create") workspaces.setCreateOpen(true);
 				else if (id === "settings") navigate("/settings");
+				else if (id === "shortcuts") runCommand("shortcuts.show");
 				else void auth.logout();
 			}}
 		/>

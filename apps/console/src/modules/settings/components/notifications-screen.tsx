@@ -1,3 +1,4 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, For, onSettled, Show } from "solid-js";
 
@@ -18,7 +19,6 @@ import {
 	SettingsGroup,
 	SettingsLinkRow,
 	SettingsRow,
-	Skeleton,
 	Spinner,
 	Switch,
 	TerminalIcon,
@@ -402,7 +402,7 @@ export function NotificationsScreen(): JSX.Element {
 				when={prefs()}
 				fallback={
 					<Show when={!error()}>
-						<Skeleton class="h-80" />
+						<ScreenState kind="loading" title="Loading notification settings…" />
 					</Show>
 				}
 			>

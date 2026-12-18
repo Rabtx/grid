@@ -122,7 +122,7 @@ export function PullListRow(props: {
 	return (
 		<a
 			href={props.href}
-			class="focus-ring flex min-h-15 min-w-0 items-center gap-3 border-line border-b py-2.5 last:border-b-0"
+			class="delivery-pr-row focus-ring flex min-h-15 min-w-0 items-center gap-3 border-line border-b py-2.5 last:border-b-0"
 		>
 			<PullGlyph tone={props.tone} size="md" />
 			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -132,7 +132,19 @@ export function PullListRow(props: {
 					<span class="truncate">{props.line}</span>
 				</span>
 			</span>
-			<PullStatusMark checks={props.checks} />
+			<span class="delivery-pr-check">
+				<PullStatusMark checks={props.checks} />
+				<span>
+					{
+						{
+							passing: "Checks passed",
+							failing: "Checks failed",
+							pending: "Checks running",
+							none: "No checks",
+						}[props.checks]
+					}
+				</span>
+			</span>
 		</a>
 	);
 }
@@ -491,6 +503,8 @@ const ROW_MARK = { add: "+", del: "−", context: "" } as const;
  * line, whatever hangs there (its threads, a comment being written).
  */
 export function ReviewDiffFile(props: {
+	/** On a touch device, explicitly turn compact line numbers into 44px comment targets. */
+	lineComments?: boolean;
 	icon: JSX.Element;
 	path: string;
 	added: number;
@@ -519,7 +533,7 @@ export function ReviewDiffFile(props: {
 						type="button"
 						aria-label={`Comment on line ${where().line}`}
 						onClick={() => props.onComment?.(where().side, where().line)}
-						class="focus-ring absolute top-0.5 left-1 grid size-4 place-items-center rounded-kit-xs bg-accent text-accent-foreground opacity-0 transition-opacity duration-fast group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden [&_svg]:size-3"
+						class="delivery-line-comment focus-ring absolute top-0.5 left-1 grid size-4 place-items-center rounded-kit-xs bg-accent text-accent-foreground opacity-0 transition-opacity duration-fast group-hover/line:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden [&_svg]:size-3"
 					>
 						<ChatIcon />
 					</button>
@@ -532,7 +546,11 @@ export function ReviewDiffFile(props: {
 		return at ? props.under(at.side, at.line) : null;
 	};
 	return (
-		<section aria-label={props.path} class="surface-card overflow-hidden">
+		<section
+			aria-label={props.path}
+			class="delivery-diff-file surface-card min-w-0 overflow-hidden"
+			data-line-comments={props.lineComments ? "true" : undefined}
+		>
 			<header class="flex h-11 min-w-0 items-center gap-2 border-line border-b px-3">
 				<button
 					type="button"
@@ -559,7 +577,10 @@ export function ReviewDiffFile(props: {
 				</span>
 			</header>
 			<Show when={props.open}>
-				<div class="overflow-x-auto font-mono text-caption leading-6">
+				<div
+					class="delivery-diff-scroll overflow-x-auto font-mono text-caption leading-6"
+					data-mode={props.split ? "split" : "unified"}
+				>
 					<Show
 						when={props.split}
 						fallback={
@@ -610,7 +631,7 @@ export function ReviewDiffFile(props: {
 										<div class="bg-fill px-3 text-fg-faint">{row.text}</div>
 									) : (
 										<>
-											<div class="flex min-w-0">
+											<div class="flex min-w-0" data-diff-pair>
 												<For each={[row.left, row.right]}>
 													{(cell, index) => (
 														<div

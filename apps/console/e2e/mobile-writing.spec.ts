@@ -50,7 +50,10 @@ async function writingFixture(page: Page) {
 				id: "claude",
 				name: "Claude",
 				available: true,
-				models: [{ id: "sonnet", name: "Sonnet" }],
+				models: [
+					{ id: "sonnet", name: "Sonnet" },
+					{ id: "opus", name: "Opus" },
+				],
 				modes: [],
 			},
 		],
@@ -400,5 +403,200 @@ test("actual device-file affordance keeps the draft and the same editor through 
 	await page.keyboard.press("Shift+Tab");
 	await expect(field).toBeFocused();
 	expect(await form.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("solid");
+	await expect(field).toHaveValue("");
+});
+
+test("a phone can open the model picker before typing and select another model", async ({
+	page,
+}) => {
+	await writingFixture(page);
+	await page.setViewportSize({ width: 390, height: 803 });
+	await page.goto("/studio/chat/demo/new");
+	const field = page.getByRole("textbox", { name: "Message" });
+	await expect(field).toBeEnabled();
+	await field.tap();
+	await setVisibleHeight(page, 523);
+	const model = page.getByRole("button", { name: "Agent and model" });
+	await expect(model).toBeVisible();
+	await expect(field).toHaveValue("");
+	await model.tap();
+	await expect(page.getByRole("searchbox", { name: "Search models" })).toBeVisible();
+	await page.getByRole("button", { name: "Opus", exact: true, pressed: false }).tap();
+	await setVisibleHeight(page, null);
+	await field.tap();
+	await expect(model).toContainText("Opus");
+	await field.fill("Check the preview");
+	const create = page.waitForRequest(
+		(request) =>
+			request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat/sessions"),
+	);
+	await page.getByRole("button", { name: "Send", exact: true }).tap();
+	expect((await create).postDataJSON()).toMatchObject({
+		project: "demo",
+		provider: "claude",
+		model: "opus",
+	});
+});
+
+test("a model's full name, search recovery and the agent sent remain usable on a narrow phone", async ({
+	page,
+}) => {
+	await writingFixture(page);
+	const longName = "Studio Extended Reasoning and Multimodal Engineering Preview";
+	const efforts = [
+		{ id: "medium", name: "Medium" },
+		{ id: "high", name: "High" },
+	];
+	await page.route("**/runner/chat/providers", (route) =>
+		route.fulfill({
+			json: {
+				success: true,
+				statusCode: 200,
+				data: [
+					{
+						id: "claude",
+						name: "Claude Code",
+						available: true,
+						modes: [],
+						models: [
+							{ id: "studio", name: longName, efforts, defaultEffort: "medium" },
+							{ id: "opus", name: "Opus" },
+						],
+					},
+					{
+						id: "codex",
+						name: "Codex",
+						available: true,
+						modes: [],
+						models: [{ id: "review", name: "Review" }],
+					},
+				],
+			},
+		}),
+	);
+	await page.setViewportSize({ width: 320, height: 690 });
+	await page.addInitScript(() =>
+		localStorage.setItem(
+			"grid.appearance",
+			JSON.stringify({
+				theme: "light",
+				corners: "round",
+				uiScale: 2,
+				design: 4,
+				reduceMotion: true,
+			}),
+		),
+	);
+	await page.goto("/studio/chat/demo/new");
+	const message = page.getByRole("textbox", { name: "Message" });
+	await expect(message).toBeEnabled();
+	await message.tap();
+	await setVisibleHeight(page, 420);
+	await page.getByRole("button", { name: "Agent and model" }).tap();
+	const option = page.getByRole("button", { name: longName, exact: true });
+	await expect(option).toBeVisible();
+	const size = await page
+		.getByText(longName, { exact: true })
+		.last()
+		.evaluate((el) => ({
+			scroll: el.scrollWidth,
+			client: el.clientWidth,
+			h: el.getBoundingClientRect().height,
+		}));
+	expect(size.scroll).toBeLessThanOrEqual(size.client + 1);
+	expect(size.h).toBeGreaterThan(44);
+	const fav = page.getByRole("button", { name: `Add ${longName} to favourites` });
+	const target = await fav.boundingBox();
+	expect(target?.width).toBeGreaterThanOrEqual(44);
+	expect(target?.height).toBeGreaterThanOrEqual(44);
+	const search = page.getByRole("searchbox", { name: "Search models" });
+	await search.fill("nothing-matches");
+	await expect(page.getByText(/No model matches/)).toBeVisible();
+	await page.getByRole("button", { name: "Clear model search" }).tap();
+	await expect(search).toHaveValue("");
+	await search.fill("Opus");
+	await page.getByRole("radio", { name: "Codex" }).tap();
+	await expect(search).toHaveValue("");
+	await page.getByRole("button", { name: "Review", exact: true }).tap();
+	await setVisibleHeight(page, null);
+	await message.tap();
+	await message.fill("Verify this design");
+	const create = page.waitForRequest(
+		(request) =>
+			request.method() === "POST" && new URL(request.url()).pathname === "/runner/chat/sessions",
+	);
+	await page.getByRole("button", { name: "Send", exact: true }).tap();
+	expect((await create).postDataJSON()).toMatchObject({ provider: "codex", model: "review" });
+});
+
+test("the project-file sheet distinguishes service failure from no results and retries without losing the draft", async ({
+	page,
+}) => {
+	await writingFixture(page);
+	let unavailable = true;
+	await page.route("**/runner/projects/files/demo/search?*", (route) => {
+		const first = unavailable;
+		return route.fulfill({
+			status: first ? 503 : 200,
+			json: first
+				? { success: false, message: "File service temporarily unavailable" }
+				: { success: true, statusCode: 200, data: ["docs/release.md"] },
+		});
+	});
+	await page.goto("/studio/chat/demo/new");
+	const message = page.getByRole("textbox", { name: "Message" });
+	await message.fill("Review the latest specification");
+	await page.getByRole("button", { name: "Add or attach" }).tap();
+	await page.getByRole("menuitem", { name: /^Project/ }).tap();
+	const sheet = page.getByRole("dialog", { name: "Add from project" });
+	await expect(sheet.getByText("Could not load project files.")).toBeVisible();
+	await expect(sheet.getByText("No files match your search.")).toHaveCount(0);
+	await expect(sheet.getByRole("button", { name: "Close project files" })).toBeVisible();
+	unavailable = false;
+	await sheet.getByRole("button", { name: "Retry" }).tap();
+	await sheet.getByRole("button", { name: /release.md/ }).tap();
+	await expect(sheet).not.toBeVisible();
+	await expect(message).toHaveValue("Review the latest specification");
+	await expect(page.getByRole("button", { name: "Remove docs/release.md" })).toBeVisible();
+});
+
+test("a transient shared-thread outage has a recovery action and a real guest request", async ({
+	page,
+}) => {
+	let reads = 0;
+	let asked: unknown;
+	await page.route("**/runner/guest/review**", (route) => {
+		if (route.request().method() === "POST") {
+			asked = route.request().postDataJSON();
+			return route.fulfill({ json: { success: true, data: null } });
+		}
+		const ok = ++reads > 1;
+		return route.fulfill({
+			status: ok ? 200 : 503,
+			json: ok
+				? {
+						data: {
+							title: "Shared release review",
+							expiresAt: "2027-01-10T15:00:00Z",
+							next: 0,
+							running: false,
+							events: [],
+						},
+					}
+				: { message: "Unavailable" },
+		});
+	});
+	await page.route("**/api/v1/auth/refresh", (route) =>
+		route.fulfill({ status: 401, json: { success: false, message: "Guest fixture" } }),
+	);
+	await page.goto("/guest/review");
+	await expect(page.getByText("Could not load the shared thread")).toBeVisible();
+	await page.getByRole("button", { name: "Retry" }).tap();
+	await expect(page.getByRole("heading", { name: "Shared release review" })).toBeVisible();
+	await page.getByRole("textbox", { name: "Your name" }).fill("Ari");
+	const field = page.getByRole("textbox", { name: "Ask something" });
+	await field.fill("Can I review the preview?");
+	await page.getByRole("button", { name: "Ask", exact: true }).tap();
+	await expect.poll(() => asked).toEqual({ name: "Ari", text: "Can I review the preview?" });
 	await expect(field).toHaveValue("");
 });

@@ -10,6 +10,7 @@ import {
 	Button,
 	ChatIcon,
 	CitedText,
+	CloseIcon,
 	Dialog,
 	FileIcon,
 	FollowUps,
@@ -387,6 +388,20 @@ export function CommandPalette(): JSX.Element {
 		<Dialog open={shell.paletteOpen()} onClose={close} title="Search" bare width="40rem">
 			<Show when={shell.paletteOpen()}>
 				<SearchPanel>
+					<div class="phone-palette-head flex items-start justify-between gap-3 px-4 py-2 md:hidden">
+						<div class="min-w-0">
+							<h2>{mode() === "ask" ? "Ask Grid" : "Search"}</h2>
+							<p>{scope()}</p>
+						</div>
+						<button
+							class="grid-sheet-close focus-ring grid size-11 shrink-0 place-items-center bg-fill-strong"
+							type="button"
+							aria-label="Close search"
+							onClick={close}
+						>
+							<CloseIcon size="lg" />
+						</button>
+					</div>
 					<SearchField
 						label={mode() === "ask" ? "Ask Grid" : "Search"}
 						value={query()}

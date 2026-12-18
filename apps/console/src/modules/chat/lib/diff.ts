@@ -2,10 +2,16 @@ import type { FileDiff } from "../types/chat.types";
 
 import { highlightLines, languageFor } from "./markdown";
 
-/** One line of a diff as it is drawn: its kind, its numbers in the old and new file, its HTML. */
+/** One line of a diff as it is drawn: its kind, its numbers, the exact source text and the highlighted HTML. */
 export type DiffRow =
 	| { kind: "hunk"; text: string }
-	| { kind: "context" | "add" | "del"; old: number | null; new: number | null; html: string };
+	| {
+			kind: "context" | "add" | "del";
+			old: number | null;
+			new: number | null;
+			text: string;
+			html: string;
+	  };
 
 const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
 
@@ -51,11 +57,29 @@ export function diffRows(diff: FileDiff): DiffRow[] {
 		let n = 0;
 		for (const line of code) {
 			if (line[0] === "+") {
-				rows.push({ kind: "add", old: null, new: newLine++, html: newSide[n++] ?? "" });
+				rows.push({
+					kind: "add",
+					old: null,
+					new: newLine++,
+					text: line.slice(1),
+					html: newSide[n++] ?? "",
+				});
 			} else if (line[0] === "-") {
-				rows.push({ kind: "del", old: oldLine++, new: null, html: oldSide[o++] ?? "" });
+				rows.push({
+					kind: "del",
+					old: oldLine++,
+					new: null,
+					text: line.slice(1),
+					html: oldSide[o++] ?? "",
+				});
 			} else {
-				rows.push({ kind: "context", old: oldLine++, new: newLine++, html: newSide[n++] ?? "" });
+				rows.push({
+					kind: "context",
+					old: oldLine++,
+					new: newLine++,
+					text: line.slice(1),
+					html: newSide[n++] ?? "",
+				});
 				o++;
 			}
 		}

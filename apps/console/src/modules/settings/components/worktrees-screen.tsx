@@ -1,8 +1,8 @@
+import { ScreenState } from "@/kit/screen-state";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js";
 
 import {
-	Alert,
 	Badge,
 	Button,
 	EmptyState,
@@ -10,8 +10,6 @@ import {
 	notify,
 	SettingsGroup,
 	SettingsRow,
-	Skeleton,
-	Stack,
 	Text,
 	TextLink,
 } from "@/kit";
@@ -129,14 +127,26 @@ export function WorktreesScreen(): JSX.Element {
 				</Button>
 			}
 		>
-			<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
+			<Show when={error()}>
+				{(message) => (
+					<ScreenState
+						kind="error"
+						title="Could not load worktrees"
+						description={message()}
+						action={
+							<Button size="sm" onClick={() => void load()}>
+								Try again
+							</Button>
+						}
+					/>
+				)}
+			</Show>
 			<Show
 				when={entries()}
 				fallback={
-					<Stack gap={2}>
-						<Skeleton class="h-14" />
-						<Skeleton class="h-14" />
-					</Stack>
+					<Show when={!error()}>
+						<ScreenState kind="loading" title="Loading worktrees…" />
+					</Show>
 				}
 			>
 				{(loaded) => (

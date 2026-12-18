@@ -1,7 +1,9 @@
+import "./team-workspace.css";
+import { ScreenState } from "@/kit/screen-state";
 import { Ideas } from "./ideas";
 import { ProfileDetails, Portrait } from "./team-profile";
 import { planning, type ProfileCard } from "../lib/planning";
-import { useNavigate, useParams } from "@solidjs/router";
+import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
 
@@ -10,7 +12,6 @@ import {
 	ChatIcon,
 	IdeaIcon,
 	AgentLogo,
-	Alert,
 	Avatar,
 	Button,
 	ButtonLink,
@@ -24,7 +25,6 @@ import {
 	notify,
 	PlusIcon,
 	Segmented,
-	Skeleton,
 	StatusDot,
 	Text,
 } from "@/kit";
@@ -84,8 +84,8 @@ function nowLine(runs: readonly TeammateRun[]): string | null {
 /** A quiet group heading over a list. */
 function Heading(props: { children: JSX.Element; trailing?: JSX.Element }): JSX.Element {
 	return (
-		<div class="flex h-8 items-center justify-between gap-3 md:px-1">
-			<Text size="caption" tone="subtle">
+		<div class="team-section-heading flex min-h-8 items-center justify-between gap-3 md:px-1">
+			<Text as="h2" size="caption" tone="subtle">
 				{props.children}
 			</Text>
 			{props.trailing}
@@ -97,7 +97,7 @@ function Heading(props: { children: JSX.Element; trailing?: JSX.Element }): JSX.
 function Rows(props: { children: JSX.Element }): JSX.Element {
 	// The same grouped plate as Inbox on phones; the existing desktop frame beyond the shell breakpoint.
 	return (
-		<div class="flex min-w-0 flex-col divide-y divide-line max-lg:phone-card max-lg:px-3 lg:surface-card">
+		<div class="team-group flex min-w-0 flex-col divide-y divide-line lg:surface-card">
 			{props.children}
 		</div>
 	);
@@ -116,6 +116,9 @@ export function TeamScreen(): JSX.Element {
 	const params = useParams<{ id?: string }>();
 	const openId = () => params.id ?? null;
 
+	const [profileError, setProfileError] = createSignal("");
+	const [memberError, setMemberError] = createSignal("");
+	const [statsReady, setStatsReady] = createSignal(false);
 	const [profiles, setProfiles] = createSignal<ProfileCard[]>([]);
 	const card = (id: string) => profiles().find((c) => c.id === id);
 	async function reloadProfiles() {
@@ -124,9 +127,13 @@ export function TeamScreen(): JSX.Element {
 		if (!token) return;
 		try {
 			const result = await planning.profiles(token);
-			if (slug === workspaces.current()?.slug) setProfiles(result);
+			if (slug === workspaces.current()?.slug) {
+				setProfiles(result);
+				setProfileError("");
+			}
 		} catch (e) {
-			setError(message(e, "Profile details unavailable"));
+			if (slug === workspaces.current()?.slug)
+				setProfileError(message(e, "Profile details unavailable"));
 		}
 	}
 	const [stats, setStats] = createSignal<TeammateStats[]>([]);
@@ -139,7 +146,23 @@ export function TeamScreen(): JSX.Element {
 	const team = () => rolesStore.roles("");
 	const agents = () => providersStore.providers("").filter((item) => item.available);
 
+	async function loadMembers(): Promise<void> {
+		const token = untrack(auth.token);
+		const slug = workspaces.current()?.slug;
+		if (!token || !slug) return;
+		try {
+			const list = await workspacesService.members(token, slug);
+			if (workspaces.current()?.slug === slug) {
+				setMembers(list);
+				setMemberError("");
+			}
+		} catch (cause) {
+			if (workspaces.current()?.slug === slug)
+				setMemberError(message(cause, "The people directory is unavailable."));
+		}
+	}
 	async function refresh(): Promise<void> {
+		const slug = workspaces.current()?.slug;
 		const token = untrack(auth.token);
 		if (!token) return;
 		try {
@@ -148,12 +171,15 @@ export function TeamScreen(): JSX.Element {
 				teamService.runs(token),
 				teamService.proposed(token),
 			]);
+			if (workspaces.current()?.slug !== slug) return;
+			setStatsReady(true);
 			setStats(nextStats);
 			setRuns(nextRuns);
 			setProposed(nextProposed);
 			setError(null);
 		} catch (cause) {
-			setError(message(cause, "Could not read what the team is doing"));
+			if (workspaces.current()?.slug === slug)
+				setError(message(cause, "Could not read what the team is doing"));
 		}
 	}
 
@@ -164,17 +190,18 @@ export function TeamScreen(): JSX.Element {
 			if (!signedIn || !token) return;
 			setProfiles([]);
 			setMembers(null);
+			setProfileError("");
+			setMemberError("");
+			setError(null);
+			setStatsReady(false);
+			setStats([]);
+			setRuns([]);
+			setProposed([]);
 			void reloadProfiles();
 			void rolesStore.reload(token);
 			void providersStore.load(token);
 			void refresh();
-			if (slug)
-				void workspacesService.members(token, slug).then(
-					(list) => {
-						if (workspaces.current()?.slug === slug) setMembers(list);
-					},
-					() => setMembers([]),
-				);
+			if (slug) void loadMembers();
 		},
 	);
 	const timer = setInterval(() => void refresh(), REFRESH_MS);
@@ -229,6 +256,59 @@ export function TeamScreen(): JSX.Element {
 		navigate("/chat");
 	}
 
+	const rosterError = () => rolesStore.error("");
+	const rosterFailure = () => (
+		<ScreenState
+			kind="error"
+			title="Teammates unavailable"
+			description={rosterError()}
+			action={
+				<Button
+					size="sm"
+					onClick={() => {
+						const token = auth.token();
+						if (token) void rolesStore.reload(token);
+					}}
+				>
+					Retry teammates
+				</Button>
+			}
+		/>
+	);
+	const activityFeedback = () => (
+		<>
+			<Show when={error()}>
+				{(reason) => (
+					<ScreenState
+						kind="error"
+						variant="compact"
+						title="Team activity unavailable"
+						description={reason()}
+						action={
+							<Button size="sm" onClick={() => void refresh()}>
+								Retry activity
+							</Button>
+						}
+					/>
+				)}
+			</Show>
+			<Show when={profileError()}>
+				{(reason) => (
+					<ScreenState
+						kind="error"
+						variant="compact"
+						title="Profile notes unavailable"
+						description={reason()}
+						action={
+							<Button size="sm" onClick={() => void reloadProfiles()}>
+								Retry profiles
+							</Button>
+						}
+					/>
+				)}
+			</Show>
+		</>
+	);
 	const newTeammate = () => setEditing({ role: null });
 
 	return (
@@ -305,18 +385,22 @@ export function TeamScreen(): JSX.Element {
 					fallback={<TeamChat profiles={profiles()} members={members() ?? []} />}
 				>
 					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-						<div class="flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
-							<Show when={error()}>{(text) => <Alert tone="danger" title={text()} />}</Show>
+						<div class="team-directory flex w-full max-w-4xl flex-col gap-6 px-gutter pt-3 pb-8 md:pt-5">
 							<Show
 								when={openId()}
 								fallback={
 									<Everyone
 										card={card}
+										feedback={activityFeedback()}
 										reloadProfiles={() => void reloadProfiles()}
 										team={team()}
 										agents={agents()}
 										loaded={rolesStore.loaded("")}
+										rosterFailure={rosterError() ? rosterFailure() : undefined}
 										members={members()}
+										memberError={memberError()}
+										retryMembers={() => void loadMembers()}
+										activityLoading={!statsReady() && !error()}
 										waiting={waiting()}
 										proposed={proposed()}
 										runs={runsOf}
@@ -331,19 +415,33 @@ export function TeamScreen(): JSX.Element {
 								<Show
 									when={opened()}
 									fallback={
-										<Show when={rolesStore.loaded("")} fallback={<Skeleton class="h-40" />}>
-											<Text tone="subtle">
-												This teammate has left the team.{" "}
-												<a href={workspaceHref("/team")} class="focus-ring text-fg underline">
-													Back to the team
-												</a>
-											</Text>
+										<Show
+											when={rolesStore.loaded("")}
+											fallback={
+												<ScreenState kind="loading" title="Loading teammate" variant="detail" />
+											}
+										>
+											<Show when={!rosterError()} fallback={rosterFailure()}>
+												<ScreenState
+													kind="empty"
+													title="Teammate not found"
+													description="This profile is no longer in this workspace."
+													action={
+														<ButtonLink size="sm" href={workspaceHref("/team")}>
+															Back to the team
+														</ButtonLink>
+													}
+												/>
+											</Show>
 										</Show>
 									}
 								>
 									{(role) => (
 										<TeammatePage
 											card={card("agent:" + role().id)}
+											feedback={activityFeedback()}
+											workReady={statsReady()}
+											workError={!!error()}
 											reloadProfiles={() => void reloadProfiles()}
 											role={role()}
 											agents={agents()}
@@ -399,12 +497,17 @@ function TeammateDot(props: { runs: readonly TeammateRun[] }): JSX.Element {
 
 /** The overview: what waits on you, then the teammates, then the people. */
 function Everyone(props: {
+	feedback: JSX.Element;
 	card: (id: string) => ProfileCard | undefined;
 	reloadProfiles: () => void;
 	team: readonly Role[];
 	agents: ReturnType<typeof providersStore.providers>;
 	loaded: boolean;
+	rosterFailure?: JSX.Element;
 	members: readonly Member[] | null;
+	memberError: string;
+	retryMembers: () => void;
+	activityLoading: boolean;
 	waiting: readonly TeammateRun[];
 	proposed: readonly TeammateLesson[];
 	runs: (id: string) => TeammateRun[];
@@ -416,17 +519,21 @@ function Everyone(props: {
 }): JSX.Element {
 	return (
 		<>
-			<header class="flex flex-col gap-3 lg:flex-row lg:items-center">
+			<header class="team-page-heading flex flex-col gap-3 lg:flex-row lg:items-center">
 				<div class="flex min-w-0 flex-1 flex-col">
 					<Text as="h1" size="headline" tone="strong" weight="medium">
 						Team
 					</Text>
 					<Text size="caption" tone="subtle">
-						{props.members ? plural(props.members.length, "person", "people") : "People"} ·{" "}
-						{plural(props.team.length, "teammate")}
+						{[
+							props.members ? plural(props.members.length, "person", "people") : "",
+							props.loaded ? plural(props.team.length, "teammate") : "",
+						]
+							.filter(Boolean)
+							.join(" · ")}
 					</Text>
 				</div>
-				<div class="grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center">
+				<div class="team-entry-points grid min-w-0 grid-cols-2 gap-2 lg:flex lg:items-center">
 					<ButtonLink size="sm" href={workspaceHref("/team/ideas")}>
 						<IdeaIcon size="sm" /> Ideas
 					</ButtonLink>
@@ -441,13 +548,17 @@ function Everyone(props: {
 				</div>
 			</header>
 
+			{props.feedback}
+			<Show when={props.activityLoading}>
+				<ScreenState kind="loading" title="Checking team activity" variant="compact" />
+			</Show>
 			<Show when={props.waiting.length + props.proposed.length > 0}>
 				<section aria-label="Waiting on you" class="flex flex-col gap-1">
 					<Heading>Waiting on you</Heading>
 					<Rows>
 						<For each={props.waiting}>
 							{(run) => (
-								<div class="flex min-h-14 items-center gap-3 py-2.5 md:px-4">
+								<div class="team-action-row flex min-h-14 items-center gap-3 py-2.5 md:px-4">
 									<StatusDot
 										status={run.state === "plan_ready" ? "waiting" : "error"}
 										label={RUN_STATE[run.state].label}
@@ -490,7 +601,7 @@ function Everyone(props: {
 						</For>
 						<For each={props.proposed}>
 							{(lesson) => (
-								<div class="flex min-h-14 items-center gap-3 py-2.5 md:px-4">
+								<div class="team-action-row flex min-h-14 items-center gap-3 py-2.5 md:px-4">
 									<StatusDot status="waiting" label="A lesson to keep" />
 									<div class="flex min-w-0 flex-1 flex-col">
 										<Text truncate>{lesson.text}</Text>
@@ -519,19 +630,15 @@ function Everyone(props: {
 				<Heading>Teammates</Heading>
 				<Show
 					when={props.loaded}
-					fallback={
-						<div class="flex flex-col gap-1">
-							<Skeleton class="h-14" />
-							<Skeleton class="h-14" />
-						</div>
-					}
+					fallback={<ScreenState kind="loading" title="Loading teammates" />}
 				>
 					<Rows>
+						<Show when={props.rosterFailure}>{props.rosterFailure}</Show>
 						<For each={props.team}>
 							{(role) => (
 								<a
 									href={workspaceHref(`/team/${role.id}`)}
-									class="focus-ring flex min-h-14 items-center gap-3 py-2.5 md:px-4 transition-colors duration-fast hover:bg-fill"
+									class="team-directory-link focus-ring flex min-h-14 items-center gap-3 py-2.5 md:px-4 transition-colors duration-fast hover:bg-fill"
 								>
 									<Portrait role={role} card={props.card("agent:" + role.id)} />
 									<div class="flex min-w-0 flex-1 flex-col">
@@ -553,7 +660,7 @@ function Everyone(props: {
 										{(line) => (
 											<span class="flex shrink-0 items-center gap-2 text-caption text-fg-subtle">
 												<TeammateDot runs={props.runs(role.id)} />
-												<span class="hidden sm:inline">{line()}</span>
+												<span class="team-work-state">{line()}</span>
 											</span>
 										)}
 									</Show>
@@ -561,16 +668,17 @@ function Everyone(props: {
 								</a>
 							)}
 						</For>
-						<Show when={props.team.length === 0}>
-							<div class="flex min-h-14 items-center gap-3 py-3 md:px-4">
-								<Text tone="subtle" class="min-w-0 flex-1">
-									No teammates yet. A teammate is a specialist any agent can be, with its own brief,
-									skills and memory.
-								</Text>
-								<Button size="sm" onClick={props.onNew}>
-									Add one
-								</Button>
-							</div>
+						<Show when={props.team.length === 0 && !props.rosterFailure}>
+							<ScreenState
+								kind="empty"
+								title="No teammates yet"
+								description="Give a specialist its own brief, skills and memory."
+								action={
+									<Button size="sm" onClick={props.onNew}>
+										Add one
+									</Button>
+								}
+							/>
 						</Show>
 					</Rows>
 				</Show>
@@ -589,12 +697,36 @@ function Everyone(props: {
 				>
 					People
 				</Heading>
-				<Show when={props.members} fallback={<Skeleton class="h-14" />}>
+				<Show when={props.memberError}>
+					{(reason) => (
+						<ScreenState
+							kind="error"
+							title="People unavailable"
+							description={reason()}
+							action={
+								<Button size="sm" onClick={props.retryMembers}>
+									Retry people
+								</Button>
+							}
+						/>
+					)}
+				</Show>
+				<Show
+					when={props.members}
+					fallback={
+						<Show when={!props.memberError}>
+							<ScreenState kind="loading" title="Loading people" />
+						</Show>
+					}
+				>
 					{(people) => (
 						<Rows>
-							<For each={people()}>
+							<For
+								each={people()}
+								fallback={<ScreenState kind="empty" title="No people to show" variant="compact" />}
+							>
 								{(person) => (
-									<div class="flex min-h-14 items-center gap-3 py-2.5 md:px-4">
+									<div class="team-person flex min-h-14 items-center gap-3 py-2.5 md:px-4">
 										<Avatar
 											name={person.displayName || person.username}
 											src={person.avatarUrl}
@@ -635,6 +767,9 @@ type Tab = "work" | "memory" | "setup";
 
 /** One teammate: who it is and what it runs, then its work, its memory and its setup. */
 function TeammatePage(props: {
+	feedback: JSX.Element;
+	workReady: boolean;
+	workError: boolean;
 	card?: ProfileCard;
 	reloadProfiles: () => void;
 	role: Role;
@@ -648,7 +783,9 @@ function TeammatePage(props: {
 	onLessonsChanged: () => void;
 }): JSX.Element {
 	const shell = useShell();
-	const [tab, setTab] = createSignal<Tab>("work");
+	const [params, setParams] = useSearchParams<{ tab?: string }>();
+	const tab = (): Tab => (params.tab === "setup" || params.tab === "memory" ? params.tab : "work");
+	const setTab = (next: Tab) => setParams({ tab: next === "work" ? undefined : next });
 	const about = () => describeRole(props.role, props.agents);
 	const open = () => props.runs.filter(isOpen);
 	const past = () => props.runs.filter((run) => !isOpen(run));
@@ -669,7 +806,7 @@ function TeammatePage(props: {
 		<>
 			{/* Phones: who it is, wrapped rather than cut, then its two actions side by side at full
 			    width. From md the actions sit at the end of the same line. */}
-			<header class="flex flex-col gap-4 max-lg:phone-card max-lg:p-4 md:flex-row md:items-center md:gap-3">
+			<header class="team-profile-heading team-page-heading flex flex-col gap-4 md:flex-row md:items-center md:gap-3">
 				<div class="flex min-w-0 items-center gap-3 md:flex-1">
 					<Portrait role={props.role} card={props.card} size="lg" />
 					<div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -699,6 +836,7 @@ function TeammatePage(props: {
 				</div>
 			</header>
 
+			{props.feedback}
 			<ProfileDetails
 				id={"agent:" + props.role.id}
 				name={props.role.name}
@@ -718,27 +856,35 @@ function TeammatePage(props: {
 			/>
 
 			<Show when={tab() === "work"}>
-				<Text size="caption" tone="subtle" class="md:px-1">
-					{score()}
-				</Text>
-				<RunList
-					title="Now"
-					runs={open()}
-					empty="Free. Assign it a card on the board."
-					onStep={props.onStep}
-					name={props.role.name}
-				/>
-				<Show when={past().length > 0}>
+				<Show
+					when={props.workReady}
+					fallback={
+						<Show when={!props.workError}>
+							<ScreenState kind="loading" title="Loading work" />
+						</Show>
+					}
+				>
+					<Text size="caption" tone="subtle" class="md:px-1">
+						{score()}
+					</Text>
 					<RunList
-						title="Earlier"
-						runs={past()}
-						empty=""
+						title="Now"
+						runs={open()}
+						empty="Free. Assign it a card on the board."
 						onStep={props.onStep}
 						name={props.role.name}
 					/>
+					<Show when={past().length > 0}>
+						<RunList
+							title="Earlier"
+							runs={past()}
+							empty=""
+							onStep={props.onStep}
+							name={props.role.name}
+						/>
+					</Show>
 				</Show>
 			</Show>
-
 			<Show when={tab() === "memory"}>
 				<Memory role={props.role} onChanged={props.onLessonsChanged} />
 			</Show>
@@ -772,7 +918,7 @@ function RunList(props: {
 				<Rows>
 					<For each={props.runs}>
 						{(run) => (
-							<div class="flex min-h-14 items-center gap-3 py-2.5 md:px-4">
+							<div class="team-action-row flex min-h-14 items-center gap-3 py-2.5 md:px-4">
 								<StatusDot status={RUN_STATE[run.state].dot} label={RUN_STATE[run.state].label} />
 								<div class="flex min-w-0 flex-1 flex-col">
 									<a
@@ -832,17 +978,33 @@ function RunList(props: {
 /** What a teammate has learned: lessons waiting for approval, those it keeps, and a way to teach. */
 function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 	const auth = useAuth();
+	const [loadError, setLoadError] = createSignal("");
+	let generation = 0;
 	const [lessons, setLessons] = createSignal<TeammateLesson[] | null>(null);
 	const [text, setText] = createSignal("");
 	const [busy, setBusy] = createSignal(false);
 	const read = async () => {
 		const [token, id] = untrack(() => [auth.token(), props.role.id] as const);
 		if (!token) return;
-		setLessons(await teamService.lessons(token, id).catch(() => []));
+		const ticket = ++generation;
+		try {
+			const items = await teamService.lessons(token, id);
+			if (ticket === generation && props.role.id === id) {
+				setLessons(items);
+				setLoadError("");
+			}
+		} catch (cause) {
+			if (ticket === generation && props.role.id === id)
+				setLoadError(message(cause, "Could not read memory"));
+		}
 	};
 	createEffect(
 		() => props.role.id,
-		() => void read(),
+		() => {
+			setLoadError("");
+			setLessons(null);
+			void read();
+		},
 	);
 	const proposed = () => (lessons() ?? []).filter((item) => item.state === "proposed");
 	const kept = () => (lessons() ?? []).filter((item) => item.state === "kept");
@@ -889,7 +1051,28 @@ function Memory(props: { role: Role; onChanged: () => void }): JSX.Element {
 					Teach
 				</Button>
 			</form>
-			<Show when={lessons()} fallback={<Skeleton class="h-24" />}>
+			<Show when={loadError()}>
+				{(reason) => (
+					<ScreenState
+						kind="error"
+						title="Memory unavailable"
+						description={reason()}
+						action={
+							<Button size="sm" onClick={() => void read()}>
+								Retry memory
+							</Button>
+						}
+					/>
+				)}
+			</Show>
+			<Show
+				when={lessons()}
+				fallback={
+					<Show when={!loadError()}>
+						<ScreenState kind="loading" title="Loading memory" />
+					</Show>
+				}
+			>
 				<Show when={proposed().length > 0}>
 					<div class="flex flex-col gap-1">
 						<Heading>Wants to remember</Heading>
