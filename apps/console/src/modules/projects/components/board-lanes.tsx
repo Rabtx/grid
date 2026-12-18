@@ -82,7 +82,7 @@ export function BoardLanes(props: {
 	const [dragging, setDragging] = createSignal<number | null>(null);
 	const [dropTarget, setDropTarget] = createSignal<string | null>(null);
 	let errorTimer: ReturnType<typeof setTimeout> | undefined;
-	let scroller: HTMLDivElement | undefined;
+	let scroller: HTMLElement | undefined;
 	let observer: IntersectionObserver | undefined;
 
 	function clearMoveError(): void {
