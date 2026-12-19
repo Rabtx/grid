@@ -82,6 +82,7 @@ export function TaskCard(props: {
 		<KitTaskCard
 			id={props.task.key}
 			title={props.task.title}
+			current={workspace.activeTaskNumber() === props.task.number}
 			href={workspaceHref(
 				`/board/${workspace.activeSlug()}/tasks/${props.task.number}${location.search}`,
 			)}

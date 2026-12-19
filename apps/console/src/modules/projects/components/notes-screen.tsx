@@ -565,6 +565,7 @@ function NotesHome(props: {
 				<div class="project-record-page project-record-page--writing">
 					<ProjectRecordHeading
 						title="Notes"
+						project={props.slug}
 						context={props.projectName}
 						description={
 							notesStore.loaded(props.slug) && !error()

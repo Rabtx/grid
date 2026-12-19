@@ -231,3 +231,103 @@ test.describe("desktop workbench", () => {
 		await expect(page.locator("[data-feed-id=one]")).toHaveCount(0);
 	});
 });
+
+test.describe("Desktop team directory", () => {
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 840 } });
+	test("the header and both directory lists share the full desktop content width", async ({
+		page,
+	}) => {
+		await studio(page, []);
+		await page.goto("/studio/team");
+		const directory = page.locator(".team-directory[data-view=everyone]");
+		await expect(directory.getByRole("link", { name: /Robin/ })).toBeVisible();
+		await expect(directory.getByText("Maya Chen (you)", { exact: true })).toBeVisible();
+		for (const width of [1440, 1024]) {
+			await page.setViewportSize({ width, height: 840 });
+			await expect
+				.poll(() =>
+					directory.evaluate((root) => {
+						const box = root.getBoundingClientRect();
+						const style = getComputedStyle(root);
+						const left = box.left + parseFloat(style.paddingLeft);
+						const right = box.right - parseFloat(style.paddingRight);
+						return [
+							...root.querySelectorAll(
+								":scope > header, :scope > section[aria-label='Teammates'], :scope > section[aria-label='People']",
+							),
+						].map((section) => {
+							const bounds = section.getBoundingClientRect();
+							return [Math.round(bounds.left - left), Math.round(right - bounds.right)];
+						});
+					}),
+				)
+				.toEqual([
+					[0, 0],
+					[0, 0],
+					[0, 0],
+				]);
+		}
+	});
+	test("the directory filters actual specialists and people without hiding phone work", async ({
+		page,
+	}) => {
+		await studio(page, [], false, "viewer");
+		await page.goto("/studio/team");
+		const filter = page.getByRole("searchbox", { name: "Filter team directory" });
+		const person = page.getByRole("region", { name: "People" }).getByText("Maya Chen (you)");
+		const teammate = page
+			.getByRole("region", { name: "Teammates" })
+			.getByRole("link", { name: /Robin/ });
+		await filter.fill("quality");
+		await expect(teammate).toBeVisible();
+		await expect(person).toHaveCount(0);
+		await filter.fill("maya");
+		await expect(person).toBeVisible();
+		await expect(page.getByText("No teammates match this filter.")).toBeVisible();
+		await filter.fill("no match");
+		await expect(page.getByText("0 matches", { exact: true })).toBeVisible();
+		await filter.press("Escape");
+		await expect(filter).toHaveValue("");
+		await expect(page.getByRole("button", { name: "New teammate", exact: true })).toHaveCount(0);
+		await filter.fill("no match");
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(filter).toHaveCount(0);
+		await expect(teammate).toBeVisible();
+	});
+	test("Back and reload restore the filtered desktop directory after opening the matching teammate", async ({
+		page,
+	}) => {
+		const errors: string[] = [];
+		page.on("pageerror", (e) => errors.push(e.message));
+		page.on("console", (m) => {
+			if (m.type() === "error" && /REACTIVITY_HALTED|Stale read/.test(m.text()))
+				errors.push(m.text());
+		});
+		await studio(page, []);
+		await page.goto("/studio/team");
+		const filter = page.getByRole("searchbox", { name: "Filter team directory" });
+		await filter.fill("quality");
+		await expect(page).toHaveURL(/\/studio\/team\?q=quality$/);
+		await page
+			.getByRole("region", { name: "Teammates" })
+			.getByRole("link", { name: /Robin/ })
+			.click();
+		await expect(page.getByRole("heading", { name: "Robin", exact: true })).toBeVisible();
+		await expect(page).toHaveURL(/\/studio\/team\/reviewer$/);
+		await page.goBack();
+		await expect(page).toHaveURL(/\/studio\/team\?q=quality$/);
+		await expect(filter).toHaveValue("quality");
+		await page.reload();
+		await expect(filter).toHaveValue("quality");
+		await expect(
+			page.getByRole("region", { name: "People" }).getByText("Maya Chen (you)"),
+		).toHaveCount(0);
+		await page.goto("/studio/team/reviewer?tab=memory");
+		await expect(page.getByRole("heading", { name: "Robin", exact: true })).toBeVisible();
+		await expect(page.getByRole("button", { name: "Memory", exact: true })).toHaveAttribute(
+			"aria-pressed",
+			"true",
+		);
+		expect(errors).toEqual([]);
+	});
+});

@@ -21,6 +21,8 @@ import {
 	EditIcon,
 	IconButton,
 	Input,
+	SearchIcon,
+	SearchInput,
 	NavLink,
 	notify,
 	PlusIcon,
@@ -377,10 +379,12 @@ export function TeamScreen(): JSX.Element {
 					)}
 				</For>
 			</ShellSlot>
-			<Show when={opened()}>
-				{(role) => (
+			{/* The shell still reads a departing slot during navigation; capture the name,
+			    not the profile's Show accessor, which is no longer valid at that point. */}
+			<Show when={opened()?.name} keyed>
+				{(name) => (
 					<ShellSlot name="crumb">
-						<Text tone="strong">{role().name}</Text>
+						<Text tone="strong">{name}</Text>
 					</ShellSlot>
 				)}
 			</Show>
@@ -553,6 +557,36 @@ function Everyone(props: {
 	onLesson: (lesson: TeammateLesson, keep: boolean) => Promise<void>;
 }): JSX.Element {
 	const access = useTeamAccess();
+	const shell = useShell();
+	const [directory, setDirectory] = useSearchParams<{ q?: string }>();
+	const query = () => directory.q ?? "";
+	const setQuery = (value: string) =>
+		setDirectory({ q: value || undefined }, { replace: true, scroll: false });
+	const term = () => (shell.desktop() ? query().trim().toLocaleLowerCase() : "");
+	const matches = (...fields: (string | undefined | null)[]) =>
+		!term() || fields.some((field) => field?.toLocaleLowerCase().includes(term()));
+	const teammates = createMemo(() =>
+		props.team.filter((role) =>
+			matches(role.name, role.specialty, props.card("agent:" + role.id)?.specialty),
+		),
+	);
+	const people = createMemo(() =>
+		(props.members ?? []).filter((member) =>
+			matches(
+				member.displayName,
+				member.username,
+				access.memberRole(member),
+				props.card("human:" + member.userId)?.specialty,
+			),
+		),
+	);
+	const waitingLabel = () =>
+		shell.desktop() && !access.start() ? "Awaiting review" : "Waiting on you";
+	let searchField: HTMLInputElement | undefined;
+	const clear = () => {
+		setQuery("");
+		searchField?.focus();
+	};
 	return (
 		<>
 			<header class="team-page-heading flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -596,8 +630,8 @@ function Everyone(props: {
 				<ScreenState kind="loading" title="Checking team activity" variant="compact" />
 			</Show>
 			<Show when={props.waiting.length + props.proposed.length > 0}>
-				<section aria-label="Waiting on you" class="flex flex-col gap-1">
-					<Heading>Waiting on you</Heading>
+				<section aria-label={waitingLabel()} class="flex flex-col gap-1">
+					<Heading>{waitingLabel()}</Heading>
 					<Rows>
 						<For each={props.waiting}>
 							{(run) => (
@@ -673,6 +707,29 @@ function Everyone(props: {
 				</section>
 			</Show>
 
+			<Show when={shell.desktop()}>
+				<div class="team-directory-filter">
+					<SearchInput
+						aria-label="Filter team directory"
+						placeholder="Find a person or teammate…"
+						icon={<SearchIcon size="sm" />}
+						ref={(node) => {
+							searchField = node;
+						}}
+						value={query()}
+						onInput={(e) => setQuery(e.currentTarget.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Escape" && query()) {
+								e.preventDefault();
+								clear();
+							}
+						}}
+					/>
+					<Show when={term()}>
+						<output>{plural(teammates().length + people().length, "match", "matches")}</output>
+					</Show>
+				</div>
+			</Show>
 			<section aria-label="Teammates" class="flex flex-col gap-1">
 				<Heading>Teammates</Heading>
 				<Show
@@ -681,7 +738,7 @@ function Everyone(props: {
 				>
 					<Rows>
 						<Show when={props.rosterFailure}>{props.rosterFailure}</Show>
-						<For each={props.team}>
+						<For each={teammates()}>
 							{(role) => (
 								<a
 									href={workspaceHref(`/team/${role.id}`)}
@@ -715,6 +772,9 @@ function Everyone(props: {
 								</a>
 							)}
 						</For>
+						<Show when={term() && props.team.length && !teammates().length && !props.rosterFailure}>
+							<p class="team-no-match">No teammates match this filter.</p>
+						</Show>
 						<Show when={props.team.length === 0 && !props.rosterFailure}>
 							<ScreenState
 								kind="empty"
@@ -770,11 +830,20 @@ function Everyone(props: {
 						</Show>
 					}
 				>
-					{(people) => (
+					{(allPeople) => (
 						<Rows>
 							<For
 								each={people()}
-								fallback={<ScreenState kind="empty" title="No people to show" variant="compact" />}
+								fallback={
+									<Show
+										when={term() && allPeople().length}
+										fallback={
+											<ScreenState kind="empty" title="No people to show" variant="compact" />
+										}
+									>
+										<p class="team-no-match">No people match this filter.</p>
+									</Show>
+								}
 							>
 								{(person) => (
 									<div class="team-person flex min-h-14 items-center gap-3 py-2.5 md:px-4">

@@ -2,7 +2,16 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Errored, Loading, Show } from "solid-js";
 
-import { BellIcon, Count, EditIcon, IconButton, JOINED_BUTTON, Row, Text } from "@/kit";
+import {
+	BellIcon,
+	Count,
+	EditIcon,
+	IconButton,
+	JOINED_BUTTON,
+	Row,
+	SidebarIcon,
+	Text,
+} from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
@@ -109,59 +118,94 @@ export function NewThreadButton(props: { joined?: boolean }): JSX.Element {
 	);
 }
 
-/** The desktop top bar (52px, the Figma Top bar): the screen's tabs, or the breadcrumb. */
+/** One location stays visible while a document's view tabs, its actions and the project rail change. */
 export function TitleBar(): JSX.Element {
-	const shell = useShell();
-	const workspace = useWorkspace();
-	const location = useLocation();
+	const shell = useShell(),
+		workspace = useWorkspace(),
+		location = useLocation();
+	const section = () => sectionTitle(location.pathname),
+		projectPage = () => PROJECT_PAGE.test(location.pathname),
+		threadPage = () => /^\/chat\/[^/]+/.test(location.pathname),
+		hasProject = () => projectPage() || threadPage();
+	// Files supplies its own project/folder path until a document tab is open.
+	const showProject = () =>
+		hasProject() && !(location.pathname.startsWith("/files/") && shell.crumb());
 	const projectName = () => workspace.currentProject()?.name;
-	const belongsToProject = () =>
-		PROJECT_PAGE.test(location.pathname) || /^\/chat\/[^/]+/.test(location.pathname);
-
 	return (
-		<header
-			data-desk-header
-			class="rule-fade-b flex h-13 shrink-0 select-none items-center gap-2 pr-3 pl-5"
-		>
-			{/* This is navigation, not another document heading. When a view doesn't provide
-			    its own h1 (the Board's lanes, for example), make its location the accessible
-			    fallback without cloning controls or moving focus. */}
+		<header data-desk-header class="desk-header">
 			<h1 class="desk-fallback-title sr-only">
-				{sectionTitle(location.pathname)}
-				{belongsToProject() && projectName() ? `: ${projectName()}` : ""}
+				{section()}
+				{hasProject() && projectName() ? `: ${projectName()}` : ""}
 			</h1>
-			<div class="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
-				<Show
-					when={shell.tabs()}
-					fallback={
-						<nav class="min-w-0" aria-label="Breadcrumb">
-							<Breadcrumb />
-						</nav>
-					}
+			<div class="desk-location-row">
+				<IconButton
+					label={shell.collapsed() ? "Show panel" : "Hide panel"}
+					variant="bare"
+					size="sm"
+					aria-expanded={shell.collapsed() ? "false" : "true"}
+					onClick={shell.toggleCollapsed}
 				>
-					{(tabs) => (
-						<>
-							<Show when={belongsToProject() && projectName()}>
-								{(name) => (
-									<span class="desk-project-context" title={name()}>
-										<span class="sr-only">Project: </span>
-										<span>{name()}</span>
-										<i aria-hidden="true">/</i>
-									</span>
-								)}
+					<SidebarIcon />
+				</IconButton>
+				<span class="desk-location-rule" aria-hidden="true" />
+				<nav class="desk-path" aria-label="Breadcrumb">
+					<Show when={showProject()}>
+						<Loading fallback={<span class="desk-path-project">Project</span>}>
+							<Show
+								when={projectPage()}
+								fallback={<span class="desk-path-project">{projectName() ?? "Project"}</span>}
+							>
+								<ProjectSwitcher />
 							</Show>
-							{tabs()()}
-						</>
-					)}
+						</Loading>
+						<span class="desk-path-slash" aria-hidden="true">
+							/
+						</span>
+					</Show>
+					<span class="desk-path-section" aria-current={shell.crumb() ? undefined : "page"}>
+						{section()}
+					</span>
+					<Show when={shell.crumb()} keyed>
+						{(crumb) => (
+							<>
+								<span class="desk-path-slash" aria-hidden="true">
+									/
+								</span>
+								<span class="desk-path-leaf" aria-current="page">
+									{crumb()}
+								</span>
+							</>
+						)}
+					</Show>
+					<Show when={location.pathname.startsWith("/board/") && !shell.crumb() && !shell.tabs()}>
+						<Errored fallback={() => null}>
+							<Loading fallback={null}>
+								<Show when={workspace.activeSlug()}>
+									<span class="desk-path-count">
+										{workspace.tasks().length} task{workspace.tasks().length === 1 ? "" : "s"}
+									</span>
+								</Show>
+							</Loading>
+						</Errored>
+					</Show>
+				</nav>
+				<Show when={!shell.tabs() && shell.actions()} keyed>
+					{(actions) => <div class="desk-location-actions">{actions()}</div>}
 				</Show>
 			</div>
-			<Show when={shell.actions()}>
-				{(actions) => <div class="flex shrink-0 items-center gap-2">{actions()()}</div>}
+			<Show when={shell.tabs()} keyed>
+				{(tabs) => (
+					<div class="desk-view-row">
+						<div class="desk-view-tabs">{tabs()}</div>
+						<Show when={shell.actions()} keyed>
+							{(actions) => <div class="desk-location-actions">{actions()}</div>}
+						</Show>
+					</div>
+				)}
 			</Show>
 		</header>
 	);
 }
-
 /**
  * The phone header (the Figma mobile header): a round button for the drawer, where you are in
  * the middle, and a round button for a new thread — 44px each, 16px from the edges.

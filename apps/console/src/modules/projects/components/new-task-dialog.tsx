@@ -11,6 +11,7 @@ import {
 	notify,
 	Row,
 	Segmented,
+	Select,
 	Stack,
 	Text,
 	TitleInput,
@@ -22,6 +23,7 @@ import { projectsService } from "../services/projects.service";
 import { statusName } from "../lib/workflow";
 import type { TaskOwnerKind, TaskStatus } from "../types/project.types";
 
+import "./board-workbench.css";
 import { MarkdownField } from "./markdown-field";
 import { StatusIcon } from "./status-icon";
 
@@ -161,45 +163,97 @@ export function NewTaskDialog(): JSX.Element {
 						onSubmit={() => void submit()}
 						rows={4}
 					/>
-					<ChoiceChips<TaskStatus>
-						label="Status"
-						options={workspace
-							.workflow()
-							.filter((state) => !state.hidden || state.key === status())
-							.map((state) => ({
-								value: state.key,
-								label: state.name,
-								icon: <StatusIcon status={state.key} category={state.category} />,
-							}))}
-						value={status()}
-						onChange={setStatus}
-					/>
-					<Stack gap={2}>
-						<Text as="span" tone="strong" weight="medium">
-							Owner
-						</Text>
-						<Row gap={2} wrap>
-							<Segmented<Owner>
-								label="Owner"
-								options={[
-									{ value: "none", label: "Nobody" },
-									{ value: "human", label: "Person" },
-									{ value: "agent", label: "Agent" },
+
+					<div class="board-create-meta hidden">
+						<div>
+							<span>Status</span>
+							<Select<TaskStatus>
+								label="Starting status"
+								look="chip"
+								groups={[
+									{
+										options: workspace
+											.workflow()
+											.filter((state) => !state.hidden || state.key === status())
+											.map((state) => ({
+												value: state.key,
+												label: state.name,
+												icon: <StatusIcon status={state.key} category={state.category} />,
+											})),
+									},
+								]}
+								value={status()}
+								onChange={setStatus}
+							/>
+						</div>
+						<div>
+							<span>Owner</span>
+							<Select<Owner>
+								label="Owner type"
+								look="chip"
+								groups={[
+									{
+										options: [
+											{ value: "none", label: "Nobody" },
+											{ value: "human", label: "Person" },
+											{ value: "agent", label: "Agent" },
+										],
+									},
 								]}
 								value={owner()}
 								onChange={setOwner}
 							/>
-							<Show when={owner() !== "none"}>
-								<Input
-									value={ownerName()}
-									onInput={(event) => setOwnerName(event.currentTarget.value)}
-									placeholder={owner() === "agent" ? "Agent name" : "Person's name"}
-									aria-label="Owner name"
-									class="min-w-0 flex-1"
+						</div>
+						<Show when={owner() !== "none"}>
+							<Input
+								aria-label="Owner name"
+								placeholder={owner() === "agent" ? "Agent name" : "Person’s name"}
+								value={ownerName()}
+								onInput={(event) => setOwnerName(event.currentTarget.value)}
+							/>
+						</Show>
+					</div>
+					<div class="contents lg:hidden">
+						<ChoiceChips<TaskStatus>
+							label="Status"
+							options={workspace
+								.workflow()
+								.filter((state) => !state.hidden || state.key === status())
+								.map((state) => ({
+									value: state.key,
+									label: state.name,
+									icon: <StatusIcon status={state.key} category={state.category} />,
+								}))}
+							value={status()}
+							onChange={setStatus}
+						/>
+						<Stack gap={2}>
+							<Text as="span" tone="strong" weight="medium">
+								Owner
+							</Text>
+							<Row gap={2} wrap>
+								<Segmented<Owner>
+									label="Owner"
+									options={[
+										{ value: "none", label: "Nobody" },
+										{ value: "human", label: "Person" },
+										{ value: "agent", label: "Agent" },
+									]}
+									value={owner()}
+									onChange={setOwner}
 								/>
-							</Show>
-						</Row>
-					</Stack>
+								<Show when={owner() !== "none"}>
+									<Input
+										value={ownerName()}
+										onInput={(event) => setOwnerName(event.currentTarget.value)}
+										placeholder={owner() === "agent" ? "Agent name" : "Person's name"}
+										aria-label="Owner name"
+										class="min-w-0 flex-1"
+									/>
+								</Show>
+							</Row>
+						</Stack>
+					</div>
 					<Show when={error()}>{(message) => <Alert tone="danger" title={message()} />}</Show>
 				</Stack>
 			</form>

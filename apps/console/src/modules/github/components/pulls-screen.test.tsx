@@ -242,7 +242,7 @@ describe("PullsScreen", () => {
 		expect(list.textContent).toContain("1 merged");
 		const record = list.querySelector('a[href="/pulls/alpha/10?state=merged"]');
 		expect(record?.textContent).toContain("Merged PR feature");
-		expect(buttonNamed(panel(view.container), "Merged")?.getAttribute("aria-pressed")).toBe("true");
+		expect(buttonNamed(list, "Merged")?.getAttribute("aria-pressed")).toBe("true");
 	});
 
 	it("shows the error and never an empty state when listing merged pull requests fails", async () => {

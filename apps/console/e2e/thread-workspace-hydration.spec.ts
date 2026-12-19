@@ -19,6 +19,7 @@ async function delayedMachine(page: Page, changed = false) {
 		createdAt: "2026-01-01T00:00:00Z",
 		updatedAt: "2026-01-01T00:00:00Z",
 	};
+	let current = session;
 	const fixtures: Record<string, unknown> = {
 		"/api/v1/auth/refresh": {
 			user: { id: "u", username: "Riley", email: "riley@example.com" },
@@ -64,6 +65,20 @@ async function delayedMachine(page: Page, changed = false) {
 	});
 	await page.route(/\/(api\/v1|runner)\//, (r) => {
 		const path = new URL(r.request().url()).pathname;
+		if (path === "/runner/chat/sessions" && r.request().method() === "POST") {
+			const ask = r.request().postDataJSON();
+			current = {
+				...session,
+				id: "created",
+				title: "Release notes review",
+				project: ask.project,
+				provider: ask.provider,
+				model: ask.model,
+				cwd: ask.cwd,
+			};
+			fixtures[path] = [current, session];
+			return r.fulfill({ json: { success: true, statusCode: 201, data: current } });
+		}
 		if (path === "/runner/link") return r.fulfill({ status: 426, body: "" });
 		if (path === "/runner/health") return r.fulfill({ json: { ok: true, startedAt: 1 } });
 		return r.fulfill({
@@ -89,30 +104,33 @@ async function delayedMachine(page: Page, changed = false) {
 					write({
 						t: "ready",
 						ch: f.ch,
-						session,
+						session: current,
 						running: false,
-						history: [
-							{ type: "message", text: "The machine joined this workspace." },
-							...(changed
-								? [
-										{
-											type: "tool",
-											id: "edit",
-											title: "Update release notes",
-											kind: "edit",
-											status: "completed",
-											diffs: [
-												{
-													path: "docs/review.md",
-													patch: "@@ -1 +1 @@\n-before\n+after",
-													added: 1,
-													removed: 1,
-												},
-											],
-										},
-									]
-								: []),
-						],
+						history:
+							current.id === "created"
+								? []
+								: [
+										{ type: "message", text: "The machine joined this workspace." },
+										...(changed
+											? [
+													{
+														type: "tool",
+														id: "edit",
+														title: "Update release notes",
+														kind: "edit",
+														status: "completed",
+														diffs: [
+															{
+																path: "docs/review.md",
+																patch: "@@ -1 +1 @@\n-before\n+after",
+																added: 1,
+																removed: 1,
+															},
+														],
+													},
+												]
+											: []),
+									],
 					});
 			if (f.t === "msg" && f.m?.t === "configure" && f.m.model) configured.push(f.m.model);
 			if (f.t === "msg" && (f.m?.t === "prompt" || f.m?.t === "cancel")) {
@@ -319,4 +337,121 @@ test("the thread drawer distinguishes a malformed machine response from an empty
 	await expect(restored).toHaveAttribute("href", "/studio/chat/demo/writing");
 	await expect(page.getByText("Couldn’t refresh threads.", { exact: true })).toBeHidden();
 	expect(unhandled).toEqual([]);
+});
+
+test("select a model while the desktop draft is blank, recover a search, and send the first prompt with that model", async ({
+	page,
+}) => {
+	const machine = await delayedMachine(page);
+	await page.goto("/studio/chat/demo/new");
+	const editor = page.getByRole("textbox", { name: "Message", exact: true });
+	await expect(editor).toBeEnabled();
+	await expect(editor).toHaveValue("");
+	const picker = page.getByRole("button", { name: "Agent and model", exact: true });
+	await picker.click();
+	const search = page.getByRole("searchbox", { name: "Search models" });
+	await search.fill("wrong");
+	await expect(page.getByText(/No model matches/)).toBeVisible();
+	await page.getByRole("button", { name: "Clear model search" }).click();
+	await expect(search).toHaveValue("");
+	await page.getByRole("button", { name: "Opus", exact: true, pressed: false }).click();
+	await expect(picker).toContainText("Opus");
+	await editor.fill("Review the release notes");
+	const req = page.waitForRequest(
+		(r) => r.method() === "POST" && new URL(r.url()).pathname === "/runner/chat/sessions",
+	);
+	await page.getByRole("button", { name: "Send", exact: true }).click();
+	expect((await req).postDataJSON()).toMatchObject({
+		project: "demo",
+		provider: "claude",
+		model: "opus",
+		cwd: "/projects/demo",
+	});
+	await expect(page).toHaveURL(/\/studio\/chat\/demo\/created$/);
+	await machine.waitOpen();
+	machine.ready();
+	await expect
+		.poll(() => machine.sent.filter((m) => m.t === "prompt").map((m) => m.text))
+		.toEqual(["Review the release notes"]);
+});
+
+test("resuming a thread allows repeated Escape and Enter into its changed-file menu and focuses the selected document", async ({
+	page,
+}) => {
+	const m = await delayedMachine(page, true);
+	const liveReads: string[] = [];
+	page.on("request", (req) => {
+		const url = new URL(req.url());
+		if (url.pathname === "/runner/projects/files/demo/content")
+			liveReads.push(url.searchParams.get("path") ?? "");
+	});
+	await page.goto("/studio/chat/demo/new");
+	const editor = page.getByRole("textbox", { name: "Message", exact: true });
+	await editor.fill("Unsent new thread");
+	const recent = page.getByRole("region", { name: "Recent threads" });
+	const link = recent.getByRole("link", { name: /Release review/ });
+	await expect(link).toHaveAttribute("href", "/studio/chat/demo/writing");
+	await link.focus();
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/\/studio\/chat\/demo\/writing$/);
+	await m.waitOpen();
+	m.ready();
+	await editor.fill("Keep this review");
+	const trigger = page.getByRole("button", { name: "Review changed files", exact: true });
+	const item = page.getByRole("menuitem", { name: "docs/review.md" });
+	await trigger.focus();
+	await page.keyboard.press("Enter");
+	await expect(item).toBeFocused();
+	for (let i = 0; i < 4; i++) {
+		await page.keyboard.press("Escape");
+		await expect(trigger).toBeFocused();
+		await page.keyboard.press("Enter");
+		await expect(item).toBeFocused();
+	}
+	await page.keyboard.press("Enter");
+	const tab = page.getByRole("tab", { name: "review.md", exact: true });
+	await expect(tab).toBeFocused();
+	const views = page.getByRole("group", { name: "File view" });
+	await expect(views.getByRole("button", { name: "Recorded changes" })).toHaveAttribute(
+		"aria-pressed",
+		"true",
+	);
+	const pane = page.locator(".tool-pane").filter({ has: views });
+	await expect(pane.getByText("after", { exact: true })).toBeVisible();
+	expect(liveReads).toEqual([]);
+	await views.getByRole("button", { name: "Current file" }).click();
+	await expect(pane.getByText("Review the signed-off release.", { exact: true })).toBeVisible();
+	expect(liveReads).toEqual(["docs/review.md"]);
+	await expect(editor).toHaveValue("Keep this review");
+	await page.goBack();
+	await expect(recent).toBeVisible();
+	await expect(editor).toHaveValue("Unsent new thread");
+});
+
+test("the desktop project-file dialog distinguishes a failed request, retries and keeps the file and draft", async ({
+	page,
+}) => {
+	await delayedMachine(page);
+	let failed = true;
+	await page.route("**/runner/projects/files/demo/search?*", (route) =>
+		route.fulfill(
+			failed
+				? { status: 503, json: { success: false, message: "Busy" } }
+				: { json: { success: true, data: ["docs/release.md"] } },
+		),
+	);
+	await page.goto("/studio/chat/demo/new");
+	const editor = page.getByRole("textbox", { name: "Message", exact: true });
+	await editor.fill("Review this attachment");
+	await page.getByRole("button", { name: "Add or attach" }).click();
+	await page.getByRole("menuitem", { name: "Add from project", exact: true }).click();
+	const sheet = page.getByRole("dialog", { name: "Add from project" });
+	await expect(sheet.getByRole("heading", { name: "Add from project" })).toBeVisible();
+	await expect(sheet.getByText("Could not load project files.")).toBeVisible();
+	failed = false;
+	await sheet.getByRole("button", { name: "Retry" }).click();
+	await sheet.getByRole("button", { name: /release\.md/ }).click();
+	await expect(sheet).toBeHidden();
+	await expect(page.getByRole("button", { name: "Remove docs/release.md" })).toBeVisible();
+	await expect(editor).toHaveValue("Review this attachment");
 });

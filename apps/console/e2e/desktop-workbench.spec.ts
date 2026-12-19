@@ -520,7 +520,7 @@ test("the real sign-in form shares one visible desktop brand and aligns its titl
 	const email = page.getByRole("textbox", { name: "Email" });
 	await expect(title).toBeVisible();
 	await expect(email).toBeVisible();
-	await expect(page.locator(".desk-entry-bar")).toContainText("127.0.0.1");
+	await expect(page.locator(".desk-entry-bar")).toContainText(new URL(page.url()).host);
 	await expect(page.locator(".desk-entry-bar svg").first()).toBeVisible();
 	await expect(page.locator(".entry-form-heading > svg")).toBeHidden();
 	const a = await title.boundingBox(),
@@ -530,4 +530,122 @@ test("the real sign-in form shares one visible desktop brand and aligns its titl
 	await page.getByRole("button", { name: "Continue", exact: true }).click();
 	await expect(page.getByRole("heading", { name: "Enter your password" })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+});
+
+test("one desktop location and a keyboard-stable panel toggle keep the filtered task queue in place", async ({
+	page,
+}) => {
+	await workspace(page);
+	await page.goto("/studio/board/demo?q=focus");
+	const header = page.locator("[data-desk-header]"),
+		path = header.getByRole("navigation", { name: "Breadcrumb" });
+	await expect(path.getByRole("button", { name: "Show another project" })).toContainText("Demo");
+	await expect(path.locator("[aria-current=page]")).toHaveText("Board");
+	const query = page.getByRole("searchbox", { name: /Search tasks|Filter tasks/ }).first();
+	await expect(query).toHaveValue("focus");
+	for (const width of [1024, 1440]) {
+		await page.setViewportSize({ width, height: 840 });
+		const collapse = header.getByRole("button", { name: "Hide panel" });
+		await collapse.focus();
+		await collapse.press("Enter");
+		const expand = header.getByRole("button", { name: "Show panel" });
+		await expect(expand).toBeFocused();
+		await expect(path).toBeVisible();
+		await expand.press("Enter");
+		await expect(collapse).toBeFocused();
+		await expect(
+			page.getByRole("navigation", { name: "Destinations" }).getByRole("link", { name: "Board" }),
+		).toHaveAttribute("aria-current", "page");
+		await expect(page).toHaveURL(/\/studio\/board\/demo\?q=focus$/);
+	}
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(header).toHaveCount(0);
+	await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+	await expect(query).toHaveValue("focus");
+});
+test("desktop Home groups work by project without changing the task it opens; view tabs stay local", async ({
+	page,
+}) => {
+	await workspace(page);
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await page.route(/\/runner\/pulse(?:\?|$)/, (r) =>
+		r.fulfill({
+			json: {
+				success: true,
+				statusCode: 200,
+				data: {
+					days: 30,
+					sources: {},
+					shipping: {
+						deploys: 0,
+						merged: 0,
+						byAgents: 0,
+						byPeople: 0,
+						repositories: 0,
+						failed: [],
+						leadTimeHours: null,
+					},
+					snapshot: null,
+					reading: false,
+				},
+			},
+		}),
+	);
+	await page.route("**/api/v1/workspaces/studio/projects/demo/tasks", (r) =>
+		r.fulfill({
+			json: { success: true, statusCode: 200, data: [{ ...card, status: "in_progress" }] },
+		}),
+	);
+	await page.route("**/api/v1/workspaces/studio/projects/demo/tasks/1", (r) =>
+		r.fulfill({
+			json: { success: true, statusCode: 200, data: { ...card, status: "in_progress" } },
+		}),
+	);
+	await page.goto("/studio/home");
+	const nav = page.getByRole("navigation", { name: "Home views" });
+	await expect(nav.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+	const queue = page.locator("details.desk-project-work");
+	await expect(queue).toContainText("Demo");
+	const open = queue.getByRole("button", { name: "Open Restore field focus" });
+	await expect(open).toBeVisible();
+	await queue.locator("summary").click();
+	await expect(open).toBeHidden();
+	await queue.locator("summary").press("Enter");
+	await open.click();
+	await expect(page).toHaveURL(/\/studio\/board\/demo\/tasks\/1$/);
+	await page.goBack();
+	await nav.getByRole("link", { name: "Pulse" }).click();
+	await expect(page).toHaveURL(/\/studio\/home\/pulse$/);
+	await expect(nav.getByRole("link", { name: "Pulse" })).toHaveAttribute("aria-current", "page");
+	await page.setViewportSize({ width: 390, height: 844 });
+	await expect(nav).toHaveCount(0);
+	await expect(page.getByRole("group", { name: "Home" })).toBeVisible();
+	expect(errors).toEqual([]);
+});
+test("desktop search clears in place without changing project; desktop directory explains real destinations", async ({
+	page,
+}) => {
+	await workspace(page);
+	await page.goto("/studio/board/demo");
+	const trigger = page
+		.getByRole("complementary")
+		.getByRole("button", { name: "Search", exact: true });
+	await trigger.click();
+	const dialog = page.getByRole("dialog", { name: "Search" }),
+		query = dialog.getByRole("searchbox", { name: "Search" });
+	await query.fill("irrelevant");
+	await dialog.getByRole("button", { name: "Clear search" }).click();
+	await expect(query).toHaveValue("");
+	await expect(query).toBeFocused();
+	await expect(query).toHaveAttribute("placeholder", /Demo/);
+	await query.press("Escape");
+	await expect(trigger).toBeFocused();
+	await page.goto("/studio/home/more");
+	const tools = page.getByRole("region", { name: "More" }),
+		notes = tools.getByRole("button", { name: "Notes", exact: true });
+	await expect(notes).toHaveAccessibleDescription("Write and find project documents.");
+	await expect(tools.getByRole("searchbox", { name: "Search tools" })).toBeVisible();
+	await notes.click();
+	await expect(page).toHaveURL(/\/studio\/notes\/demo$/);
 });

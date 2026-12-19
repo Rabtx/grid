@@ -165,3 +165,21 @@
 	.team-directory[data-view=everyone]>section[aria-label=Teammates] {grid-column:1;}
 	.team-directory[data-view=everyone]>section[aria-label=People] {grid-column:2;}
 }
+
+/* Directory browsing is a single record list, not independent card galleries. */
+@media (min-width: 64rem) {
+	.team-directory[data-view="everyone"], .team-directory[data-view="profile"] {width:100%;max-inline-size:64rem; margin:0 auto; padding:1.25rem clamp(1rem,3.5%,2.5rem) 2rem; gap:1rem;}
+	.team-directory[data-view="everyone"] {display:flex; flex-direction:column; align-items:stretch;}
+	.team-directory .team-page-heading {padding-block-end:.75rem; border-block-end:1px solid var(--desk-divider,var(--kit-line));}
+	.team-directory .team-page-heading h1,.team-directory .team-profile-heading h1 {font-size:1.25rem;line-height:1.3;letter-spacing:-.025em;}
+	.team-directory .team-group {padding:0;border:0; border-block-start:1px solid var(--desk-divider,var(--kit-line));border-radius:0;box-shadow:none;background:transparent;}
+	.team-directory .team-section-heading {padding-inline:.375rem;min-block-size:1.75rem;}
+	.team-directory .team-section-heading h2 {font-size:.8125rem;color:var(--kit-fg);font-weight:600;}
+	.team-directory .team-directory-link,.team-directory .team-action-row,.team-directory .team-person {min-height:2.75rem; padding:.4rem .5rem;gap:.65rem;}
+	.team-directory .team-directory-link:hover {background:var(--desk-hover,var(--kit-surface));}
+	.team-directory .team-directory-link:focus-visible {outline-offset:-2px;}
+	.team-directory-filter {display:flex;align-items:center;gap:.75rem;min-width:0;}
+	.team-directory-filter > :first-child {width:min(100%,22rem);min-width:0;}
+	.team-directory-filter output,.team-no-match {font-size:.8125rem;color:var(--kit-fg-muted);}
+	.team-no-match {padding:.75rem .5rem;}
+}

@@ -23,6 +23,8 @@ import {
 	UserIcon,
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
+import { useAuth } from "@/modules/auth";
+import { desktopBoardHref } from "@/modules/projects/lib/board-return";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
 import { useTerminalAccess } from "@/modules/workspaces";
@@ -121,8 +123,9 @@ export const VIEWS: readonly Destination[] = [
  * and at the foot who is signed in. Settings — and with it machines, agents and the rest — is in
  * that account menu (and Mod-,), so the rail does not repeat them.
  */
-export function Rail(): JSX.Element {
+export function Rail(props: { externalToggle?: boolean } = {}): JSX.Element {
 	const shell = useShell();
+	const auth = useAuth();
 	const workspace = useWorkspace();
 	const terminals = useTerminalAccess();
 	// Terminals only for roles that may open one.
@@ -138,7 +141,7 @@ export function Rail(): JSX.Element {
 	return (
 		<nav aria-label="Destinations" class="flex h-full min-h-0 flex-col items-center">
 			<div class="flex h-13 w-full shrink-0 items-center justify-center pointer-coarse:h-14">
-				<Show when={shell.desktop()} fallback={<BrandTile />}>
+				<Show when={shell.desktop() && !props.externalToggle} fallback={<BrandTile />}>
 					<RailButton
 						label={shell.collapsed() ? "Show panel" : "Hide panel"}
 						icon={<BrandTile />}
@@ -151,7 +154,14 @@ export function Rail(): JSX.Element {
 				<For each={views()}>
 					{(view) => (
 						<RailLink
-							href={workspaceHref(view.href(workspace.currentSlug()))}
+							href={
+								view.match === "/board"
+									? desktopBoardHref(
+											workspaceHref(view.href(workspace.currentSlug())),
+											auth.user()?.id,
+										)
+									: workspaceHref(view.href(workspace.currentSlug()))
+							}
 							label={view.label}
 							spoken={
 								view.match === "/inbox" && inboxStore.unread() > 0

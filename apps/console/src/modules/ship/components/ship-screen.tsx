@@ -53,7 +53,7 @@ function message(cause: unknown, fallback: string): string {
 /**
  * Ship (Figma 19): a project's environments, previews and pipelines in the panel, and the one
  * open beside it — `/ship/grid/env/production`, `/ship/grid/previews`, `/ship/grid/pipelines/142`.
- * Phones list them first; desktop opens production.
+ * The release index stays available across widths.
  */
 export function ShipScreen(): JSX.Element {
 	const auth = useAuth();
@@ -117,24 +117,7 @@ export function ShipScreen(): JSX.Element {
 		},
 	);
 
-	// Desktop always has something open: production (or the first environment), else main's checks.
-	createEffect(
-		() => [shell.desktop(), section(), overview(), slug()] as const,
-		([desktop, open, current, project]) => {
-			if (!desktop || open || !current || current.repository === "" || !project) return;
-			const first =
-				current.environments.find((env) => env.kind === "production") ?? current.environments[0];
-			const pipeline =
-				current.pipelines.find((item) => item.id === current.defaultBranch) ?? current.pipelines[0];
-			const path = first
-				? `/ship/${project}/env/${encodeURIComponent(first.name)}`
-				: pipeline
-					? `/ship/${project}/pipelines/${encodeURIComponent(pipeline.id)}`
-					: null;
-			if (path) navigate(path, { replace: true });
-		},
-	);
-
+	// Choosing an environment is explicit, even when a project already has production.
 	const back = () => navigate(href(""));
 	const changed = () => setRevision((n) => n + 1);
 
@@ -255,33 +238,17 @@ export function ShipScreen(): JSX.Element {
 			<Switch
 				fallback={
 					<Show
-						when={
-							!shell.desktop() ||
-							(Boolean(overview()?.repository) &&
-								!overview()?.environments.length &&
-								!overview()?.pipelines.length)
-						}
+						when={!shell.desktop() || overview()?.repository !== ""}
 						fallback={
 							<div class="grid min-h-0 flex-1 place-items-center p-4">
-								<Show
-									when={error()}
-									fallback={
-										<Show when={overview()?.repository === ""} fallback={loading()}>
-											<ScreenState
-												kind="empty"
-												title="No connected repository"
-												description="Choose a project folder linked to GitHub to see its releases."
-												action={
-													<Button onClick={() => workspace.chooseFolderFor(slug())}>
-														Choose folder
-													</Button>
-												}
-											/>
-										</Show>
+								<ScreenState
+									kind="empty"
+									title="No connected repository"
+									description="Choose a project folder linked to GitHub to see its releases."
+									action={
+										<Button onClick={() => workspace.chooseFolderFor(slug())}>Choose folder</Button>
 									}
-								>
-									{problem()}
-								</Show>
+								/>
 							</div>
 						}
 					>

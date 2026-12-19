@@ -115,6 +115,9 @@ export function PullListRow(props: {
 	href: string;
 	title: string;
 	line: string;
+	identity: string;
+	owner: string;
+	updated: string;
 	tone: PullGlyphTone;
 	who?: JSX.Element;
 	checks: "passing" | "failing" | "pending" | "none";
@@ -125,13 +128,15 @@ export function PullListRow(props: {
 			class="delivery-pr-row focus-ring flex min-h-15 min-w-0 items-center gap-3 border-line border-b py-2.5 last:border-b-0"
 		>
 			<PullGlyph tone={props.tone} size="md" />
-			<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+			<span class="delivery-pr-title flex min-w-0 flex-1 flex-col gap-0.5">
 				<span class="truncate text-body-lg text-fg">{props.title}</span>
-				<span class="flex min-w-0 items-center gap-1.5 text-caption text-fg-subtle [&_img]:size-3 [&_svg]:size-3">
+				<span class="delivery-pr-owner flex min-w-0 items-center gap-1.5 text-caption text-fg-subtle [&_img]:size-3 [&_svg]:size-3">
 					{props.who}
-					<span class="truncate">{props.line}</span>
+					<span class="truncate lg:hidden">{props.line}</span>
+					<span class="hidden truncate lg:inline">{props.owner}</span>
 				</span>
 			</span>
+			<span class="delivery-pr-id hidden lg:inline">{props.identity}</span>
 			<span class="delivery-pr-check">
 				<PullStatusMark checks={props.checks} />
 				<span>
@@ -145,15 +150,17 @@ export function PullListRow(props: {
 					}
 				</span>
 			</span>
+			<span class="delivery-pr-time hidden lg:inline">{props.updated}</span>
 		</a>
 	);
 }
 
 /** The document's column: the pull request read top to bottom, 680px wide on desktop. */
-export function PullColumn(props: { children: JSX.Element }): JSX.Element {
+export function PullColumn(props: { inspector?: JSX.Element; children: JSX.Element }): JSX.Element {
 	return (
-		<div class="mx-auto flex w-full max-w-170 flex-col gap-6 px-4 pt-4 pb-8 md:px-0 md:pt-12">
-			{props.children}
+		<div class="delivery-record-workspace mx-auto flex w-full max-w-170 flex-col gap-6 px-4 pt-4 pb-8 md:px-0 md:pt-12">
+			<div class="delivery-document-reading contents">{props.children}</div>
+			{props.inspector}
 		</div>
 	);
 }

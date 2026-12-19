@@ -369,8 +369,10 @@ function BoardRoute(): JSX.Element {
 	return (
 		<RequireAuth>
 			<Loading fallback={<Opening title="Board" />}>
-				<BoardScreen />
-				<TaskPanel />
+				<div class="board-workbench-split flex min-h-0 min-w-0 flex-1">
+					<BoardScreen />
+					<TaskPanel />
+				</div>
 			</Loading>
 		</RequireAuth>
 	);

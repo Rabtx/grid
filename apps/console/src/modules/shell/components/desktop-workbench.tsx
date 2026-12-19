@@ -12,12 +12,13 @@ import {
 	PlusIcon,
 	SearchIcon,
 	SettingsIcon,
-	SidebarIcon,
 } from "@/kit";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { UsageRings } from "@/modules/chat/components/usage-rings";
 import { MachineBadge } from "@/modules/environments";
+import { useAuth } from "@/modules/auth";
+import { desktopBoardHref } from "@/modules/projects/lib/board-return";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
 import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
@@ -37,6 +38,7 @@ export function DesktopWorkbench(props: {
 	back?: () => void;
 }): JSX.Element {
 	const shell = useShell();
+	const auth = useAuth();
 	const workspace = useWorkspace();
 	const canAdd = useProjectCreation();
 	const terminals = useTerminalAccess();
@@ -47,6 +49,13 @@ export function DesktopWorkbench(props: {
 		location.pathname === prefix || location.pathname.startsWith(`${prefix}/`);
 	const fast = () =>
 		VIEWS.filter((view) => !view.more && (view.match !== "/terminal" || terminals()));
+	const groups = createMemo(() => {
+		const workspaceRoutes = new Set(["/home", "/inbox", "/team"]);
+		return [
+			{ label: "Workspace", views: fast().filter((v) => workspaceRoutes.has(v.match)) },
+			{ label: "Project tools", views: fast().filter((v) => !workspaceRoutes.has(v.match)) },
+		];
+	});
 	const pinned = createMemo(() => {
 		const allowed = phoneTools(terminals());
 		return shell.phonePins.items().flatMap((pin) => {
@@ -69,35 +78,107 @@ export function DesktopWorkbench(props: {
 		<div class="desk-workbench">
 			<header class="desk-workspace-head">
 				<WorkspaceSwitcher />
-				<IconButton
-					label="Hide panel"
-					size="sm"
-					variant="bare"
-					aria-expanded="true"
-					onClick={shell.toggleCollapsed}
-				>
-					<SidebarIcon />
-				</IconButton>
+				<div class="desk-utilities">
+					<IconButton
+						label="Search"
+						variant="bare"
+						size="sm"
+						shortcut="Mod K"
+						aria-keyshortcuts="Control+K Meta+K"
+						onClick={() => shell.setPaletteOpen(true)}
+					>
+						<SearchIcon />
+					</IconButton>
+					<IconButton label="New thread" variant="secondary" size="sm" onClick={openThread}>
+						<EditIcon />
+					</IconButton>
+				</div>
 			</header>
 
 			<div class="desk-scroll">
-				<div class="desk-quick">
-					<button class="desk-command focus-ring" type="button" onClick={openThread}>
-						<EditIcon />
-						<span>New thread</span>
-					</button>
-					<button
-						class="desk-command focus-ring"
-						type="button"
-						onClick={() => shell.setPaletteOpen(true)}
-						aria-keyshortcuts="Control+K Meta+K"
-						data-shortcut="Mod K"
-					>
-						<SearchIcon />
-						<span>Search</span>
-					</button>
-				</div>
-
+				<nav class="desk-destinations" aria-label="Destinations">
+					<For each={groups()}>
+						{(group) => (
+							<div class="desk-group">
+								<h2 class="desk-group-title">{group.label}</h2>
+								<For each={group.views}>
+									{(view) => (
+										<a
+											class="desk-command focus-ring"
+											href={
+												view.match === "/board"
+													? desktopBoardHref(
+															workspaceHref(view.href(workspace.currentSlug())),
+															auth.user()?.id,
+														)
+													: workspaceHref(view.href(workspace.currentSlug()))
+											}
+											aria-label={
+												view.match === "/inbox" && inboxStore.unread() > 0
+													? `Inbox, ${inboxStore.unread()} unread`
+													: view.label
+											}
+											aria-current={
+												current(view.match) && !(view.match === "/home" && current("/home/more"))
+													? "page"
+													: undefined
+											}
+										>
+											{view.icon()}
+											<span>{view.label}</span>
+											<Show when={view.match === "/inbox" && inboxStore.unread() > 0}>
+												<span class="desk-count" aria-hidden="true">
+													{inboxStore.unread()}
+												</span>
+											</Show>
+										</a>
+									)}
+								</For>
+							</div>
+						)}
+					</For>
+					<Menu
+						label="More"
+						width="md:w-56"
+						placement="bottom-start"
+						triggerClass={`desk-command desk-more focus-ring ${current("/home/more") || extra().some((view) => current(view.match)) ? "desk-more-current" : ""}`}
+						trigger={
+							<>
+								<MoreIcon />
+								<span>More tools</span>
+							</>
+						}
+						groups={[
+							{
+								items: [
+									{
+										id: "all",
+										label: "All tools",
+										icon: <MoreIcon />,
+										trailing: current("/home/more") ? <CheckIcon /> : undefined,
+									},
+								],
+							},
+							{
+								label: "Project and workspace tools",
+								items: extra().map((view) => ({
+									id: view.match,
+									label: view.label,
+									icon: view.icon(),
+									trailing: current(view.match) ? <CheckIcon /> : undefined,
+								})),
+							},
+						]}
+						onSelect={(id) => {
+							if (id === "all") {
+								navigate("/home/more");
+								return;
+							}
+							const view = extra().find((choice) => choice.match === id);
+							if (view) navigate(view.href(workspace.currentSlug()));
+						}}
+					/>
+				</nav>
 				<Show when={pinned().length > 0}>
 					<nav class="desk-destinations" aria-label="Pinned tools">
 						<h2 class="desk-group-title">Pinned tools</h2>
@@ -105,7 +186,14 @@ export function DesktopWorkbench(props: {
 							{(view) => (
 								<a
 									class="desk-command focus-ring"
-									href={workspaceHref(view.href(workspace.currentSlug()))}
+									href={
+										view.match === "/board"
+											? desktopBoardHref(
+													workspaceHref(view.href(workspace.currentSlug())),
+													auth.user()?.id,
+												)
+											: workspaceHref(view.href(workspace.currentSlug()))
+									}
 									aria-current={current(view.match) ? "page" : undefined}
 								>
 									{view.icon()}
@@ -211,77 +299,6 @@ export function DesktopWorkbench(props: {
 							</Errored>
 						</Show>
 					</div>
-				</nav>
-
-				<nav class="desk-destinations" aria-label="Destinations">
-					<h2 class="desk-group-title">Workspace</h2>
-					<For each={fast()}>
-						{(view) => (
-							<a
-								class="desk-command focus-ring"
-								href={workspaceHref(view.href(workspace.currentSlug()))}
-								aria-label={
-									view.match === "/inbox" && inboxStore.unread() > 0
-										? `Inbox, ${inboxStore.unread()} unread`
-										: view.label
-								}
-								aria-current={
-									current(view.match) && !(view.match === "/home" && current("/home/more"))
-										? "page"
-										: undefined
-								}
-							>
-								{view.icon()}
-								<span>{view.label}</span>
-								<Show when={view.match === "/inbox" && inboxStore.unread() > 0}>
-									<span class="desk-count" aria-hidden="true">
-										{inboxStore.unread()}
-									</span>
-								</Show>
-							</a>
-						)}
-					</For>
-					<Menu
-						label="More"
-						width="md:w-56"
-						placement="bottom-start"
-						triggerClass={`desk-command desk-more focus-ring ${current("/home/more") || extra().some((view) => current(view.match)) ? "desk-more-current" : ""}`}
-						trigger={
-							<>
-								<MoreIcon />
-								<span>More tools</span>
-							</>
-						}
-						groups={[
-							{
-								items: [
-									{
-										id: "all",
-										label: "All tools",
-										icon: <MoreIcon />,
-										trailing: current("/home/more") ? <CheckIcon /> : undefined,
-									},
-								],
-							},
-							{
-								label: "Project and workspace tools",
-								items: extra().map((view) => ({
-									id: view.match,
-									label: view.label,
-									icon: view.icon(),
-									trailing: current(view.match) ? <CheckIcon /> : undefined,
-								})),
-							},
-						]}
-						onSelect={(id) => {
-							if (id === "all") {
-								navigate("/home/more");
-								return;
-							}
-							const view = extra().find((choice) => choice.match === id);
-							if (view) navigate(view.href(workspace.currentSlug()));
-						}}
-					/>
 				</nav>
 			</div>
 			<footer class="desk-workbench-foot">

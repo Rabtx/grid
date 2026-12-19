@@ -1,11 +1,11 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show, untrack } from "solid-js";
 
 import { useAuth } from "@/modules/auth";
 import { FileChange } from "@/modules/chat/components/transcript-view";
 import type { FileDiff } from "@/modules/chat/types/chat.types";
 import { filesService } from "@/modules/projects";
-import { Button, CodeView, EmptyState, FileIcon, Stack } from "@/kit";
+import { Button, CodeView, EmptyState, FileIcon, Segmented, Stack } from "@/kit";
 
 import { ScreenState } from "@/kit/screen-state";
 import { insideFolder } from "../lib/paths";
@@ -32,8 +32,20 @@ export function FilePane(props: {
 	/** The agent's edits to this file, in order. */
 	diffs: FileDiff[];
 	active: boolean;
+	desktop: boolean;
+	requestedView?: { path: string; view: "file" | "changes" };
 }): JSX.Element {
 	const auth = useAuth();
+	const [view, setView] = createSignal<"file" | "changes">(
+		untrack(() => (props.requestedView?.path === props.path ? props.requestedView.view : "file")),
+	);
+	const showingChanges = () => props.desktop && props.diffs.length > 0 && view() === "changes";
+	createEffect(
+		() => props.requestedView,
+		(req) => {
+			if (req?.path === props.path) setView(req.view);
+		},
+	);
 	const [read, setRead] = createSignal<Read>({ status: "loading" });
 	const relative = () =>
 		props.folder && props.cwd === props.folder ? insideFolder(props.folder, props.path) : null;
@@ -43,7 +55,14 @@ export function FilePane(props: {
 
 	// Read while showing, and again after each edit the agent makes to it (one more diff).
 	createEffect(
-		() => [props.active, relative(), props.diffs.length, props.project, retry()] as const,
+		() =>
+			[
+				props.active && !showingChanges(),
+				relative(),
+				props.diffs.length,
+				props.project,
+				retry(),
+			] as const,
 		([active, path]) => {
 			const token = auth.token();
 			const current = ++request;
@@ -95,7 +114,21 @@ export function FilePane(props: {
 
 	return (
 		<div class="min-h-0 flex-1 overflow-auto overscroll-contain">
-			<Show when={relative() !== null} fallback={changes()}>
+			<Show when={props.desktop && relative() !== null && props.diffs.length}>
+				<div class="desk-file-review-bar">
+					<Segmented
+						label="File view"
+						size="sm"
+						options={[
+							{ value: "file", label: "Current file" },
+							{ value: "changes", label: "Recorded changes" },
+						]}
+						value={view()}
+						onChange={setView}
+					/>
+				</div>
+			</Show>
+			<Show when={relative() !== null && !showingChanges()} fallback={changes()}>
 				<Show
 					when={read().status === "text"}
 					fallback={

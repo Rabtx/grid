@@ -468,6 +468,14 @@ export function CommandPalette(): JSX.Element {
 						label={mode() === "ask" ? "Ask Grid" : "Search"}
 						value={query()}
 						onInput={setQuery}
+						onClear={
+							shell.desktop() && mode() === "search"
+								? () => {
+										setQuery("");
+										searchInput?.focus();
+									}
+								: undefined
+						}
 						onKeyDown={onKeyDown}
 						asking={mode() === "ask"}
 						placeholder={

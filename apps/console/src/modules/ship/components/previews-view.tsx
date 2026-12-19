@@ -155,6 +155,7 @@ export function PreviewsView(props: { project: string; onBack: () => void }): JS
 			<ShipPage operations>
 				<ShipHeading
 					context={`${props.project} / Ship`}
+					contextHref={workspaceHref(`/ship/${props.project}`)}
 					title="Previews"
 					meta={
 						previews()

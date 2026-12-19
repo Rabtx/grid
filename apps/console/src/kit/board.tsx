@@ -65,6 +65,7 @@ export function TaskCard(props: {
 	title: string;
 	/** Where the card leads; without it the card is a button calling `onClick`. */
 	href?: string;
+	current?: boolean;
 	onClick?: () => void;
 	/** The stage as a glyph, for boards grouped some other way. */
 	statusIcon?: JSX.Element;
@@ -172,6 +173,7 @@ export function TaskCard(props: {
 				<a
 					href={props.href}
 					aria-label={props.label ?? `${props.id} ${props.title}`}
+					aria-current={props.current ? "page" : undefined}
 					draggable={props.draggable ? "true" : undefined}
 					onDragStart={(event) => props.onDragStart?.(event)}
 					onDragEnd={() => props.onDragEnd?.()}
@@ -330,6 +332,7 @@ export function CardChip(props: {
 
 /** A finished task in the Done column: a tick, its title, and who did it. One line. */
 export function DoneRow(props: {
+	current?: boolean;
 	title: string;
 	href: string;
 	owner?: JSX.Element;
@@ -339,6 +342,7 @@ export function DoneRow(props: {
 		<a
 			href={props.href}
 			aria-label={props.label ?? props.title}
+			aria-current={props.current ? "page" : undefined}
 			class="board-card surface-card focus-ring flex h-11 min-w-0 items-center gap-2.5 rounded-control-xl px-3 text-body text-fg transition-shadow duration-fast hover:shadow-lift-hover"
 		>
 			<span class="shrink-0 text-success [&_svg]:size-3.5">

@@ -140,6 +140,7 @@ export function ShipHeading(props: {
 	title: string;
 	phoneTitle?: string;
 	context?: string;
+	contextHref?: string;
 	badge?: JSX.Element;
 	meta?: string;
 	actions?: JSX.Element;
@@ -148,7 +149,17 @@ export function ShipHeading(props: {
 		<header class="operations-document-heading hidden flex-wrap items-start justify-between gap-3 md:flex">
 			<div class="flex min-w-0 flex-col gap-1.5">
 				<Show when={props.context}>
-					{(context) => <p class="operations-context hidden lg:block">{context()}</p>}
+					{(context) => (
+						<p class="operations-context hidden lg:block">
+							<Show when={props.contextHref} fallback={context()}>
+								{(link) => (
+									<a class="focus-ring" href={link()}>
+										{context()}
+									</a>
+								)}
+							</Show>
+						</p>
+					)}
 				</Show>
 				<h1 class="flex min-w-0 flex-wrap items-center gap-2.5 font-medium text-fg text-headline">
 					<Show
@@ -484,7 +495,11 @@ export function OptionStrip(props: {
 
 /** Previews as cards, two across on desktop. */
 export function PreviewGrid(props: { children: JSX.Element }): JSX.Element {
-	return <div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">{props.children}</div>;
+	return (
+		<div class="operations-preview-grid grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+			{props.children}
+		</div>
+	);
 }
 
 /**
@@ -506,8 +521,11 @@ export function PreviewCard(props: {
 		neutral: "bg-fg-faint",
 	}[props.tone];
 	return (
-		<article class="surface-card flex min-w-0 flex-col overflow-hidden">
-			<div aria-hidden="true" class="grid h-40 place-items-center bg-fill px-10 md:h-44">
+		<article class="operations-preview-record surface-card flex min-w-0 flex-col overflow-hidden">
+			<div
+				aria-hidden="true"
+				class="operations-preview-sketch grid h-40 place-items-center bg-fill px-10 md:h-44"
+			>
 				<div class="flex w-full max-w-sm flex-col gap-2 rounded-kit bg-surface p-3 ring-line">
 					<span class="h-1 w-1/2 rounded-full bg-fg" />
 					<span class="h-0.5 w-3/4 rounded-full bg-fill-strong" />

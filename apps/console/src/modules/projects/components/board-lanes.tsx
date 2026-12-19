@@ -395,6 +395,7 @@ export function BoardLanes(props: {
 											{(task) => (
 												<DoneRow
 													title={task.title}
+													current={workspace.activeTaskNumber() === task.number}
 													label={`${task.key} ${task.title}, done${task.owner?.name ? `, ${task.owner.name}` : ""}`}
 													href={workspaceHref(
 														`/board/${workspace.activeSlug()}/tasks/${task.number}${location.search}`,

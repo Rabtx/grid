@@ -539,7 +539,7 @@ function FilesView(): JSX.Element {
 				when={!rootError()}
 				fallback={
 					<div class="project-record-page">
-						<ProjectRecordHeading title="Files" context={project()?.name ?? slug()} />
+						<ProjectRecordHeading title="Files" project={slug()} context={project()?.name ?? slug()} />
 						<Show when={rootError()}>
 							{(error) => (
 								<Show
@@ -893,6 +893,7 @@ function FolderView(props: {
 			<div class="project-record project-record-page">
 				<ProjectRecordHeading
 					title={props.path ? baseName(props.path) : "Files"}
+					project={props.slug}
 					context={
 						<>
 							<span>{props.projectName}</span>
@@ -1597,6 +1598,7 @@ function FilePane(props: {
 			<div class="project-files-toolbar">
 				<ProjectRecordHeading
 					title={name()}
+					project={props.slug}
 					context={
 						<>
 							<IconButton

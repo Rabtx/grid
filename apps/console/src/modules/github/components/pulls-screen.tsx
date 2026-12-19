@@ -14,6 +14,8 @@ import {
 	PullListRow,
 	PullPanelRow,
 	RestoreIcon,
+	SearchInput,
+	SearchIcon,
 	Segmented,
 	SparklesIcon,
 	Text,
@@ -21,6 +23,7 @@ import {
 } from "@/kit";
 import "@/kit/delivery-mobile.css";
 import "@/kit/delivery-desktop.css";
+import "./pull-workbench.css";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
@@ -63,7 +66,7 @@ export function PullsScreen(): JSX.Element {
 	const shell = useShell();
 	const navigate = useNavigate();
 	const match = useMatch(() => "/pulls/:slug/:number?/:view?");
-	const [search, setSearch] = useSearchParams<{ pr?: string; state?: string }>();
+	const [search, setSearch] = useSearchParams<{ pr?: string; state?: string; q?: string }>();
 	const slug = () => match()?.params.slug ?? "";
 	const number = () => {
 		const value = Number(match()?.params.number);
@@ -75,7 +78,15 @@ export function PullsScreen(): JSX.Element {
 	const state = (): PullState =>
 		STATES.some((option) => option.value === search.state) ? (search.state as PullState) : "open";
 	const scope = () => placementsStore.scopeOf(slug());
-	const lens = () => (state() === "open" ? "" : `?state=${state()}`);
+	const query = () => search.q ?? "";
+	const setQuery = (q: string) =>
+		setSearch({ q: q || undefined }, { replace: true, scroll: false });
+	const lens = () => {
+		const params = new URLSearchParams();
+		if (state() !== "open") params.set("state", state());
+		if (query()) params.set("q", query());
+		return params.size ? `?${params}` : "";
+	};
 	const href = (pull: number, view?: "changes") =>
 		workspaceHref(`/pulls/${slug()}/${pull}${view ? `/${view}` : ""}${lens()}`);
 
@@ -83,7 +94,7 @@ export function PullsScreen(): JSX.Element {
 	createEffect(
 		() => [search.pr, slug()] as const,
 		([pr, project]) => {
-			if (pr && project) navigate(`/pulls/${project}/${pr}`, { replace: true });
+			if (pr && project) navigate(`/pulls/${project}/${pr}${untrack(lens)}`, { replace: true });
 		},
 	);
 
@@ -182,8 +193,17 @@ export function PullsScreen(): JSX.Element {
 		},
 	);
 
-	const needsYou = createMemo(() => (open() ?? []).filter((pull) => waiting().has(pull.number)));
-	const rest = createMemo(() => (open() ?? []).filter((pull) => !waiting().has(pull.number)));
+	const matches = (pull: PullSummary) => {
+		const terms = query().trim().toLowerCase().split(/\s+/);
+		const haystack = [`#${pull.number}`, pull.title, pull.author, madeBy(pull), pull.branch]
+			.join(" ")
+			.toLowerCase();
+		return terms.every((term) => haystack.includes(term));
+	};
+	const filteredOpen = createMemo(() => (open() ?? []).filter(matches));
+	const filteredOthers = createMemo(() => (others() ?? []).filter(matches));
+	const needsYou = createMemo(() => filteredOpen().filter((pull) => waiting().has(pull.number)));
+	const rest = createMemo(() => filteredOpen().filter((pull) => !waiting().has(pull.number)));
 	const who = (pull: PullSummary) => {
 		const agent = agentOf(pull);
 		return agent ? (
@@ -215,6 +235,9 @@ export function PullsScreen(): JSX.Element {
 						href={href(pull().number)}
 						title={pull().title}
 						line={`#${pull().number} · ${madeBy(pull())} · ${relativeTime(pull().updatedAt)}`}
+						identity={`#${pull().number}`}
+						owner={madeBy(pull())}
+						updated={relativeTime(pull().updatedAt)}
 						tone={pullTone(pull(), waitingOnYou, closed)}
 						who={who(pull())}
 						checks={pull().checks}
@@ -301,42 +324,57 @@ export function PullsScreen(): JSX.Element {
 	const projectName = () =>
 		workspace.projects().find((item) => item.slug === slug())?.name || slug();
 	const openCount = () => open()?.length ?? 0;
+	const selector = () => (
+		<Segmented<PullState>
+			block
+			label="Which pull requests"
+			value={state()}
+			onChange={(value) => setSearch({ state: value === "open" ? undefined : value })}
+			options={STATES.map((option) => ({
+				...option,
+				count: option.value === "open" && open() ? openCount() || undefined : undefined,
+				countTone: "quiet" as const,
+			}))}
+		/>
+	);
+	const queueSearch = () => (
+		<SearchInput
+			icon={<SearchIcon size="sm" />}
+			aria-label="Filter loaded pull requests"
+			placeholder="Filter loaded pull requests…"
+			value={query()}
+			onInput={(e) => setQuery(e.currentTarget.value)}
+		/>
+	);
+	const noMatches = () => (
+		<ScreenState
+			kind="empty"
+			title="No matching pull requests"
+			description="No loaded pull requests match this filter."
+			action={
+				<Button size="sm" onClick={() => setQuery("")}>
+					Clear filter
+				</Button>
+			}
+		/>
+	);
 
 	return (
 		<div class="flex min-h-0 flex-1 flex-col">
-			<ShellSlot name="panelActions">
-				<IconButton label="Review agent" size="sm" onClick={() => setReviewAgent(true)}>
-					<SparklesIcon size="sm" />
-				</IconButton>
-				<IconButton label="Refresh" size="sm" onClick={() => setRevision((n) => n + 1)}>
-					<RestoreIcon size="sm" />
-				</IconButton>
-			</ShellSlot>
 			<ReviewsDialog open={reviewAgent()} project={slug()} onClose={() => setReviewAgent(false)} />
-			{/* The panel: what waits on your review, then the rest open. */}
-			<ShellSlot name="panel">
-				<div class="px-2 pt-1 pb-2">
-					<Segmented<PullState>
-						block
-						label="Which pull requests"
-						value={state()}
-						onChange={(value) => setSearch({ state: value === "open" ? undefined : value })}
-						options={STATES.map((option) => ({
-							...option,
-							count: option.value === "open" && open() ? openCount() || undefined : undefined,
-							countTone: "quiet" as const,
-						}))}
-					/>
-				</div>
-				<Show
-					when={!queueOpen()}
-					fallback={
-						<div class="delivery-queue-guide">
-							<span class="delivery-context">{projectName()}</span>
-							<p>Choose a pull request to read its changes and checks.</p>
-						</div>
-					}
-				>
+			<Show when={!queueOpen()}>
+				<ShellSlot name="panelActions">
+					<IconButton label="Review agent" size="sm" onClick={() => setReviewAgent(true)}>
+						<SparklesIcon size="sm" />
+					</IconButton>
+					<IconButton label="Refresh" size="sm" onClick={() => setRevision((n) => n + 1)}>
+						<RestoreIcon size="sm" />
+					</IconButton>
+				</ShellSlot>
+
+				{/* The panel: what waits on your review, then the rest open. */}
+				<ShellSlot name="panel">
+					<div class="px-2 pt-1 pb-2">{selector()}</div>
 					{problem()}
 					{reviewQueueStatus()}
 					<Show
@@ -356,7 +394,13 @@ export function PullsScreen(): JSX.Element {
 											}
 										>
 											<PullGroupLabel>{state() === "merged" ? "Merged" : "Closed"}</PullGroupLabel>
-											{panelRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
+											<Show when={filteredOthers().length} fallback={noMatches()}>
+												{panelRows(
+													filteredOthers(),
+													false,
+													state() === "merged" ? "MERGED" : "CLOSED",
+												)}
+											</Show>
 											<Show when={list().length >= othersLimit()}>
 												<div class="flex flex-col gap-1 p-2">
 													<Text size="caption" tone="subtle">
@@ -386,6 +430,9 @@ export function PullsScreen(): JSX.Element {
 								<PullGroupLabel>Open</PullGroupLabel>
 								{panelRows(rest(), false)}
 							</Show>
+							<Show when={!error() && query().trim() && openCount() > 0 && !filteredOpen().length}>
+								{noMatches()}
+							</Show>
 							<Show when={!error() && openCount() === 0}>
 								<Text size="caption" tone="subtle" class="px-2 py-2">
 									No open pull requests.
@@ -403,8 +450,8 @@ export function PullsScreen(): JSX.Element {
 							</Show>
 						</Show>
 					</Show>
-				</Show>
-			</ShellSlot>
+				</ShellSlot>
+			</Show>
 
 			<Show
 				when={number()}
@@ -422,6 +469,9 @@ export function PullsScreen(): JSX.Element {
 												? `${needsYou().length} to review · `
 												: ""}
 											{items().length} {state()}
+											{query().trim()
+												? ` · ${state() === "open" ? filteredOpen().length : filteredOthers().length} matching`
+												: ""}
 										</p>
 									)}
 								</Show>
@@ -444,18 +494,19 @@ export function PullsScreen(): JSX.Element {
 								}
 							/>
 						</header>
-						<Show when={!shell.desktop() || shell.collapsed()}>
-							<Segmented<PullState>
-								block
-								label="Which pull requests"
-								value={state()}
-								onChange={(value) => setSearch({ state: value === "open" ? undefined : value })}
-								options={STATES.map((option) => ({
-									...option,
-									count: option.value === "open" && open() ? openCount() || undefined : undefined,
-									countTone: "quiet" as const,
-								}))}
-							/>
+						<Show
+							when={shell.desktop()}
+							fallback={
+								<>
+									{selector()}
+									<Show when={query()}>{queueSearch()}</Show>
+								</>
+							}
+						>
+							<div class="delivery-queue-toolbar">
+								{selector()}
+								{queueSearch()}
+							</div>
 						</Show>
 						{problem()}
 						{reviewQueueStatus()}
@@ -475,7 +526,13 @@ export function PullsScreen(): JSX.Element {
 												}
 											>
 												<div class="flex flex-col pt-2">
-													{listRows(list(), false, state() === "merged" ? "MERGED" : "CLOSED")}
+													<Show when={filteredOthers().length} fallback={noMatches()}>
+														{listRows(
+															filteredOthers(),
+															false,
+															state() === "merged" ? "MERGED" : "CLOSED",
+														)}
+													</Show>
 												</div>
 												<Show when={list().length >= othersLimit()}>
 													<div class="flex flex-col items-center gap-1 pt-4 pb-2">
@@ -505,6 +562,11 @@ export function PullsScreen(): JSX.Element {
 								<Show when={rest().length}>
 									<PullGroupLabel phone>Open</PullGroupLabel>
 									{listRows(rest(), false)}
+								</Show>
+								<Show
+									when={!error() && query().trim() && openCount() > 0 && !filteredOpen().length}
+								>
+									{noMatches()}
 								</Show>
 								<Show when={!error() && openCount() === 0}>
 									<ScreenState kind="empty" title="No open pull requests" />

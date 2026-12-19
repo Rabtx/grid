@@ -225,6 +225,7 @@ export function PipelineView(props: {
 				<Show when={!detail()}>
 					<ShipHeading
 						context={`${props.project} / Ship`}
+						contextHref={workspaceHref(`/ship/${props.project}`)}
 						title={props.id === "main" ? "Main pipeline" : "Pipeline " + props.id}
 						meta="Checks"
 					/>
@@ -254,6 +255,7 @@ export function PipelineView(props: {
 						<>
 							<ShipHeading
 								context={`${props.project} / Ship`}
+								contextHref={workspaceHref(`/ship/${props.project}`)}
 								title={title(current())}
 								badge={badge(current())}
 								meta={meta(current())}

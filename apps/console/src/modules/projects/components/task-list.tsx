@@ -23,6 +23,7 @@ import { OwnerMark } from "./task-card";
 export function TaskList(props: {
 	states: readonly WorkflowState[];
 	tasks: readonly Task[];
+	filtered?: boolean;
 }): JSX.Element {
 	const workspace = useWorkspace();
 	const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set<string>());
@@ -38,7 +39,12 @@ export function TaskList(props: {
 		<div class="board-task-list -mx-gutter min-h-0 flex-1 overflow-y-auto overscroll-contain pb-8">
 			<For each={props.states}>
 				{(state) => (
-					<section aria-label={state.name}>
+					<section
+						aria-label={state.name}
+						data-empty-filter-group={
+							props.filtered && inState(state.key).length === 0 ? "" : undefined
+						}
+					>
 						<header class="sticky top-0 z-10 flex h-10 items-center gap-2 border-line border-y bg-surface-sunken px-gutter">
 							<button
 								type="button"
@@ -138,6 +144,7 @@ function Row(props: { task: Task; states: readonly WorkflowState[] }): JSX.Eleme
 				href={workspaceHref(
 					`/board/${workspace.activeSlug()}/tasks/${props.task.number}${location.search}`,
 				)}
+				aria-current={workspace.activeTaskNumber() === props.task.number ? "page" : undefined}
 				class="board-list-link focus-ring flex h-full min-w-0 flex-1 items-center gap-3"
 			>
 				<span class="board-list-key hidden w-16 shrink-0 font-mono text-caption text-fg-subtle sm:block">

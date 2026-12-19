@@ -236,14 +236,14 @@ export function InboxScreen(): JSX.Element {
 			selectItem(next.id);
 	}
 
-	function step(by: number): void {
+	function step(by: number, focusRow = true): void {
 		const list = shown();
 		const at = list.findIndex((item) => item.id === selected()?.id);
 		const next = list[Math.min(list.length - 1, Math.max(0, at + by))];
 		if (!next) return;
 		selectItem(next.id);
 		const row = document.querySelector<HTMLElement>(`[data-feed-id="${CSS.escape(next.id)}"]`);
-		row?.focus();
+		if (focusRow) row?.focus();
 		row?.scrollIntoView({ block: "nearest" });
 	}
 
@@ -618,6 +618,9 @@ export function InboxScreen(): JSX.Element {
 							<InboxDetail
 								item={item()}
 								project={item().project}
+								position={shown().findIndex((row) => row.id === item().id) + 1}
+								total={shown().length}
+								browse={(by) => step(by, false)}
 								onOpen={() => open(item())}
 								onDone={() => markDone(item())}
 								onDelete={() => remove([item().id])}
@@ -634,6 +637,9 @@ export function InboxScreen(): JSX.Element {
 function InboxDetail(props: {
 	item: InboxItem;
 	project: string;
+	position: number;
+	total: number;
+	browse: (by: number) => void;
 	onOpen: () => void;
 	onDone: () => void;
 	onDelete: () => void;
@@ -641,6 +647,28 @@ function InboxDetail(props: {
 	const kind = () => KINDS[props.item.kind];
 	return (
 		<article class="inbox-document">
+			<fieldset class="inbox-browse">
+				<legend class="sr-only">Browse this queue</legend>
+				<span>
+					{props.position} of {props.total}
+				</span>
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={props.position <= 1}
+					onClick={() => props.browse(-1)}
+				>
+					Previous item
+				</Button>
+				<Button
+					size="sm"
+					variant="ghost"
+					disabled={props.position >= props.total}
+					onClick={() => props.browse(1)}
+				>
+					Next item
+				</Button>
+			</fieldset>
 			<div class="inbox-document-meta">
 				<ToneTile tone={kind().tone}>{kind().icon()}</ToneTile>
 				<div>

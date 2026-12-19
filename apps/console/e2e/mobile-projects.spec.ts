@@ -482,3 +482,39 @@ test("work views keep project, selected view and recovery actions through resize
 	await expect(page.getByRole("link", { name: /Release checklist/ })).toBeVisible();
 	await noOverflow(page);
 });
+
+test.describe("Desktop project resources", () => {
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 840 } });
+	test("desktop project resources keep their project, folder and pinned document across tools", async ({
+		page,
+	}) => {
+		await projectFixture(page);
+		// The rail has an independent shortcut to this note. Verify the record inside Notes.
+		const pinnedNote = page.getByRole("main").getByRole("link", { name: /Release checklist/ });
+		await page.goto("/studio/files/demo");
+		await page.getByRole("link", { name: /^design/i }).click();
+		await expect(page.getByRole("searchbox", { name: "Filter files in design" })).toBeVisible();
+		const nav = page.getByRole("navigation", { name: "Project resources" });
+		const files = nav.getByRole("link", { name: "Files" }),
+			notes = nav.getByRole("link", { name: "Notes" }),
+			memory = nav.getByRole("link", { name: "Memory" });
+		await expect(files).toHaveAttribute("aria-current", "page");
+		await expect(files).toHaveAttribute("href", "/studio/files/demo?dir=design");
+		await files.click();
+		await expect(page).toHaveURL(/files\/demo\?dir=design$/);
+		await notes.click();
+		await expect(page).toHaveURL(/notes\/demo$/);
+		await expect(pinnedNote).toBeVisible();
+		await expect(notes).toHaveAttribute("aria-current", "page");
+		await memory.click();
+		await expect(page).toHaveURL(/memory\/demo$/);
+		await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(pinnedNote).toBeVisible();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await expect(nav).toBeHidden();
+		await pinnedNote.click();
+		await expect(page).toHaveURL(/notes\/demo\/release$/);
+		await expect(page.getByText("Verify the build.", { exact: true })).toBeVisible();
+	});
+});

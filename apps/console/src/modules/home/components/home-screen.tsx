@@ -42,6 +42,16 @@ import { HomeNav } from "./home-nav";
  * Every project's tasks, read together. A project that does not answer is named with its reason,
  * not fatal: the rest of the work in flight still shows.
  */
+// Group the top six priority-sorted items without excluding work from any project.
+function workGroups(entries: readonly ProjectTask[]): { name: string; entries: ProjectTask[] }[] {
+	const groups = new Map<string, { name: string; entries: ProjectTask[] }>();
+	for (const entry of entries) {
+		const group = groups.get(entry.project.slug);
+		if (group) group.entries.push(entry);
+		else groups.set(entry.project.slug, { name: entry.project.name, entries: [entry] });
+	}
+	return [...groups.values()];
+}
 type MovingView = { entries: ProjectTask[]; failed: { name: string; reason: string }[] };
 
 /** The next automations to run, or why they could not be read. */
@@ -132,6 +142,32 @@ export function HomeScreen(): JSX.Element {
 
 	const openTask = (entry: ProjectTask) =>
 		navigate(`/board/${entry.project.slug}/tasks/${entry.task.number}`);
+
+	const taskRow = (entry: ProjectTask) => (
+		<CardRow
+			icon={
+				<Show
+					when={entry.task.owner?.kind === "agent"}
+					fallback={<Avatar name={ownerLabel(entry.task)} />}
+				>
+					<AgentLogo id={agentId(entry.task.owner?.name)} name={ownerLabel(entry.task)} />
+				</Show>
+			}
+			title={entry.task.title}
+			meta={`${entry.task.key} · ${entry.project.name} · ${ownerLabel(entry.task)} · ${statusName(workflowOf(workspace.projects().find((project) => project.slug === entry.project.slug)), entry.task.status)}`}
+			onClick={() => openTask(entry)}
+			action={
+				<Button
+					size="sm"
+					variant="ghost"
+					aria-label={`Open ${entry.task.title}`}
+					onClick={() => openTask(entry)}
+				>
+					Open
+				</Button>
+			}
+		/>
+	);
 
 	return (
 		<div class="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
@@ -275,36 +311,29 @@ export function HomeScreen(): JSX.Element {
 												</Show>
 											}
 										>
-											<For each={moving().entries.slice(0, LIMITS.moving)}>
-												{(entry) => (
-													<CardRow
-														icon={
-															<Show
-																when={entry.task.owner?.kind === "agent"}
-																fallback={<Avatar name={ownerLabel(entry.task)} />}
-															>
-																<AgentLogo
-																	id={agentId(entry.task.owner?.name)}
-																	name={ownerLabel(entry.task)}
-																/>
-															</Show>
-														}
-														title={entry.task.title}
-														meta={`${entry.task.key} · ${entry.project.name} · ${ownerLabel(entry.task)} · ${statusName(workflowOf(workspace.projects().find((project) => project.slug === entry.project.slug)), entry.task.status)}`}
-														onClick={() => openTask(entry)}
-														action={
-															<Button
-																size="sm"
-																variant="ghost"
-																aria-label={`Open ${entry.task.title}`}
-																onClick={() => openTask(entry)}
-															>
-																Open
-															</Button>
-														}
-													/>
-												)}
-											</For>
+											<Show
+												when={shell.desktop()}
+												fallback={
+													<For each={moving().entries.slice(0, LIMITS.moving)}>
+														{(entry) => taskRow(entry)}
+													</For>
+												}
+											>
+												<For each={workGroups(moving().entries.slice(0, LIMITS.moving))}>
+													{(group) => (
+														<details open class="desk-project-work">
+															<summary class="focus-ring">
+																<span>{group.name}</span>
+																<span class="desk-work-count">
+																	{group.entries.length}
+																	<span class="sr-only"> active tasks</span>
+																</span>
+															</summary>
+															<For each={group.entries}>{(entry) => taskRow(entry)}</For>
+														</details>
+													)}
+												</For>
+											</Show>
 										</Show>
 										<Show when={moving().failed.length > 0}>
 											<Quiet>

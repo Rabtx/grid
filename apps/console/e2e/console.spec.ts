@@ -392,7 +392,7 @@ test("keeps what a project should remember, and starts the next thread about it 
 	await page.getByRole("button", { name: "Add" }).first().click();
 	await page
 		.getByRole("dialog")
-		.getByPlaceholder(/Payments retry/)
+		.getByRole("textbox", { name: "What to remember", exact: true })
 		.fill("Invoices are numbered per workspace, never globally.");
 	await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
 	await expect(
