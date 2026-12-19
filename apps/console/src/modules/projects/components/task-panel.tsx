@@ -43,6 +43,9 @@ import {
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
+import { useShell } from "@/modules/shell";
+import { useProjectCreation } from "@/modules/workspaces";
+import { IssueReader } from "./issue-reader";
 import { rememberAgent } from "@/modules/chat/lib/agent-choice";
 import { draftsStore, taskDraft } from "@/modules/chat/stores/drafts";
 import { providersStore } from "@/modules/chat/stores/providers";
@@ -80,6 +83,8 @@ import { StatusIcon } from "./status-icon";
 export function TaskPanel(): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
+	const shell = useShell();
+	const canEdit = useProjectCreation();
 	const number = () => workspace.activeTaskNumber();
 	const recordKey = createMemo(() => {
 		const task = workspace.activeTask();
@@ -138,13 +143,37 @@ export function TaskPanel(): JSX.Element {
 			<Loading fallback={<PanelSkeleton />}>
 				<Show keyed when={recordKey()} fallback={<TaskNotFound onClose={closeRecord} />}>
 					{(key) => (
-						<TaskFields
-							task={workspace.activeTask()!}
-							onClose={closeRecord}
-							trackEdit={trackEdit}
-							note={notes().get(key) ?? ""}
-							onNote={(value) => writeNote(key, value)}
-						/>
+						<Show
+							when={!shell.desktop() || canEdit()}
+							fallback={
+								<div class="flex h-full min-h-0 flex-col">
+									<PanelBar
+										actions={
+											<IconButton label="Close task" onClick={closeRecord}>
+												<CloseIcon />
+											</IconButton>
+										}
+									>
+										{workspace.activeTask()?.key}
+									</PanelBar>
+									<IssueReader
+										project={workspace.activeSlug()!}
+										projectName={workspace.activeProject()?.name ?? ""}
+										number={workspace.activeTask()!.number}
+										title={workspace.activeTask()!.title}
+										workflow={workspace.workflow()}
+									/>
+								</div>
+							}
+						>
+							<TaskFields
+								task={workspace.activeTask()!}
+								onClose={closeRecord}
+								trackEdit={trackEdit}
+								note={notes().get(key) ?? ""}
+								onNote={(value) => writeNote(key, value)}
+							/>
+						</Show>
 					)}
 				</Show>
 			</Loading>

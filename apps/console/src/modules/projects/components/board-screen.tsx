@@ -58,7 +58,8 @@ import { rolesStore } from "@/modules/chat/stores/roles";
 import { threadsStore } from "@/modules/chat/stores/threads";
 import { cardRunsStore } from "@/modules/team/stores/card-runs";
 import { inboxStore } from "@/modules/inbox";
-import { ShellSlot } from "@/modules/shell";
+import { ShellSlot, useShell } from "@/modules/shell";
+import { useProjectCreation } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
 import { doneByDay, filterTasks, groupByOwner, ownedBy, ownerOptions } from "../lib/board";
@@ -67,6 +68,9 @@ import { boardStates, stateOf } from "../lib/workflow";
 import type { Task, WorkflowState } from "../types/project.types";
 
 import { BoardLanes, boardLaneId, type BoardLane } from "./board-lanes";
+import { IssueQueue } from "./issue-queue";
+import { IssueToolbar } from "./issue-toolbar";
+import "./issue-workbench.css";
 import { StageTabs } from "./stage-tabs";
 import { StatusDialog } from "./status-dialog";
 import { StatusIcon } from "./status-icon";
@@ -97,6 +101,8 @@ function currentChoice(selected: boolean): JSX.Element | undefined {
 export function BoardScreen(): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
+	const shell = useShell();
+	const canEdit = useProjectCreation();
 	const [searchParams, setSearchParams] = useSearchParams();
 	const location = useLocation();
 	createEffect(
@@ -128,11 +134,18 @@ export function BoardScreen(): JSX.Element {
 				// A slow write or route must not steal focus from a newly chosen control.
 				if (document.activeElement && document.activeElement !== document.body) return;
 				const links = queue.querySelectorAll<HTMLAnchorElement>("a[href]");
-				const row = Array.from(links).find(
-					(link) =>
-						link.pathname.endsWith(`/tasks/${request.number}`) && link.getClientRects().length > 0,
-				);
-				(row ?? queue.querySelector<HTMLInputElement>('input[aria-label="Filter tasks"]'))?.focus({
+				const row = Array.from(links)
+					.filter((link) => link.tabIndex !== -1)
+					.find(
+						(link) =>
+							link.pathname.endsWith(`/tasks/${request.number}`) &&
+							link.getClientRects().length > 0,
+					);
+				(
+					row ??
+					queue.querySelector<HTMLElement>("[data-issue-filter-toggle]") ??
+					queue.querySelector<HTMLInputElement>('input[aria-label="Filter tasks"]')
+				)?.focus({
 					preventScroll: true,
 				});
 			});
@@ -147,6 +160,8 @@ export function BoardScreen(): JSX.Element {
 		typeof searchParams.owner === "string" ? searchParams.owner : "all",
 	);
 	const query = createMemo(() => (typeof searchParams.q === "string" ? searchParams.q : ""));
+	const issueList = () =>
+		shell.desktop() && searchParams.view !== "owner" && searchParams.view !== "status";
 	// The panel and the header read the tasks through this copy: the board's own read can wait on
 	// the network, and the shell around it must never wait with it.
 	// Undefined until this project's tasks have been read, so the panel never shows a stale count.
@@ -342,6 +357,20 @@ export function BoardScreen(): JSX.Element {
 				</Show>
 			</ShellSlot>
 			<div class="board-content flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
+				<Show when={shell.desktop()}>
+					<IssueToolbar
+						slug={slug()}
+						query={query()}
+						owner={owner()}
+						ownerFilters={ownerFilters()}
+						activityOpen={activityOpen()}
+						view={issueList() ? "list" : view()}
+						onLayout={(next) => setSearchParams({ view: next })}
+						onQuery={(next) => setSearchParams({ q: next || undefined }, { replace: true })}
+						onOwner={(next) => setSearchParams({ owner: next === "all" ? undefined : next })}
+						toggleActivity={() => setActivityOpen((value) => !value)}
+					/>
+				</Show>
 				<header class="delivery-page-title delivery-board-heading">
 					<h1>Board</h1>
 					<Show when={shown()}>
@@ -472,6 +501,8 @@ export function BoardScreen(): JSX.Element {
 				<Loading fallback={<ScreenState kind="loading" title="Loading board tasks" />}>
 					<Errored fallback={(error, reset) => <BoardError error={error()} onRetry={reset} />}>
 						<Board
+							issueList={issueList()}
+							readOnly={shell.desktop() && !canEdit()}
 							view={view()}
 							lane={typeof searchParams.lane === "string" ? searchParams.lane : ""}
 							onLane={(lane) => setSearchParams({ lane }, { replace: true })}
@@ -507,6 +538,8 @@ type Working = { provider: string; name: string; title: string };
 type Waiting = { title: string; body: string; url: string };
 
 function Board(props: {
+	issueList: boolean;
+	readOnly: boolean;
 	view: BoardView;
 	lane: string;
 	onLane: (lane: string) => void;
@@ -522,6 +555,7 @@ function Board(props: {
 	onClearFilters: () => void;
 }): JSX.Element {
 	const workspace = useWorkspace();
+	const shell = useShell();
 	createEffect(workspace.tasks, (tasks) => {
 		untrack(() => props.onTasks(tasks));
 	});
@@ -843,39 +877,74 @@ function Board(props: {
 						title="No tasks match these filters"
 						description="Try a different search or clear your filters."
 						action={
-							<LinkButton tone="accent" onClick={() => props.onClearFilters()}>
-								Clear filters
-							</LinkButton>
+							<>
+								<LinkButton tone="accent" onClick={() => props.onClearFilters()}>
+									Clear filters
+								</LinkButton>
+								{/* No status groups (and no group Add) remain under an empty filter. */}
+								<Show when={shell.desktop() && !props.readOnly}>
+									<Button
+										size="sm"
+										class="ms-3"
+										icon={<PlusIcon />}
+										aria-haspopup="dialog"
+										aria-keyshortcuts="C"
+										onClick={() => workspace.openNewTask()}
+									>
+										New task
+									</Button>
+								</Show>
+							</>
 						}
 					/>
 				}
 			>
 				<Show
-					when={props.view !== "list"}
-					fallback={<TaskList states={states()} tasks={filteredTasks()} filtered={isFiltered()} />}
+					when={!props.issueList}
+					fallback={
+						<IssueQueue states={states()} tasks={filteredTasks()} filtered={isFiltered()} />
+					}
 				>
-					<Show when={props.view === "owner" && ownerLanes().length === 0}>
-						<ScreenState
-							kind="empty"
-							title="No tasks to group yet"
-							description="Add a task to start this board."
-							action={<Button onClick={() => workspace.openNewTask()}>New task</Button>}
+					<Show
+						when={props.view !== "list"}
+						fallback={
+							<TaskList states={states()} tasks={filteredTasks()} filtered={isFiltered()} />
+						}
+					>
+						<Show when={props.view === "owner" && ownerLanes().length === 0}>
+							<ScreenState
+								kind="empty"
+								title="No tasks to group yet"
+								description="Add a task to start this board."
+								action={
+									props.readOnly ? undefined : (
+										<Button onClick={() => workspace.openNewTask()}>New task</Button>
+									)
+								}
+							/>
+						</Show>
+						<StageTabs
+							lanes={phoneLanes()}
+							active={activeLane()}
+							onSelect={selectLane}
+							onAdd={
+								!props.readOnly && props.view === "status"
+									? () => setStatusDialog({ editing: null })
+									: undefined
+							}
+						/>
+						<BoardLanes
+							lanes={lanes()}
+							readOnly={props.readOnly}
+							hideEmptyOnPhone={isFiltered()}
+							onActiveChange={laneInView}
+							onGesture={beginLaneGesture}
+							onAddStatus={props.readOnly ? undefined : () => setStatusDialog({ editing: null })}
+							onRenameStatus={
+								props.readOnly ? undefined : (state) => setStatusDialog({ editing: state })
+							}
 						/>
 					</Show>
-					<StageTabs
-						lanes={phoneLanes()}
-						active={activeLane()}
-						onSelect={selectLane}
-						onAdd={props.view === "status" ? () => setStatusDialog({ editing: null }) : undefined}
-					/>
-					<BoardLanes
-						lanes={lanes()}
-						hideEmptyOnPhone={isFiltered()}
-						onActiveChange={laneInView}
-						onGesture={beginLaneGesture}
-						onAddStatus={() => setStatusDialog({ editing: null })}
-						onRenameStatus={(state) => setStatusDialog({ editing: state })}
-					/>
 				</Show>
 				<Show when={statusDialog()}>
 					{(dialog) => (

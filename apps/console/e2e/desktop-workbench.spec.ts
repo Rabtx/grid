@@ -28,7 +28,7 @@ const card = {
 
 async function workspace(
 	page: Page,
-	role: "owner" | "viewer" = "owner",
+	role: "owner" | "member" | "viewer" = "owner",
 	projects = [{ slug: "demo", name: "Demo", status: "active" }],
 ): Promise<void> {
 	await page.addInitScript(() => {
@@ -86,8 +86,18 @@ test("desktop shows named destinations, keeps the active Board while its project
 	await page.goto("/studio/board/demo?owner=me");
 	const dest = page.getByRole("navigation", { name: "Destinations" }),
 		local = page.getByRole("navigation", { name: "Workspace", exact: true });
-	await expect(dest.getByRole("link", { name: "Board" })).toHaveAttribute("aria-current", "page");
-	await expect(page.getByRole("button", { name: "Switch workspace" })).toContainText("Studio");
+	await expect(dest.getByRole("link", { name: "Issues" })).toHaveAttribute("aria-current", "page");
+	await expect(page.getByRole("button", { name: "Switch workspace: Studio" })).toBeVisible();
+	await expect(local).toHaveCount(0);
+	await page.setViewportSize({ width: 1363, height: 936 });
+	await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" });
+	await test.info().attach("desktop-issues-rail.png", {
+		body: await page.screenshot({ animations: "disabled" }),
+		contentType: "image/png",
+	});
+	const options = page.getByRole("button", { name: "Sidebar options" });
+	await options.press("Enter");
+	await page.getByRole("menuitem", { name: "Show issue views" }).press("Enter");
 	await expect(local.getByRole("link", { name: /Assigned to me/ })).toBeVisible();
 	await local.getByRole("button", { name: "Projects", exact: true }).click();
 	await expect(local.getByRole("link", { name: /Prepare the team review/ })).toBeVisible();
@@ -120,7 +130,11 @@ test("workspace search/collapse and keyboard close do not lose the selected proj
 	await expect(page.getByRole("navigation", { name: "Workspace", exact: true })).toHaveCount(0);
 	await page.reload();
 	await page.getByRole("button", { name: "Show panel" }).click();
-	await expect(page.getByRole("navigation", { name: "Workspace", exact: true })).toBeVisible();
+	const local = page.getByRole("navigation", { name: "Workspace", exact: true });
+	await expect(local).toHaveCount(0);
+	await page.getByRole("button", { name: "Sidebar options" }).click();
+	await page.getByRole("menuitem", { name: "Show issue views" }).click();
+	await expect(local).toBeVisible();
 	await expect(page).toHaveURL(uri);
 });
 
@@ -300,7 +314,7 @@ test("a favorite pinned on mobile is visible in the same desktop workspace witho
 		"href",
 		"/studio/notes/demo",
 	);
-	await expect(dest.getByRole("link", { name: "Notes", exact: true })).toHaveAttribute(
+	await expect(dest.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute(
 		"href",
 		"/studio/notes/demo",
 	);
@@ -333,11 +347,13 @@ test("desktop location is navigation, not a second primary title; Board keeps it
 	await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
 	await page
 		.getByRole("navigation", { name: "Destinations" })
-		.getByRole("link", { name: "Board", exact: true })
+		.getByRole("link", { name: "Issues", exact: true })
 		.click();
 	await expect(page.getByRole("button", { name: "Show another project" })).toContainText("Demo");
 	await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-	await expect(page.getByRole("heading", { level: 1, name: /^Board(?:: Demo)?$/ })).toBeAttached();
+	await expect(
+		page.getByRole("heading", { level: 1, name: /^(Board|Issues)(?:: Demo)?$/ }),
+	).toBeAttached();
 });
 
 test("empty workspace names the intended tool; members can open a real add dialog and viewers are not offered it", async ({
@@ -400,7 +416,7 @@ test("one unavailable search source leaves working results intact and retries th
 	);
 	await page.goto("/studio/board/demo?owner=me");
 	const trigger = page
-		.getByRole("complementary")
+		.getByRole("navigation", { name: "Primary navigation", exact: true })
 		.getByRole("button", { name: "Search", exact: true });
 	await trigger.click();
 	const dialog = page.getByRole("dialog", { name: "Search" });
@@ -421,16 +437,66 @@ test("one unavailable search source leaves working results intact and retries th
 
 test("a compact laptop still exposes navigation, active project and real task action without horizontal page scrolling", async ({
 	page,
-}) => {
+}, testInfo) => {
 	await page.setViewportSize({ width: 1024, height: 720 });
-	await workspace(page);
+	await workspace(page, "member");
+	const title = "Create from an empty Issues filter";
+	const records = [card];
+	const writes: unknown[] = [];
+	await page.route("**/api/v1/workspaces/studio/projects/demo/tasks", (route) => {
+		const request = route.request();
+		if (request.method() === "GET")
+			return route.fulfill({ json: { success: true, statusCode: 200, data: records } });
+		if (request.method() !== "POST") return route.fallback();
+		const body = request.postDataJSON();
+		writes.push(body);
+		const added = { ...card, number: 2, key: "TASK-2", title: body.title, status: body.status };
+		records.push(added);
+		return route.fulfill({ json: { success: true, statusCode: 201, data: added } });
+	});
+
 	await page.goto("/studio/board/demo?owner=me");
 	await expect(page.getByRole("button", { name: "Show another project" })).toContainText("Demo");
-	await expect(page.getByRole("button", { name: /New task/ })).toBeInViewport();
+	await expect(page.getByText("No tasks match these filters")).toBeVisible();
+	const create = page.getByRole("button", { name: "New task", exact: true });
+	await expect(create).toBeInViewport();
 	await expect(page.getByRole("button", { name: "Hide panel" })).toBeInViewport();
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
 		true,
 	);
+	await page.screenshot({ path: testInfo.outputPath("compact-filtered-issues-create.png") });
+
+	await create.click();
+	const dialog = page.getByRole("dialog", { name: "New task in Demo", exact: true });
+	await dialog.getByRole("textbox", { name: "Task title" }).fill(title);
+	await dialog.getByRole("button", { name: "Add task", exact: true }).click();
+	await expect(dialog).toBeHidden();
+	expect(writes).toEqual([
+		{ title, status: "backlog", description: null, ownerKind: null, ownerName: null },
+	]);
+	await expect(page).toHaveURL(/\/studio\/board\/demo\?owner=me$/);
+	await expect(page.getByText("No tasks match these filters")).toBeVisible();
+	await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+	await expect(page.getByRole("link", { name: `TASK-2 ${title}`, exact: true })).toBeVisible();
+	await expect(
+		page.getByRole("button", { name: "Add a task to Backlog", exact: true }),
+	).toBeInViewport();
+	await expect(create).toHaveCount(0);
+});
+
+test("a compact laptop viewer can clear an empty Issues filter but cannot open task creation", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1024, height: 720 });
+	await workspace(page, "viewer");
+	await page.goto("/studio/board/demo?owner=me");
+	await expect(page.getByText("No tasks match these filters")).toBeVisible();
+	await expect(page.getByRole("button", { name: "New task", exact: true })).toHaveCount(0);
+	await page.keyboard.press("c");
+	await expect(page.getByRole("dialog", { name: /New task/ })).toHaveCount(0);
+	await page.getByRole("button", { name: "Clear filters", exact: true }).click();
+	await expect(page.getByRole("link", { name: /TASK-1 Restore field focus/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: /Add a task to/ })).toHaveCount(0);
 });
 
 for (const width of [390, 1280]) {
@@ -540,7 +606,7 @@ test("one desktop location and a keyboard-stable panel toggle keep the filtered 
 	const header = page.locator("[data-desk-header]"),
 		path = header.getByRole("navigation", { name: "Breadcrumb" });
 	await expect(path.getByRole("button", { name: "Show another project" })).toContainText("Demo");
-	await expect(path.locator("[aria-current=page]")).toHaveText("Board");
+	await expect(path.locator("[aria-current=page]")).toHaveText("Issues");
 	const query = page.getByRole("searchbox", { name: /Search tasks|Filter tasks/ }).first();
 	await expect(query).toHaveValue("focus");
 	for (const width of [1024, 1440]) {
@@ -554,7 +620,7 @@ test("one desktop location and a keyboard-stable panel toggle keep the filtered 
 		await expand.press("Enter");
 		await expect(collapse).toBeFocused();
 		await expect(
-			page.getByRole("navigation", { name: "Destinations" }).getByRole("link", { name: "Board" }),
+			page.getByRole("navigation", { name: "Destinations" }).getByRole("link", { name: "Issues" }),
 		).toHaveAttribute("aria-current", "page");
 		await expect(page).toHaveURL(/\/studio\/board\/demo\?q=focus$/);
 	}
@@ -629,7 +695,7 @@ test("desktop search clears in place without changing project; desktop directory
 	await workspace(page);
 	await page.goto("/studio/board/demo");
 	const trigger = page
-		.getByRole("complementary")
+		.getByRole("navigation", { name: "Primary navigation", exact: true })
 		.getByRole("button", { name: "Search", exact: true });
 	await trigger.click();
 	const dialog = page.getByRole("dialog", { name: "Search" }),

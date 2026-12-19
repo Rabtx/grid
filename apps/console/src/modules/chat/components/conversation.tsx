@@ -20,6 +20,7 @@ import { linkFor } from "@/lib/runner-link";
 import { quietReconnects } from "@/lib/quiet-reconnects";
 import { runnerStartedAt } from "@/lib/runner-health";
 import { useAuth } from "@/modules/auth";
+import { useWorkspaces } from "@/modules/workspaces";
 import { placementsStore } from "@/modules/environments/stores/placements";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
 import { NewThreadButton, ShellSlot, useShell } from "@/modules/shell";
@@ -102,6 +103,7 @@ import { Composer } from "./composer";
 import { DeskChangedFiles } from "./desk-thread";
 import { CrewSettingsDialog } from "./crew-settings";
 import { ThreadSetting } from "./thread-setting";
+import { ThreadAttempt } from "./thread-attempt";
 import { GitControl } from "./git-control";
 import { ModelPicker, ModePicker } from "./pickers";
 import { ThreadDetails, ThreadDetailsButton, type ThreadDetailsData } from "./thread-details";
@@ -154,6 +156,7 @@ export function Conversation(props: {
 	let inspectorToggle: HTMLButtonElement | undefined;
 	let frame: HTMLDivElement | undefined;
 	const auth = useAuth();
+	const workspaces = useWorkspaces();
 	const shell = useShell();
 	const workspace = useWorkspace();
 	const [transcript, setTranscript] = createSignal<Transcript>(emptyTranscript());
@@ -970,6 +973,7 @@ export function Conversation(props: {
 			agentId: current.provider,
 			agentName: provider()?.name ?? current.provider,
 			model: modelName(),
+			profile: shell.desktop() && !embedded ? current.role?.name : undefined,
 			you: auth.user()?.username ?? "You",
 		};
 	};
@@ -1060,8 +1064,24 @@ export function Conversation(props: {
 		};
 	};
 
+	const started = () => {
+		const iso = session()?.createdAt;
+		if (!iso) return null;
+		const then = new Date(iso);
+		if (Number.isNaN(then.valueOf())) return null;
+		const sameDay = then.toDateString() === new Date().toDateString();
+		const time = then.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+		const day = sameDay
+			? "Today"
+			: then.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+		return { iso, label: day + " " + time };
+	};
 	const threadColumn = (): JSX.Element => (
-		<div data-thread-document class="flex min-h-0 min-w-0 flex-1 flex-col">
+		<div
+			data-thread-document
+			data-grid2-project-thread={embedded ? undefined : ""}
+			class="flex min-h-0 min-w-0 flex-1 flex-col"
+		>
 			<Show when={!embedded && subtitle()}>
 				<ShellSlot name="subtitle">{subtitle()}</ShellSlot>
 			</Show>
@@ -1110,6 +1130,13 @@ export function Conversation(props: {
 										</Show>
 									</div>
 									<ThreadHeader title={current().title} status={status()} />
+									<Show when={shell.desktop() && started()}>
+										{(value) => (
+											<time class="grid2-thread-started" datetime={value().iso}>
+												{value().label}
+											</time>
+										)}
+									</Show>
 								</div>
 							)}
 						</Show>
@@ -1152,6 +1179,17 @@ export function Conversation(props: {
 									: undefined;
 							}}
 						/>
+						<Show when={!embedded && shell.desktop() && session()?.project} keyed>
+							{(project) => (
+								<ThreadAttempt
+									token={auth.token()}
+									scope={props.scope}
+									workspaceId={workspaces.current()?.id ?? null}
+									project={project}
+									sessionId={props.id}
+								/>
+							)}
+						</Show>
 					</div>
 				</div>
 				<TimelineMinimap scroller={() => scroller} />
@@ -1262,6 +1300,7 @@ export function Conversation(props: {
 					</Show>
 					<Composer
 						phone={!shell.desktop()}
+						desktopReply={shell.desktop() && !embedded}
 						draftKey={`thread:${props.id}`}
 						project={session()?.project}
 						placeholder={
@@ -1269,7 +1308,9 @@ export function Conversation(props: {
 								? shell.desktop()
 									? `Queue a follow-up · ${shortcutKeys("Mod Enter").join(" ")} steers`
 									: "Queue a follow-up…"
-								: "Send a follow-up…"
+								: shell.desktop() && !embedded
+									? "Reply…"
+									: "Send a follow-up…"
 						}
 						running={running()}
 						steerRestarts={provider()?.capabilities?.steer !== "native"}

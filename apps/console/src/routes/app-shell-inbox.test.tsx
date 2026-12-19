@@ -126,7 +126,7 @@ describe("the shell's inbox", () => {
 		);
 		// The expanded sidebar has a named Inbox destination even at zero unread.
 		const entry = container.querySelector<HTMLAnchorElement>(
-			'nav[aria-label="Destinations"] a[href$="/inbox"]',
+			'nav[aria-label="Primary navigation"] a[href$="/inbox"]',
 		);
 		expect(entry?.getAttribute("aria-label")).toBe("Inbox");
 	});
@@ -135,12 +135,13 @@ describe("the shell's inbox", () => {
 		unrelatedUnread = 1;
 		mountAt("/chat/grid/s1", ROUTES);
 		await settle();
-		const entry = container.querySelector('nav[aria-label="Destinations"] a[href$="/inbox"]');
+		const entry = container.querySelector('nav[aria-label="Primary navigation"] a[href$="/inbox"]');
 		expect(calls.find((call) => call.path.endsWith("/inbox/read"))?.body).toBe(
 			JSON.stringify({ path: "/chat/grid/s1" }),
 		);
 		expect(entry?.getAttribute("aria-label")).toBe("Inbox, 1 unread");
-		expect(entry?.textContent).toContain("1");
+		expect(entry?.querySelector(".grid2-rail-badge")).not.toBeNull();
+		expect(entry?.getAttribute("title")).toBe("Inbox, 1 unread");
 	});
 
 	it("marks a project's pull requests read when they are opened", async () => {

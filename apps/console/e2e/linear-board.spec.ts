@@ -5,7 +5,7 @@ import type { Task } from "../src/modules/projects/types/project.types";
 test.use({ colorScheme: "dark", viewport: { width: 1440, height: 900 } });
 
 /** Test the built Board using a deterministic project, without a live task or runner write. */
-async function seed(page: Page) {
+async function seed(page: Page, role = "owner") {
 	const at = "2026-12-12T12:00:00.000Z";
 	const project = "release";
 	const tasks: Task[] = [
@@ -54,9 +54,7 @@ async function seed(page: Page) {
 			accessToken: "fixture",
 			accessTokenExpiresAt: "2030-12-18T00:00:00Z",
 		},
-		"/api/v1/workspaces": [
-			{ id: "studio", slug: "studio", name: "Studio", role: "owner", isDefault: true },
-		],
+		"/api/v1/workspaces": [{ id: "studio", slug: "studio", name: "Studio", role, isDefault: true }],
 		"/api/v1/workspaces/studio/projects": [
 			{
 				slug: project,
@@ -131,17 +129,23 @@ test("the filtered desktop queue stays interactive while inspecting and editing 
 	page.on("pageerror", (e) => errors.push(e.message));
 	await page.goto("/studio/board/release");
 	const queue = page.locator(".board-work-queue");
-	const layout = queue.getByRole("group", { name: "Task layout" });
-	const activity = queue.getByRole("button", { name: "Project activity" });
+	const layout = queue.getByRole("button", { name: "Issue display" });
+	const activity = queue.getByRole("button", { name: "Project activity", exact: true });
 	await expect(queue.getByRole("link", { name: /TASK-1 Preserve/ })).toBeVisible();
 	await page.screenshot({ path: testInfo.outputPath("desktop-board.png") });
 	await activity.click();
 	await expect(queue.getByText("No agent working")).toBeVisible();
 	await activity.click();
 	await expect(queue.getByText("No agent working")).toBeHidden();
-	await layout.getByRole("button", { name: "By owner" }).click();
+	await layout.click();
+	await page
+		.locator("[popover]:popover-open")
+		.getByRole("menuitem", { name: "By owner", exact: true })
+		.click();
 	await expect(page).toHaveURL(/view=owner/);
-	await layout.getByRole("button", { name: "List" }).click();
+	await layout.click();
+	await page.locator("[popover]:popover-open").getByRole("menuitem", { name: /^List/ }).click();
+	await queue.getByRole("button", { name: "Filter issues" }).click();
 	await queue.getByRole("button", { name: "Filter by owner", exact: true }).click();
 	const picker = page.locator("[popover]:popover-open");
 	await picker.getByRole("button", { name: "Assigned to me", exact: true }).click();
@@ -237,7 +241,7 @@ test("desktop create leads with the task and saves the chosen status and named o
 	const { tasks, writes } = await seed(page);
 	await page.goto("/studio/board/release");
 	await expect(page.getByRole("link", { name: /TASK-1 Preserve/ })).toBeVisible();
-	await page.getByRole("button", { name: "New task", exact: true }).click();
+	await page.getByRole("button", { name: "Add a task to Todo", exact: true }).click();
 	const dialog = page.getByRole("dialog", { name: "New task in Release engineering" });
 	await dialog.getByRole("textbox", { name: "Task title" }).fill("Verify release handoff");
 	await dialog
@@ -285,9 +289,12 @@ test("the explicit Board shortcut restores this project's same filter, owner, la
 		/TASK-2: Show review status[\s\S]*Review this release\./,
 	);
 	const nav = page.getByRole("navigation", { name: "Destinations", exact: true });
-	await nav.getByRole("link", { name: "Inbox", exact: true }).click();
+	await page
+		.getByRole("navigation", { name: "Primary navigation", exact: true })
+		.getByRole("link", { name: /^Inbox(?:,|$)/ })
+		.click();
 	await expect(page).toHaveURL(/\/studio\/inbox/);
-	await nav.getByRole("link", { name: "Board", exact: true }).click();
+	await nav.getByRole("link", { name: "Issues", exact: true }).click();
 	await expect(filter).toHaveValue("release");
 	expect(new URL(page.url()).pathname).toBe("/studio/board/release");
 	expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(lens);
@@ -296,4 +303,191 @@ test("the explicit Board shortcut restores this project's same filter, owner, la
 	await expect(target).toBeVisible();
 	await expect(page.getByRole("link", { name: /TASK-1 Preserve/ })).toBeHidden();
 	expect(writes).toEqual([]);
+});
+
+// Existing bookmarks, Team idea links and runner references use a per-project task number.
+// A new Issues view must not resolve these links against the last-open project.
+test("copied Board links keep their original project even when two projects share a task number", async ({
+	page,
+}) => {
+	const { tasks } = await seed(page);
+	const taskMutations: string[] = [];
+	page.on("request", (request) => {
+		const path = new URL(request.url()).pathname;
+		if (
+			!["GET", "HEAD"].includes(request.method()) &&
+			/^\/api\/v1\/workspaces\/studio\/projects\/(?:release|client)\/tasks(?:\/\d+)?$/.test(path)
+		)
+			taskMutations.push(`${request.method()} ${path}`);
+	});
+	const original = tasks[1]!;
+	const sibling = {
+		...original,
+		project: "client",
+		title: "Inspect the other project's release candidate",
+	};
+	const scope = "/api/v1/workspaces/studio/projects";
+	const project = (slug: string) => ({
+		slug,
+		name: slug,
+		status: "active",
+		createdAt: original.createdAt,
+		updatedAt: original.updatedAt,
+	});
+	const reply = (data: unknown) => ({ json: { success: true, statusCode: 200, data } });
+	await page.route(`**${scope}`, (route) =>
+		route.fulfill(reply([project("release"), project("client")])),
+	);
+	await page.route(`**${scope}/client/tasks`, (route) => route.fulfill(reply([sibling])));
+	const title = page.getByRole("dialog").getByRole("textbox", { name: /(?:task|issue) title/i });
+	const first = "/studio/board/release/tasks/2?view=list&owner=me&q=release";
+	const second = "/studio/board/client/tasks/2?view=owner&lane=ready";
+	await page.goto(first);
+	await expect(title).toHaveValue(original.title);
+	await page.goto(second);
+	await expect(title).toHaveValue(sibling.title);
+	await page.reload();
+	await expect(title).toHaveValue(sibling.title);
+	expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(second);
+	await page.goBack();
+	await expect(title).toHaveValue(original.title);
+	expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(first);
+	expect(taskMutations).toEqual([]);
+});
+
+test("a desktop viewer can read an old issue but is not offered mutation controls", async ({
+	page,
+}, info) => {
+	const { writes } = await seed(page, "viewer");
+	await page.goto("/studio/board/release/tasks/2?view=list&owner=me&lane=ready&q=release");
+	const panel = page.getByRole("dialog", { name: "Task 2" });
+	await expect(
+		panel.getByRole("heading", { name: "Show review status in the release queue" }),
+	).toBeVisible();
+	await expect(panel.getByRole("textbox", { name: "Task title" })).toHaveCount(0);
+	await expect(panel.getByRole("button", { name: "Status", exact: true })).toHaveCount(0);
+	await panel.getByRole("button", { name: "Close task" }).click();
+	await expect(page.getByRole("button", { name: /Add a task to/ })).toHaveCount(0);
+	await page.getByRole("button", { name: "Issue display" }).click();
+	await page.getByRole("menuitem", { name: "By owner", exact: true }).click();
+	await expect(page).toHaveURL(/view=owner/);
+	await expect(page.getByRole("link", { name: /TASK-2 Show review status/ })).toBeVisible();
+	await expect(page.getByRole("button", { name: /Add a task to|Actions for TASK/ })).toHaveCount(0);
+	await page.keyboard.press("c");
+	await expect(page.getByRole("dialog", { name: /New task/ })).not.toBeVisible();
+	expect(writes).toEqual([]);
+	await page.screenshot({ path: info.outputPath("issues-viewer.png") });
+});
+
+test("workspace search previews the actual issue and exact requirement revision, then opens its old address", async ({
+	page,
+}, info) => {
+	const { tasks, writes } = await seed(page);
+	const issue = tasks[1];
+	const reference = {
+		workspaceId: "studio",
+		projectId: "release-id",
+		requirementId: "req-immutable",
+		sourceKind: "document",
+		sourceId: "note-real",
+		key: "UPL-4",
+		revision: 3,
+		isLatest: true,
+		sourceMatches: true,
+		title: "Reviewed scope",
+		decision: {
+			outcome: "approved",
+			actorId: "maya",
+			actorName: "Maya",
+			authority: "owner",
+			policyVersion: "2",
+			at: "2026-12-12T12:00:00.000Z",
+		},
+		linkedIssues: [{ number: issue.number, key: issue.key }],
+	};
+	const api = (data: unknown) => ({ json: { success: true, statusCode: 200, data } });
+	await page.route(/\/api\/v1\/workspaces\/studio\/search\?/, (r) =>
+		r.fulfill(
+			api({
+				tasks: [issue, tasks[2]].map((it) => ({
+					project: "release",
+					projectName: "Release engineering",
+					number: it.number,
+					title: it.title,
+					status: it.status,
+					passage: it.description,
+				})),
+				notes: [],
+			}),
+		),
+	);
+	await page.route(/\/runner\/search\?/, (r) => r.fulfill(api({ threads: [], files: [] })));
+	await page.route(/\/projects\/release\/requirement-revisions$/, (r) =>
+		r.fulfill(api([reference])),
+	);
+	const requestTasks: string[] = [];
+	await page.route(/\/teammates\/attempt-facts\?/, (r) => {
+		const number = new URL(r.request().url()).searchParams.get("task");
+		requestTasks.push(number ?? "");
+		return r.fulfill(
+			api({
+				project: "release",
+				currentRequiredChecks: [],
+				hasMore: false,
+				attempts:
+					number === "2"
+						? [
+								{
+									kind: "legacy",
+									workspaceId: "studio",
+									project: "release",
+									taskNumber: 2,
+									taskKey: issue.key,
+									taskTitle: issue.title,
+									teammateId: "Ada",
+									attemptId: "run-fixed",
+									fromRun: null,
+									createdAt: issue.createdAt,
+									endedAt: null,
+									runState: "review",
+									submittedForReview: true,
+									checks: "not-recorded",
+									decision: "not-recorded",
+									checkpoint: { head: "ab1234cdef99", pull: 42 },
+								},
+							]
+						: [],
+			}),
+		);
+	});
+	const errors: string[] = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await page.goto("/studio/board/release");
+	await expect(page.getByRole("heading", { name: "Issues", exact: true })).toBeAttached();
+	await page.keyboard.press("Control+k");
+	const palette = page.getByRole("dialog", { name: "Search", exact: true });
+	await expect(palette).toBeVisible();
+	await palette.getByRole("searchbox").fill("release");
+	await palette.getByRole("button", { name: /Show review status in the release queue/ }).click();
+	const detail = palette.getByRole("region", { name: "Issue preview" });
+	await expect(detail.getByRole("heading", { name: issue.title })).toBeVisible();
+	await expect(detail.getByRole("link", { name: "Reviewed scope · v3" })).toHaveAttribute(
+		"href",
+		"/studio/notes/release/note-real?revision=3",
+	);
+	await expect(detail.getByText("Approved", { exact: true })).toBeVisible();
+	await expect(detail.getByText(/Recorded PR #42 head ab1234cdef99/)).toBeVisible();
+	await expect(detail.getByText("Submitted for review; no acceptance recorded")).toBeVisible();
+	await page.screenshot({ path: info.outputPath("workspace-search-issue-detail.png") });
+	await palette.getByRole("button", { name: /Open release evidence from the inspector/ }).click();
+	await expect(detail.getByRole("heading", { name: tasks[2].title })).toBeVisible();
+	await expect(detail.getByText("No linked requirement")).toBeVisible();
+	await expect(detail.getByText(/Recorded PR #42/)).not.toBeVisible();
+	expect(requestTasks).toContain("2");
+	expect(requestTasks).toContain("3");
+	await palette.getByRole("link", { name: "Go to issue" }).click();
+	await expect(page).toHaveURL(/\/studio\/board\/release\/tasks\/3$/);
+	await expect(page.getByRole("dialog", { name: "Task 3", exact: true })).toBeVisible();
+	expect(writes).toEqual([]);
+	expect(errors).toEqual([]);
 });

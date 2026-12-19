@@ -193,6 +193,9 @@ test("a phone can correct a search, create and assign a task, and move it withou
 	await page.screenshot({ path: testInfo.outputPath("phone-board.png") });
 	await expect(page).toHaveURL(/lane=review/);
 	await page.setViewportSize({ width: 1280, height: 840 });
+	const issueFilter = page.getByRole("button", { name: "Filter issues" });
+	await expect(issueFilter).toBeVisible();
+	if ((await issueFilter.getAttribute("aria-expanded")) === "false") await issueFilter.click();
 	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeVisible();
 	await page.setViewportSize({ width: 390, height: 806 });
 	await expect(stages.getByRole("button", { name: /In review/ })).toHaveAttribute(
@@ -238,6 +241,8 @@ test("a phone can correct a search, create and assign a task, and move it withou
 		);
 	}
 	await expect(options).toBeHidden();
+	await expect(issueFilter).toBeVisible();
+	if ((await issueFilter.getAttribute("aria-expanded")) === "false") await issueFilter.click();
 	await expect(page.getByRole("searchbox", { name: "Filter tasks" })).toBeVisible();
 	expect(errors).toEqual([]);
 });

@@ -14,3 +14,5 @@ export * from "./users.schema";
 export * from "./webauthn-challenges.schema";
 export * from "./workspaces.schema";
 export * from "./threads.schema";
+
+export * from "./requirements.schema";

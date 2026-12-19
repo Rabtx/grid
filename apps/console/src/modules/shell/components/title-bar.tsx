@@ -8,6 +8,7 @@ import {
 	EditIcon,
 	IconButton,
 	JOINED_BUTTON,
+	notify,
 	Row,
 	SidebarIcon,
 	Text,
@@ -15,9 +16,11 @@ import {
 import { workspaceHref } from "@/lib/active-workspace";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
+import { PROJECT_HOME_MATCH } from "@/modules/projects/lib/project-home";
 
 import { useShell } from "../context/shell-context";
 
+import { Grid2Glyph } from "./grid2-glyph";
 import { PhoneSymbol } from "./phone-symbols";
 import { PROJECT_PAGE, ProjectSwitcher } from "./project-switcher";
 import { sectionTitle } from "./sidebar";
@@ -118,19 +121,55 @@ export function NewThreadButton(props: { joined?: boolean }): JSX.Element {
 	);
 }
 
+async function copyProjectViewLink(): Promise<void> {
+	try {
+		await navigator.clipboard.writeText(window.location.href);
+		notify({ title: "Link copied" });
+	} catch {
+		notify({
+			title: "Could not copy link",
+			description: "Copy the URL from your browser instead.",
+		});
+	}
+}
+
 /** One location stays visible while a document's view tabs, its actions and the project rail change. */
 export function TitleBar(): JSX.Element {
 	const shell = useShell(),
 		workspace = useWorkspace(),
 		location = useLocation();
-	const section = () => sectionTitle(location.pathname),
+	const projectRecord = () => PROJECT_HOME_MATCH.test(location.pathname);
+	const blueprint = () =>
+		/^\/home\/blueprints\/([^/]+)(?:\/(graph|pulse))?$/.exec(location.pathname);
+	const section = () =>
+			blueprint()
+				? blueprint()?.[2] === "pulse"
+					? "Pulse"
+					: "Blueprints"
+				: projectRecord()
+					? "Projects"
+					: location.pathname.startsWith("/notes")
+						? "Documents"
+						: location.pathname.startsWith("/board")
+							? "Issues"
+							: sectionTitle(location.pathname),
 		projectPage = () => PROJECT_PAGE.test(location.pathname),
 		threadPage = () => /^\/chat\/[^/]+/.test(location.pathname),
-		hasProject = () => projectPage() || threadPage();
+		hasProject = () => projectPage() || threadPage() || blueprint()?.[2] === "pulse";
 	// Files supplies its own project/folder path until a document tab is open.
 	const showProject = () =>
 		hasProject() && !(location.pathname.startsWith("/files/") && shell.crumb());
-	const projectName = () => workspace.currentProject()?.name;
+	const projectName = () => {
+		const encoded =
+			blueprint()?.[1] ?? (projectRecord() ? location.pathname.split("/").at(-1) : null);
+		if (!encoded) return workspace.currentProject()?.name;
+		try {
+			const slug = decodeURIComponent(encoded);
+			return workspace.projects().find((project) => project.slug === slug)?.name;
+		} catch {
+			return undefined;
+		}
+	};
 	return (
 		<header data-desk-header class="desk-header">
 			<h1 class="desk-fallback-title sr-only">
@@ -138,57 +177,95 @@ export function TitleBar(): JSX.Element {
 				{hasProject() && projectName() ? `: ${projectName()}` : ""}
 			</h1>
 			<div class="desk-location-row">
-				<IconButton
-					label={shell.collapsed() ? "Show panel" : "Hide panel"}
-					variant="bare"
-					size="sm"
-					aria-expanded={shell.collapsed() ? "false" : "true"}
-					onClick={shell.toggleCollapsed}
-				>
-					<SidebarIcon />
-				</IconButton>
-				<span class="desk-location-rule" aria-hidden="true" />
+				<Show when={!projectRecord() || shell.collapsed()}>
+					<IconButton
+						label={shell.collapsed() ? "Show panel" : "Hide panel"}
+						variant="bare"
+						size="sm"
+						aria-expanded={shell.collapsed() ? "false" : "true"}
+						onClick={shell.toggleCollapsed}
+					>
+						<SidebarIcon />
+					</IconButton>
+				</Show>
 				<nav class="desk-path" aria-label="Breadcrumb">
-					<Show when={showProject()}>
-						<Loading fallback={<span class="desk-path-project">Project</span>}>
-							<Show
-								when={projectPage()}
-								fallback={<span class="desk-path-project">{projectName() ?? "Project"}</span>}
-							>
-								<ProjectSwitcher />
-							</Show>
-						</Loading>
-						<span class="desk-path-slash" aria-hidden="true">
-							/
+					<Show when={projectRecord()}>
+						<a
+							href={workspaceHref("/home")}
+							aria-label="Workspace Home"
+							title="Workspace Home"
+							class="focus-ring"
+						>
+							<Grid2Glyph name="team" />
+						</a>
+						<span aria-hidden="true" class="desk-path-slash">
+							›
 						</span>
+						<Grid2Glyph name="project-title" />
+						<Loading fallback={<span class="desk-path-leaf">Project</span>}>
+							<span aria-current="page" class="desk-path-leaf">
+								{projectName() ?? "Project"}
+							</span>
+						</Loading>
 					</Show>
-					<span class="desk-path-section" aria-current={shell.crumb() ? undefined : "page"}>
-						{section()}
-					</span>
-					<Show when={shell.crumb()} keyed>
-						{(crumb) => (
-							<>
-								<span class="desk-path-slash" aria-hidden="true">
-									/
-								</span>
-								<span class="desk-path-leaf" aria-current="page">
-									{crumb()}
-								</span>
-							</>
-						)}
-					</Show>
-					<Show when={location.pathname.startsWith("/board/") && !shell.crumb() && !shell.tabs()}>
-						<Errored fallback={() => null}>
-							<Loading fallback={null}>
-								<Show when={workspace.activeSlug()}>
-									<span class="desk-path-count">
-										{workspace.tasks().length} task{workspace.tasks().length === 1 ? "" : "s"}
-									</span>
+					<Show when={!projectRecord()}>
+						<Show when={showProject()}>
+							<Loading fallback={<span class="desk-path-project">Project</span>}>
+								<Show
+									when={projectPage()}
+									fallback={<span class="desk-path-project">{projectName() ?? "Project"}</span>}
+								>
+									<ProjectSwitcher />
 								</Show>
 							</Loading>
-						</Errored>
+							<span class="desk-path-slash" aria-hidden="true">
+								/
+							</span>
+						</Show>
+						<span class="desk-path-section" aria-current={shell.crumb() ? undefined : "page"}>
+							{section()}
+						</span>
+						<Show when={shell.sectionActions()} keyed>
+							{(actions) => actions()}
+						</Show>
+						<Show when={shell.crumb()} keyed>
+							{(crumb) => (
+								<>
+									<span class="desk-path-slash" aria-hidden="true">
+										/
+									</span>
+									<span class="desk-path-leaf" aria-current="page">
+										{crumb()}
+									</span>
+								</>
+							)}
+						</Show>
+						<Show when={location.pathname.startsWith("/board/") && !shell.crumb() && !shell.tabs()}>
+							<Errored fallback={() => null}>
+								<Loading fallback={null}>
+									<Show when={workspace.activeSlug()}>
+										<span class="desk-path-count">
+											{workspace.tasks().length} task{workspace.tasks().length === 1 ? "" : "s"}
+										</span>
+									</Show>
+								</Loading>
+							</Errored>
+						</Show>
 					</Show>
 				</nav>
+				<Show when={projectRecord()}>
+					<div class="grid2-overview-copy">
+						<button
+							type="button"
+							class="grid2-icon focus-ring"
+							aria-label="Copy project view link"
+							title="Copy project view link"
+							onClick={() => void copyProjectViewLink()}
+						>
+							<Grid2Glyph name="share-link" />
+						</button>
+					</div>
+				</Show>
 				<Show when={!shell.tabs() && shell.actions()} keyed>
 					{(actions) => <div class="desk-location-actions">{actions()}</div>}
 				</Show>

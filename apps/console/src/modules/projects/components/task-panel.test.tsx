@@ -1,3 +1,4 @@
+import { WorkspacesProvider } from "@/modules/workspaces";
 import { createRouter, memoryHistory } from "@solidjs/router";
 import { render } from "@solidjs/web";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -97,6 +98,8 @@ describe("TaskPanel", () => {
 					url,
 					body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
 				});
+				if (url.endsWith("/workspaces"))
+					return json([{ id: "w", slug: "alpha", name: "Alpha", role: "member", isDefault: true }]);
 				if (url.endsWith("/auth/refresh")) {
 					return json({
 						accessToken: "token",
@@ -140,12 +143,14 @@ describe("TaskPanel", () => {
 				<AuthProvider>
 					<Router>
 						{(route) => (
-							<WorkspaceProvider>
-								<ShellProvider>
-									{route.children}
-									<TaskPanel />
-								</ShellProvider>
-							</WorkspaceProvider>
+							<WorkspacesProvider>
+								<WorkspaceProvider>
+									<ShellProvider>
+										{route.children}
+										<TaskPanel />
+									</ShellProvider>
+								</WorkspaceProvider>
+							</WorkspacesProvider>
 						)}
 					</Router>
 				</AuthProvider>

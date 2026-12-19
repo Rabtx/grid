@@ -505,14 +505,42 @@ test.describe("Desktop project resources", () => {
 		await notes.click();
 		await expect(page).toHaveURL(/notes\/demo$/);
 		await expect(pinnedNote).toBeVisible();
-		await expect(notes).toHaveAttribute("aria-current", "page");
+		const resources = page.getByRole("button", { name: "Project resources", exact: true });
+		await resources.focus();
+		await page.keyboard.press("Enter");
+		await expect(nav.getByRole("link", { name: "Documents", exact: true })).toHaveAttribute(
+			"aria-current",
+			"page",
+		);
+		await page.keyboard.press("Escape");
+		await expect(nav).toBeHidden();
+		await expect(resources).toBeFocused();
+		await resources.click();
 		await memory.click();
 		await expect(page).toHaveURL(/memory\/demo$/);
 		await expect(page.getByRole("heading", { name: "Memory", exact: true })).toBeVisible();
 		await page.goBack();
 		await expect(pinnedNote).toBeVisible();
+		await page.goBack();
+		await expect(page).toHaveURL(/files\/demo\?dir=design$/);
+		await expect(page.getByRole("searchbox", { name: "Filter files in design" })).toBeVisible();
+		await notes.click();
+		await pinnedNote.click();
+		await expect(page).toHaveURL(/notes\/demo\/release$/);
+		await page.getByRole("button", { name: "Document actions", exact: true }).click();
+		await expect(memory).toHaveAttribute("href", "/studio/memory/demo");
+		await memory.click();
+		await expect(page).toHaveURL(/memory\/demo$/);
+		await page.goBack();
+		await expect(page).toHaveURL(/notes\/demo\/release$/);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await expect(nav).toBeHidden();
+		await expect(page.getByRole("button", { name: "Project resources", exact: true })).toHaveCount(
+			0,
+		);
+		await expect(page.getByText("Verify the build.", { exact: true })).toBeVisible();
+		await page.goBack();
+		await expect(pinnedNote).toBeVisible();
 		await pinnedNote.click();
 		await expect(page).toHaveURL(/notes\/demo\/release$/);
 		await expect(page.getByText("Verify the build.", { exact: true })).toBeVisible();

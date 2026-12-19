@@ -30,13 +30,16 @@ export function SearchField(props: {
 	onClear?: () => void;
 	inputRef?: (el: HTMLInputElement) => void;
 	label: string;
+	leadingIcon?: JSX.Element;
+	clearGlyph?: JSX.Element;
+	hideKeyHint?: boolean;
 }): JSX.Element {
 	return (
 		<div
 			data-command-query
 			class="flex h-13 shrink-0 items-center gap-2.5 border-line border-b px-4"
 		>
-			<SearchIcon class="size-4 shrink-0 text-fg-subtle" />
+			{props.leadingIcon ?? <SearchIcon class="size-4 shrink-0 text-fg-subtle" />}
 			<input
 				ref={(el) => {
 					props.inputRef?.(el);
@@ -59,10 +62,17 @@ export function SearchField(props: {
 					aria-label="Clear search"
 					onClick={() => props.onClear?.()}
 				>
-					Clear
+					{props.clearGlyph ?? "Clear"}
 				</Button>
 			</Show>
-			<Show when={props.asking} fallback={<Kbd>esc</Kbd>}>
+			<Show
+				when={props.asking}
+				fallback={
+					<Show when={!props.hideKeyHint}>
+						<Kbd>esc</Kbd>
+					</Show>
+				}
+			>
 				<span class="shrink-0 rounded-pill bg-accent/10 px-2 py-0.5 text-caption text-accent">
 					Ask
 				</span>

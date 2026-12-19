@@ -10,3 +10,5 @@ export { Sidebar, sectionTitle } from "./components/sidebar";
 export { NewThreadButton, TitleBar, TopBar } from "./components/title-bar";
 export { UpdateBanner } from "./components/update-banner";
 export { ShellProvider, ShellSlot, useShell } from "./context/shell-context";
+export { Grid2PrimaryRail } from "./components/grid2-primary-rail";
+export { Grid2Glyph } from "./components/grid2-glyph";

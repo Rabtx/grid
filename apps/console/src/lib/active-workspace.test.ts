@@ -19,6 +19,25 @@ describe("links that name no workspace", () => {
 		expect(unknown).toEqual([]);
 	});
 
+	it("preserves a workspace named blueprints while mounting the new project views inside Home", () => {
+		expect(resolveStart("/blueprints/chat", "studio")).toEqual({
+			inUrl: "blueprints",
+			active: "blueprints",
+			outside: false,
+		});
+		expect(resolveStart("/blueprints/home/blueprints/demo/graph", "studio")).toEqual({
+			inUrl: "blueprints",
+			active: "blueprints",
+			outside: false,
+		});
+		for (const view of ["graph", "pulse"])
+			expect(resolveStart("/home/blueprints/demo/" + view, "studio")).toEqual({
+				inUrl: null,
+				active: "studio",
+				outside: false,
+			});
+	});
+
 	it("opens a section's page in the current workspace, and a workspace's own URL in it", () => {
 		for (const path of [
 			"/pulls/grid?pr=12",

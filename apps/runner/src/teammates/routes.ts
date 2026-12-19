@@ -1,14 +1,19 @@
 import type { Who } from "../auth";
-import type { GridTool } from "../chat/hub";
+import { ChatError, type ChatHub, type GridTool } from "../chat/hub";
 import type { InboxDraft } from "../inbox/store";
 import { may } from "../permissions";
 import type { RoleStore } from "../roles/store";
+import { projectAttemptFacts } from "./attempt-facts";
 import type { Planning } from "./planning";
 import type { TeamRoom } from "./room";
 import type { TeammateStore } from "./store";
 import { type CardInput, TeammateError, type TeammateWork } from "./work";
 
 export type TeammateDeps = {
+	/** Read using the same workspace-scoped thread policy as GET /chat/sessions/:id. */
+	sessions?: Pick<ChatHub, "thread">;
+	/** Present-day runner configuration, never projected backwards onto a historical run. */
+	currentRequiredChecks?: (workspace: string, project: string) => readonly string[];
 	work: TeammateWork;
 	room?: TeamRoom;
 	planning?: Planning;
@@ -73,6 +78,66 @@ export async function teammateRequest(
 	const workspace = who.workspace;
 	const body = async () => (await request.json().catch(() => ({}))) as Record<string, unknown>;
 	try {
+		if (url.pathname === "/teammates/attempt-facts") {
+			if (request.method !== "GET") return failure(405, "Attempt facts are read-only");
+			const project = url.searchParams.get("project") ?? "";
+			if (!/^[a-z0-9-]+$/.test(project)) return failure(400, "Choose a project");
+			const taskParam = url.searchParams.get("task");
+			const task = taskParam === null ? undefined : Number(taskParam);
+			if (taskParam !== null && (!/^[1-9][0-9]*$/.test(taskParam) || !Number.isSafeInteger(task)))
+				return failure(400, "Choose a valid task number");
+			const session = url.searchParams.get("session");
+			if (session !== null && !/^[\w-]{1,160}$/.test(session))
+				return failure(400, "Choose a valid thread");
+			if (session !== null) {
+				try {
+					if (deps.sessions?.thread(workspace, session).project !== project)
+						return failure(404, "Thread not found in this project");
+				} catch (cause) {
+					if (cause instanceof ChatError && cause.status === 404)
+						return failure(404, "Thread not found in this project");
+					throw cause;
+				}
+			}
+			const selected = url.searchParams.get("attempt");
+			const selectedRow = selected ? store.run(selected) : null;
+			if (
+				selected &&
+				(!selectedRow ||
+					selectedRow.workspaceId !== workspace ||
+					selectedRow.project !== project ||
+					(session !== null && selectedRow.sessionId !== session) ||
+					(task !== undefined && selectedRow.taskNumber !== task))
+			)
+				return failure(404, "Attempt not found in this project");
+			const rows = store.runs(workspace, {
+				project,
+				taskNumber: task,
+				sessionId: session ?? undefined,
+				limit: 101,
+			});
+			const latest = rows.slice(0, 100);
+			if (selectedRow && !latest.some((row) => row.id === selectedRow.id)) latest.push(selectedRow);
+			const checkpoints = store.recordedCheckpoints(
+				workspace,
+				project,
+				latest.map((row) => row.id),
+			);
+			return Response.json({
+				data: {
+					project,
+					hasMore: rows.length > 100,
+					currentRequiredChecks: deps.currentRequiredChecks?.(workspace, project) ?? null,
+					attempts: latest.map((row) => ({
+						...projectAttemptFacts(row),
+						taskKey: row.taskKey,
+						taskTitle: row.taskTitle,
+						teammateId: row.teammateId,
+						checkpoint: checkpoints.get(row.id) ?? null,
+					})),
+				},
+			});
+		}
 		if (url.pathname === "/teammates/runs" && request.method === "GET") {
 			const task = Number(url.searchParams.get("task") ?? "");
 			return Response.json({

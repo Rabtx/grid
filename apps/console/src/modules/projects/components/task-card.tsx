@@ -41,6 +41,7 @@ export function TaskCard(props: {
 	onMove: (status: TaskStatus) => void;
 	/** HTML5 drag source: switched on only where the pointer can drag and drop. */
 	canDrag?: boolean;
+	readOnly?: boolean;
 	dragging?: boolean;
 	onDragStart?: () => void;
 	onDragEnd?: () => void;
@@ -111,18 +112,20 @@ export function TaskCard(props: {
 			onDragEnd={() => props.onDragEnd?.()}
 			onMenuAt={(point) => menu?.open(point)}
 			actions={
-				<Menu
-					label={`Actions for ${props.task.key}`}
-					trigger={<MoreIcon size="sm" />}
-					triggerClass={iconButton({ size: "xs" })}
-					groups={groups()}
-					onSelect={handleSelect}
-					placement="bottom-end"
-					title={`Actions for ${props.task.key}`}
-					control={(control) => {
-						menu = control;
-					}}
-				/>
+				props.readOnly ? undefined : (
+					<Menu
+						label={`Actions for ${props.task.key}`}
+						trigger={<MoreIcon size="sm" />}
+						triggerClass={iconButton({ size: "xs" })}
+						groups={groups()}
+						onSelect={handleSelect}
+						placement="bottom-end"
+						title={`Actions for ${props.task.key}`}
+						control={(control) => {
+							menu = control;
+						}}
+					/>
+				)
 			}
 		/>
 	);

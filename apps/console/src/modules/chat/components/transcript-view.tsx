@@ -144,6 +144,7 @@ function useNow(active: () => boolean): () => number {
 export type ThreadPeople = {
 	agentId: string;
 	agentName: string;
+	profile?: string;
 	model?: string;
 	you: string;
 };
@@ -345,8 +346,12 @@ function TurnView(props: {
 					<div class="pt-3">
 						<AgentHeader
 							logo={<AgentLogo id={people().agentId} name={people().agentName} />}
-							name={people().agentName}
-							model={people().model}
+							name={people().profile || people().agentName}
+							model={
+								people().profile
+									? [people().agentName, people().model].filter(Boolean).join(" · ")
+									: people().model
+							}
 							time={
 								// The folded turn's line above already says when it ended.
 								foldable() && props.turn.user?.endedAt

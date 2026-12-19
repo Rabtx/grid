@@ -40,7 +40,12 @@ const resources = [
 	{ route: "memory", label: "Memory" },
 ] as const;
 /** An already-open resource is a stable link to the same record, including an inner folder. */
-function ProjectResources(props: { project: string }): JSX.Element {
+export function ProjectResources(props: {
+	project: string;
+	/** The desktop Documents surface reuses these same links under its approved overflow. */
+	popover?: boolean;
+	onFollow?: () => void;
+}): JSX.Element {
 	const loc = useLocation();
 	const current = (route: string) => loc.pathname.split("/")[1] === route;
 	const href = (route: string) => {
@@ -50,15 +55,19 @@ function ProjectResources(props: { project: string }): JSX.Element {
 		return workspaceHref("/" + route + "/" + encodeURIComponent(props.project) + query);
 	};
 	return (
-		<nav aria-label="Project resources" class="project-resource-links">
+		<nav
+			aria-label="Project resources"
+			class={props.popover ? "g2-doc-resource-menu" : "project-resource-links"}
+		>
 			<For each={resources}>
 				{(item) => (
 					<a
 						class="focus-ring"
 						href={href(item.route)}
+						onClick={props.onFollow}
 						aria-current={current(item.route) ? "page" : undefined}
 					>
-						{item.label}
+						{props.popover && item.route === "notes" ? "Documents" : item.label}
 					</a>
 				)}
 			</For>

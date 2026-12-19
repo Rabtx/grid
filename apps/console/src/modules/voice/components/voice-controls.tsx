@@ -91,6 +91,7 @@ export function VoiceControls(): JSX.Element {
 export function MicButton(props: {
 	class?: string;
 	target?: () => DictationTarget | null;
+	icon?: JSX.Element;
 }): JSX.Element {
 	const listening = () => dictation.status() === "listening";
 	const busy = () => dictation.status() === "transcribing";
@@ -104,7 +105,9 @@ export function MicButton(props: {
 			onClick={() => dictation.toggle(props.target ? props.target() : lastTarget())}
 			class={props.class ?? FLOATING_MIC}
 		>
-			<MicIcon size="md" class={listening() ? "motion-safe:animate-pulse" : ""} />
+			{(!listening() && props.icon) || (
+				<MicIcon size="md" class={listening() ? "motion-safe:animate-pulse" : ""} />
+			)}
 		</button>
 	);
 }

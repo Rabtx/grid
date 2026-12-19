@@ -26,6 +26,7 @@ import {
 } from "@/kit";
 
 import { shortModelName } from "../lib/choices";
+import { ThreadGlyph } from "./thread-glyph";
 import type { ChatProvider, Choice, Role } from "../types/chat.types";
 
 /** What a role runs, in words: the agent, the model it resolves to, and its effort. */
@@ -75,33 +76,62 @@ export function RoleMenu(props: {
 	onNew: () => void;
 	onEdit: (role: Role) => void;
 	control?: (control: PopoverControl) => void;
+	desktopProfile?: boolean;
+	projectName?: string;
 }): JSX.Element {
 	const current = () => props.roles.find((role) => role.id === props.value) ?? null;
 	return (
 		<Popover
-			label="Teammate"
-			title="Your team"
+			label={props.desktopProfile ? "Agent profile" : "Teammate"}
+			title={props.desktopProfile ? "Agent profile" : "Your team"}
 			placement="top-start"
-			width="md:w-84"
+			width={props.desktopProfile ? "md:w-76" : "md:w-84"}
 			control={props.control}
-			triggerClass={ROLE_CHIP}
+			triggerClass={props.desktopProfile ? ROLE_CHIP + " grid2-profile-trigger" : ROLE_CHIP}
 			trigger={
 				<>
-					<Show when={current()} fallback={<NoRoleMark size="sm" />}>
-						{(role) => <RoleMark icon={role().icon} size="sm" />}
+					<Show
+						when={props.desktopProfile}
+						fallback={
+							<>
+								<Show when={current()} fallback={<NoRoleMark size="sm" />}>
+									{(role) => <RoleMark icon={role().icon} size="sm" />}
+								</Show>
+								<span class="truncate">{current()?.name ?? "No teammate"}</span>
+								<ChevronDownIcon size="xs" class="shrink-0 text-fg-faint" />
+							</>
+						}
+					>
+						<ThreadGlyph name="profile" />
+						<span class="truncate">{current()?.name ?? "Agent profile"}</span>
 					</Show>
-					<span class="truncate">{current()?.name ?? "No teammate"}</span>
-					<ChevronDownIcon size="xs" class="shrink-0 text-fg-faint" />
 				</>
 			}
 		>
 			{(close) => (
-				<div class="chat-role-panel flex flex-col pb-2 md:py-1.5">
-					<p class="hidden px-3.5 pt-1 pb-1.5 text-caption text-fg-subtle md:block">Your team</p>
+				<div
+					class={
+						"chat-role-panel flex flex-col pb-2 md:py-1.5" +
+						(props.desktopProfile ? " grid2-profile-panel" : "")
+					}
+				>
+					<Show
+						when={props.desktopProfile}
+						fallback={
+							<p class="hidden px-3.5 pt-1 pb-1.5 text-caption text-fg-subtle md:block">
+								Your team
+							</p>
+						}
+					>
+						<header>
+							<h2>Agent profile</h2>
+							<p>Roles define scope and skills, not the model.</p>
+						</header>
+					</Show>
 					{/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- focus sits on its radios */}
 					<div
 						role="radiogroup"
-						aria-label="Your team"
+						aria-label={props.desktopProfile ? "Agent profiles" : "Your team"}
 						onKeyDown={(event) => {
 							// Arrows move between the roles; Enter or Space picks one.
 							if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
@@ -120,25 +150,54 @@ export function RoleMenu(props: {
 					>
 						<For each={props.roles}>
 							{(role) => (
-								<TeamRow
-									icon={role.icon}
-									name={role.name}
-									detail={
-										props.usable(role) ? (
-											<RoleLine role={role} providers={props.providers} />
-										) : (
-											<span class="truncate">
-												{describeRole(role, props.providers).agent} is not on this machine
-											</span>
-										)
+								<Show
+									when={props.desktopProfile}
+									fallback={
+										<TeamRow
+											icon={role.icon}
+											name={role.name}
+											detail={
+												props.usable(role) ? (
+													<RoleLine role={role} providers={props.providers} />
+												) : (
+													<span class="truncate">
+														{describeRole(role, props.providers).agent} is not on this machine
+													</span>
+												)
+											}
+											disabled={!props.usable(role)}
+											selected={role.id === props.value}
+											onPick={() => {
+												props.onPick(role.id);
+												close();
+											}}
+										/>
 									}
-									disabled={!props.usable(role)}
-									selected={role.id === props.value}
-									onPick={() => {
-										props.onPick(role.id);
-										close();
-									}}
-								/>
+								>
+									<button
+										type="button"
+										// oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- same two-line selectable profile as the existing team rows
+										role="radio"
+										aria-checked={role.id === props.value ? "true" : "false"}
+										disabled={!props.usable(role)}
+										class="grid2-profile-choice focus-ring"
+										onClick={() => {
+											props.onPick(role.id);
+											close();
+										}}
+									>
+										<span aria-hidden="true">{role.id === props.value ? "✓" : ""}</span>
+										<span>
+											<strong>{role.name}</strong>
+											<small>
+												{props.usable(role)
+													? [props.projectName, role.specialty].filter(Boolean).join(" · ") ||
+														"Workspace profile"
+													: describeRole(role, props.providers).agent + " is not on this machine"}
+											</small>
+										</span>
+									</button>
+								</Show>
 							)}
 						</For>
 						<Show when={props.roles.length === 0}>
@@ -157,6 +216,9 @@ export function RoleMenu(props: {
 							/>
 						</Show>
 					</div>
+					<Show when={props.desktopProfile}>
+						<p class="grid2-profile-note">Changing profiles changes the run’s role and scope.</p>
+					</Show>
 					<div class="mx-3 mt-1.5 h-px bg-line md:mx-0" />
 					{/* Phones: two buttons side by side; desktop: a quiet row. */}
 					<div class="flex gap-2 px-3 pt-3 md:items-center md:justify-between md:px-1.5 md:pt-1.5">

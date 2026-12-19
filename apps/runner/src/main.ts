@@ -715,7 +715,16 @@ const server = startServer(config, store, verify, chat, {
 		knownProvider: (id) => chat.knowsProvider(id),
 		onRemoved: (workspace, id) => teammateStore.forget(workspace, id),
 	},
-	teammates: { planning, room: teamRoom, work: teammateWork, store: teammateStore, roles },
+	teammates: {
+		planning,
+		room: teamRoom,
+		work: teammateWork,
+		store: teammateStore,
+		roles,
+		sessions: chat,
+		currentRequiredChecks: (workspace, project) =>
+			teammateChecks.get(`${workspace}/${project}`) ?? [],
+	},
 	crews,
 	autonomy: { goals, limits },
 	outside,

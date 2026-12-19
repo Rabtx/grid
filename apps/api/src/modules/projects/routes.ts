@@ -10,6 +10,7 @@ import { ApiError, badRequest } from "../../http/errors";
 import { noContent, ok } from "../../http/respond";
 import { body } from "../../http/validate";
 import type { WorkspaceScope } from "../workspaces/access";
+import { readRequirementRevisions } from "./requirement-revisions";
 import * as s from "./schema";
 import * as service from "./service";
 
@@ -97,6 +98,22 @@ export function projectRoutes(deps: {
 	app.delete("/:slug/tasks/:number", async (c) => {
 		await service.deleteTask(deps.db, user(c), c.req.param("slug"), number(c.req.param("number")));
 		return noContent(c);
+	});
+	// No authoring or approval endpoints: only established project membership can read a snapshot.
+	app.get("/:slug/requirement-revisions", async (c) =>
+		ok(c, await readRequirementRevisions(deps.db, user(c), c.req.param("slug"))),
+	);
+	app.get("/:slug/requirement-revisions/:kind/:id/:revision", async (c) => {
+		const kind = c.req.param("kind"),
+			version = number(c.req.param("revision"));
+		if ((kind !== "document" && kind !== "card") || !Number.isSafeInteger(version) || version < 1)
+			throw badRequest("Invalid requirement reference");
+		const rows = await readRequirementRevisions(deps.db, user(c), c.req.param("slug"), {
+			kind,
+			id: uuid(c.req.param("id")),
+			revision: version,
+		});
+		return ok(c, rows[0]);
 	});
 	app.get("/:slug/notes", async (c) =>
 		ok(c, await service.listNotes(deps.db, user(c), c.req.param("slug"))),
