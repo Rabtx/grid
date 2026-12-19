@@ -129,7 +129,7 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<AppFrame
 			workbench={shell.desktop()}
-			rail={shell.desktop() && shell.collapsed() ? <Rail /> : undefined}
+			rail={shell.desktop() && shell.collapsed() ? <Rail externalToggle /> : undefined}
 			sidebar={
 				shell.desktop() && !shell.collapsed() ? (
 					<DesktopWorkbench

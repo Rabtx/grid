@@ -200,7 +200,7 @@ export function OperateLogs(props: { tabs: JSX.Element }): JSX.Element {
 									/>
 								}
 							>
-								<div class="flex min-w-0 flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
+								<div class="operations-log-selector flex min-w-0 flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
 									<div class="min-w-0 flex-1">
 										<Select
 											label="Log source"

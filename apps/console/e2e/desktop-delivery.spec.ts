@@ -43,6 +43,7 @@ async function fixture(page: Page) {
 		paths: [] as string[],
 	};
 	const data: Record<string, unknown> = {
+		"/runner/reviews": { settings: null, reviews: [], canManage: false },
 		"/api/v1/auth/refresh": {
 			user: { id: "maya", username: "Maya", email: "maya@example.invalid" },
 			accessToken: "fixture",
@@ -203,4 +204,131 @@ test("empty desktop Ship stays in its actual repository and never requests a fab
 	await expect(page.getByText("No environments yet", { exact: true })).toBeVisible();
 	await expect(page).toHaveURL(/\/ship\/demo$/);
 	expect(f.paths.some((path) => path.startsWith("/runner/ship/demo/pipelines/"))).toBe(false);
+});
+
+test("keyboard review restores the filtered queue, document properties and actual diff outline", async ({
+	page,
+}) => {
+	const fx = await fixture(page);
+	await page.goto("/studio/pulls/demo?state=merged");
+	const queue = page.locator(".project-pulls");
+	const box = queue.getByRole("searchbox", { name: "Filter loaded pull requests" });
+	await box.fill("nonexistent");
+	await expect(queue.getByText("No matching pull requests")).toBeVisible();
+	await queue.getByRole("button", { name: "Clear filter" }).click();
+	await expect(box).toHaveValue("");
+	await box.fill("#16 Robin");
+	const row = queue.getByRole("link", { name: /Review the saved release/ });
+	await row.focus();
+	await row.press("Enter");
+	const props = page.getByRole("complementary", { name: "Pull request properties" });
+	await expect(props.getByText("feature/item-16")).toBeVisible();
+	await expect(props.getByText("Opened", { exact: true })).toBeVisible();
+	await expect(props.getByText("Updated", { exact: true })).toBeVisible();
+	const toggle = page.getByRole("button", { name: "Properties", exact: true });
+	await toggle.focus();
+	await toggle.press("Space");
+	await expect(props).not.toBeVisible();
+	await expect(toggle).toBeFocused();
+	await toggle.press("Enter");
+	await expect(props).toBeVisible();
+	await page.getByRole("link", { name: /View changes/ }).click();
+	const outline = page.getByRole("complementary", { name: "Review outline" });
+	const files = page.getByRole("button", { name: "File outline", exact: true });
+	await expect(outline).toBeVisible();
+	await files.click();
+	await expect(outline).not.toBeVisible();
+	await expect(page.getByRole("region", { name: "src/route.ts", exact: true })).toBeVisible();
+	await files.click();
+	await expect(outline).toBeVisible();
+	await page.getByRole("link", { name: "demo / Pull request #16", exact: true }).click();
+	await page.getByRole("link", { name: "demo / Pull requests", exact: true }).click();
+	await expect(box).toHaveValue("#16 Robin");
+	await page.reload();
+	await expect(box).toHaveValue("#16 Robin");
+	await expect(row).toBeVisible();
+	expect(fx.writes).toEqual([]);
+});
+test("the queue options still open the review agent after restoring project navigation", async ({
+	page,
+}) => {
+	await fixture(page);
+	await page.goto("/studio/pulls/demo");
+	await page.getByRole("button", { name: "Pull request options", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Review agent", exact: true }).click();
+	const dlg = page.getByRole("dialog", { name: "Review agent" });
+	await expect(dlg).toBeVisible();
+	await expect(dlg.getByText("Latest reviews")).toBeVisible();
+});
+test("opening populated Ship does not select production; previews can return to the same index", async ({
+	page,
+}) => {
+	const f = await fixture(page);
+	const overview = {
+		repository: "studio/demo",
+		defaultBranch: "trunk",
+		environments: [
+			{
+				name: "production",
+				kind: "production",
+				state: "healthy",
+				url: null,
+				version: "v1.0",
+				sha: "abc",
+				deployedAt: null,
+				ahead: 0,
+			},
+		],
+		previews: { open: 1, live: 1 },
+		pipelines: [],
+	};
+	const data = [
+		{
+			number: 17,
+			title: "Review the saved release",
+			branch: "feature/review",
+			state: "ready",
+			url: "https://example.invalid/review-17",
+			at: null,
+			author: "Robin",
+			agent: null,
+			thread: null,
+			pullUrl: "https://example.invalid/pull/17",
+		},
+	];
+	for (const [pathname, value] of [
+		["/runner/ship/demo", overview],
+		["/runner/ship/demo/previews", data],
+	] as const) {
+		await page.route(
+			(url) => url.pathname === pathname,
+			(route) => route.fulfill({ json: { success: true, statusCode: 200, data: value } }),
+		);
+	}
+	await page.goto("/studio/ship/demo");
+	const list = page.locator(".operations-overview");
+	await expect(list.getByRole("heading", { name: "Ship", exact: true })).toBeVisible();
+	await expect(list.getByRole("link", { name: /Production/i })).toBeVisible();
+	await list.getByRole("link", { name: /Previews/i }).click();
+	const preview = page.locator(".operations-preview-record");
+	await expect(preview.getByText(/#17 · Review the saved release/)).toBeVisible();
+	await expect(preview.getByRole("link", { name: "Open", exact: true })).toHaveAttribute(
+		"href",
+		"https://example.invalid/review-17",
+	);
+	await page.getByRole("link", { name: "demo / Ship", exact: true }).click();
+	await expect(list.getByRole("heading", { name: "Ship", exact: true })).toBeVisible();
+	expect(f.paths.some((p) => p.includes("/ship/demo/env/production"))).toBe(false);
+	expect(f.writes).toEqual([]);
+});
+test("a phone keeps the established pill controls and no desktop-only filter", async ({ page }) => {
+	await fixture(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/studio/pulls/demo");
+	const queue = page.locator(".project-pulls"),
+		pills = queue.locator(":scope > fieldset");
+	await expect(pills.getByRole("button", { name: "Merged", exact: true })).toBeVisible();
+	expect(await queue.getByRole("searchbox").count()).toBe(0);
+	await pills.getByRole("button", { name: "Merged", exact: true }).click();
+	await expect(queue.getByRole("link", { name: /Review the saved release/ })).toBeVisible();
 });

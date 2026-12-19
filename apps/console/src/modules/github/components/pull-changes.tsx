@@ -1,5 +1,13 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	createUniqueId,
+	For,
+	Show,
+	untrack,
+} from "solid-js";
 
 import {
 	AgentLogo,
@@ -85,6 +93,8 @@ export function PullChanges(props: {
 }): JSX.Element {
 	const auth = useAuth();
 	const shell = useShell();
+	const outlineId = createUniqueId(),
+		[outline, setOutline] = createSignal(true);
 	const scope = () => placementsStore.scopeOf(props.project);
 	const nameOf = (agent: string) => agentName(agent, scope());
 	const [pull, setPull] = createSignal<PullDetail | null>(null);
@@ -492,6 +502,8 @@ export function PullChanges(props: {
 				{/* Desktop: the files and the conversations beside the diff. */}
 				<aside
 					aria-label="Review outline"
+					id={outlineId}
+					data-outline-collapsed={shell.desktop() && !outline() ? "true" : undefined}
 					class="delivery-diff-outline hidden w-60 shrink-0 flex-col gap-4 overflow-y-auto border-line border-r p-2 md:flex"
 				>
 					<div class="flex flex-col gap-2 px-2 pt-2">
@@ -667,7 +679,7 @@ export function PullChanges(props: {
 								</div>
 							)}
 						</Show>
-						<div class="hidden items-center gap-3 pb-3 md:flex">
+						<div class="delivery-diff-controls hidden items-center gap-3 pb-3 md:flex">
 							<Segmented<Mode>
 								size="sm"
 								label="Diff view"
@@ -682,6 +694,17 @@ export function PullChanges(props: {
 								<Checkbox label="Hide whitespace" checked={quiet()} onChange={setQuiet} />
 								<span aria-hidden="true">Hide whitespace</span>
 							</span>
+							<Show when={shell.desktop()}>
+								<button
+									type="button"
+									class="delivery-panel-toggle focus-ring"
+									aria-controls={outlineId}
+									aria-expanded={outline() ? "true" : "false"}
+									onClick={() => setOutline((v) => !v)}
+								>
+									File outline
+								</button>
+							</Show>
 							<span class="flex-1" />
 							<Show when={comments()}>
 								<span class="text-caption text-fg-subtle">

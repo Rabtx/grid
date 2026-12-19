@@ -1,3 +1,4 @@
+import "./settings-workspace.css";
 import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Show } from "solid-js";
@@ -50,7 +51,7 @@ export function SettingsPage(props: {
 		return workspace ? `${group ?? "Workspace"} · ${workspace}` : (group ?? "Workspace");
 	};
 	return (
-		<div class="flex min-h-0 flex-1 flex-col">
+		<div class="settings-workspace flex min-h-0 flex-1 flex-col">
 			<ShellSlot name="crumb">
 				<Show when={props.parent} fallback={props.title}>
 					{(parent) => (

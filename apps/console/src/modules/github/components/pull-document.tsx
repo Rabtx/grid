@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 
 import {
 	AgentLogo,
@@ -30,6 +30,7 @@ import {
 	PullReviewRow,
 	PullSection,
 	PullStat,
+	SidebarIcon,
 	Text,
 } from "@/kit";
 import { ScreenState } from "@/kit/screen-state";
@@ -38,7 +39,8 @@ import { renderMarkdown } from "@/modules/chat/lib/markdown";
 import { agentName } from "@/modules/chat/stores/providers";
 import { placementsStore } from "@/modules/environments";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
-import { ShellSlot } from "@/modules/shell";
+import { workspaceHref } from "@/lib/active-workspace";
+import { ShellSlot, useShell } from "@/modules/shell";
 
 import {
 	aheadBehind,
@@ -87,7 +89,10 @@ export function PullDocument(props: {
 	/** Something changed on GitHub: the list reads again. */
 	onChanged: () => void;
 }): JSX.Element {
-	const auth = useAuth();
+	const auth = useAuth(),
+		shell = useShell(),
+		detailsId = createUniqueId();
+	const [properties, setProperties] = createSignal(true);
 	const scope = () => placementsStore.scopeOf(props.project);
 	const nameOf = (agent: string) => agentName(agent, scope());
 	const [pull, setPull] = createSignal<PullDetail | null>(null);
@@ -372,7 +377,72 @@ export function PullDocument(props: {
 					}
 				>
 					{(current) => (
-						<PullColumn>
+						<PullColumn
+							inspector={
+								<Show when={shell.desktop() && properties()}>
+									<aside
+										id={detailsId}
+										class="delivery-pr-inspector"
+										aria-label="Pull request properties"
+									>
+										<h2>Properties</h2>
+										<dl>
+											<div>
+												<dt>Author</dt>
+												<dd>{madeBy(current())}</dd>
+											</div>
+											<div>
+												<dt>Branch</dt>
+												<dd>
+													<code>{current().branch}</code>
+												</dd>
+											</div>
+											<div>
+												<dt>Target</dt>
+												<dd>
+													<code>{current().base}</code>
+												</dd>
+											</div>
+											<Show when={current().createdAt}>
+												{(stamp) => (
+													<div>
+														<dt>Opened</dt>
+														<dd>
+															<time datetime={stamp()} title={stamp()}>
+																{relativeTime(stamp())}
+															</time>
+														</dd>
+													</div>
+												)}
+											</Show>
+											<div>
+												<dt>Updated</dt>
+												<dd>
+													<time datetime={current().updatedAt} title={current().updatedAt}>
+														{relativeTime(current().updatedAt)}
+													</time>
+												</dd>
+											</div>
+										</dl>
+										<Show when={facts().length}>
+											<h2>Review status</h2>
+											<PullFacts facts={facts()} />
+										</Show>
+										<Show when={current().thread}>
+											{(t) => (
+												<a
+													class="delivery-source focus-ring"
+													href={workspaceHref(`/chat/${props.project}/${t().id}`)}
+												>
+													<span>Source thread</span>
+													{t().title}
+												</a>
+											)}
+										</Show>
+									</aside>
+								</Show>
+							}
+						>
 							<header class="flex flex-col gap-3">
 								<p class="delivery-record-label max-md:flex md:hidden lg:flex">
 									<a class="delivery-context focus-ring hidden lg:inline" href={props.queueHref}>
@@ -396,7 +466,7 @@ export function PullDocument(props: {
 								<Text as="h1" size="headline" tone="strong" weight="medium">
 									{current().title}
 								</Text>
-								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-subtle [&_img]:size-3.5 [&_svg]:size-3.5">
+								<div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-body text-fg-subtle lg:hidden [&_img]:size-3.5 [&_svg]:size-3.5">
 									<span class="max-md:hidden lg:hidden">#{current().number}</span>
 									<PullBranch from={current().branch} to={current().base} />
 									<span aria-hidden="true">·</span>
@@ -410,16 +480,31 @@ export function PullDocument(props: {
 										{madeBy(current())} · {relativeTime(current().createdAt ?? current().updatedAt)}
 									</span>
 								</div>
-								<PullFacts facts={facts()} />
-								<Show when={current().files.length > 0}>
-									<a
-										class="delivery-view-diff focus-ring md:hidden lg:inline-flex"
-										href={props.changesHref}
-									>
-										<EyeIcon size="sm" />
-										View changes <span>({current().files.length})</span>
-									</a>
+								<Show when={!shell.desktop()}>
+									<PullFacts facts={facts()} />
 								</Show>
+								<div class="delivery-document-tools contents">
+									<Show when={current().files.length > 0}>
+										<a
+											class="delivery-view-diff focus-ring md:hidden lg:inline-flex"
+											href={props.changesHref}
+										>
+											<EyeIcon size="sm" />
+											View changes <span>({current().files.length})</span>
+										</a>
+									</Show>
+									<Show when={shell.desktop()}>
+										<button
+											type="button"
+											class="delivery-panel-toggle focus-ring"
+											aria-controls={properties() ? detailsId : undefined}
+											aria-expanded={properties() ? "true" : "false"}
+											onClick={() => setProperties((p) => !p)}
+										>
+											<SidebarIcon size="sm" /> Properties
+										</button>
+									</Show>
+								</div>
 							</header>
 
 							<Show when={current().body.trim()}>

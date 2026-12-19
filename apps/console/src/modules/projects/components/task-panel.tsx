@@ -79,7 +79,49 @@ import { StatusIcon } from "./status-icon";
  */
 export function TaskPanel(): JSX.Element {
 	const workspace = useWorkspace();
+	const auth = useAuth();
 	const number = () => workspace.activeTaskNumber();
+	const recordKey = createMemo(() => {
+		const task = workspace.activeTask();
+		return task
+			? JSON.stringify([
+					auth.user()?.id,
+					workspaceHref(`/board/${workspace.activeSlug()}`),
+					task.number,
+				])
+			: null;
+	});
+	// The same Panel can switch to another record without closing. Keep notes on
+	// their own card for this mounted Board; other per-record UI state can reset.
+	const [notes, setNotes] = createSignal(new Map<string, string>());
+	function writeNote(key: string, value: string): void {
+		setNotes((current) => {
+			const next = new Map(current);
+			next.delete(key);
+			if (value) next.set(key, value);
+			const oldest = next.keys().next().value;
+			if (next.size > 24 && oldest) next.delete(oldest);
+			return next;
+		});
+	}
+	// Close immediately, but don't restore focus to a row that an in-flight
+	// edit is still about to replace or move. This set never outlives this panel.
+	const edits = new Set<Promise<void>>();
+	function trackEdit(): () => void {
+		let finish!: () => void;
+		const edit = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		edits.add(edit);
+		return () => {
+			edits.delete(edit);
+			finish();
+		};
+	}
+	function closeRecord(): void {
+		const desktop = window.matchMedia?.("(min-width: 64rem)")?.matches;
+		workspace.closeTask(desktop ? Promise.all(edits) : undefined);
+	}
 
 	return (
 		<Dialog
@@ -87,21 +129,36 @@ export function TaskPanel(): JSX.Element {
 			bare
 			width="64rem"
 			open={number() !== null}
-			onClose={workspace.closeTask}
+			dockOnWide
+			onClose={closeRecord}
 			// Naming the panel from the task itself would read the board's first load outside the
 			// Loading boundary below, which defers the whole app's first render until it settles.
 			title={number() === null ? "Task" : `Task ${number()}`}
 		>
 			<Loading fallback={<PanelSkeleton />}>
-				<Show when={workspace.activeTask()} fallback={<TaskNotFound />}>
-					{(task) => <TaskFields task={task()} />}
+				<Show keyed when={recordKey()} fallback={<TaskNotFound onClose={closeRecord} />}>
+					{(key) => (
+						<TaskFields
+							task={workspace.activeTask()!}
+							onClose={closeRecord}
+							trackEdit={trackEdit}
+							note={notes().get(key) ?? ""}
+							onNote={(value) => writeNote(key, value)}
+						/>
+					)}
 				</Show>
 			</Loading>
 		</Dialog>
 	);
 }
 
-function TaskFields(props: { task: Task }): JSX.Element {
+function TaskFields(props: {
+	task: Task;
+	onClose: () => void;
+	trackEdit: () => () => void;
+	note: string;
+	onNote: (value: string) => void;
+}): JSX.Element {
 	const auth = useAuth();
 	const workspace = useWorkspace();
 	const navigate = useNavigate();
@@ -203,6 +260,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 
 		setError(null);
 		setSaveCount((count) => count + 1);
+		const finish = props.trackEdit();
 		try {
 			await projectsService.updateTask(token, slug, props.task.number, input);
 			workspace.refreshTasks();
@@ -213,6 +271,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 			return false;
 		} finally {
 			setSaveCount((count) => count - 1);
+			finish();
 		}
 	}
 
@@ -332,7 +391,6 @@ function TaskFields(props: { task: Task }): JSX.Element {
 		}
 	}
 
-	const [message, setMessage] = createSignal("");
 	const [copied, setCopied] = createSignal(false);
 	// Who "Start with…" opens a chat with: the agent the task is assigned to, else the first one.
 	const [startAgent, setStartAgent] = createSignal<string | null>(null);
@@ -478,7 +536,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 								else if (id === "delete") setConfirming(true);
 							}}
 						/>
-						<IconButton size="sm" label="Close task" onClick={workspace.closeTask}>
+						<IconButton size="sm" label="Close task" onClick={props.onClose}>
 							<CloseIcon />
 						</IconButton>
 					</>
@@ -651,8 +709,8 @@ function TaskFields(props: { task: Task }): JSX.Element {
 			{/* Start an agent on the task: a chat with the task in it, with the agent picked here. */}
 			<PanelFooter
 				onSubmit={() => {
-					runWithAgent(message());
-					setMessage("");
+					runWithAgent(props.note);
+					props.onNote("");
 				}}
 			>
 				<Show when={agents().length > 1}>
@@ -675,8 +733,8 @@ function TaskFields(props: { task: Task }): JSX.Element {
 				</Show>
 				<Input
 					shape="pill"
-					value={message()}
-					onInput={(event) => setMessage(event.currentTarget.value)}
+					value={props.note}
+					onInput={(event) => props.onNote(event.currentTarget.value)}
 					aria-label="Message an agent about this task"
 					placeholder={
 						starter()
@@ -689,7 +747,7 @@ function TaskFields(props: { task: Task }): JSX.Element {
 				<button
 					type="submit"
 					aria-label="Start a thread"
-					disabled={!message().trim()}
+					disabled={!props.note.trim()}
 					class={SEND_BUTTON}
 				>
 					<SendIcon />
@@ -734,14 +792,12 @@ function PanelSkeleton(): JSX.Element {
 	);
 }
 
-function TaskNotFound(): JSX.Element {
-	const workspace = useWorkspace();
-
+function TaskNotFound(props: { onClose: () => void }): JSX.Element {
 	return (
 		<div class="flex h-full min-h-0 flex-col">
 			<PanelBar
 				actions={
-					<IconButton size="sm" label="Close task" onClick={workspace.closeTask}>
+					<IconButton size="sm" label="Close task" onClick={props.onClose}>
 						<CloseIcon />
 					</IconButton>
 				}
@@ -752,7 +808,7 @@ function TaskNotFound(): JSX.Element {
 				title="Task not found"
 				description="It may have been deleted, or the link may be wrong."
 				action={
-					<Button variant="secondary" onClick={workspace.closeTask}>
+					<Button variant="secondary" onClick={props.onClose}>
 						Back to the board
 					</Button>
 				}

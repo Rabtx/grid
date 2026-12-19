@@ -222,6 +222,7 @@ export function MemoryScreen(): JSX.Element {
 			<div class="project-record-page project-memory">
 				<ProjectRecordHeading
 					title="Memory"
+					project={slug()}
 					context={name()}
 					description="Decisions, conventions, fixes and facts that carry into related threads."
 					actions={<Show when={canEdit()}>{add()}</Show>}

@@ -7,8 +7,7 @@ import { workspaceHref } from "@/lib/active-workspace";
 import { ShellSlot, useShell } from "@/modules/shell";
 
 /**
- * Home's two pages, Today and Pulse: in the panel beside the rail (each with a line about it),
- * and on phones as tabs over the page (Figma 07 · Home).
+ * Today and Pulse: local view links on desktop and the familiar switch above the page on phones.
  */
 export function HomeNav(props: {
 	current: "today" | "pulse";
@@ -20,26 +19,50 @@ export function HomeNav(props: {
 	const navigate = useNavigate();
 	return (
 		<>
-			<ShellSlot name="panel">
-				<NavLink
-					href={workspaceHref("/home")}
-					current={props.current === "today"}
-					icon={
-						<Show when={props.waiting} fallback={<StatusDot status="offline" size="sm" />}>
-							<StatusDot status="unread" size="sm" />
-						</Show>
-					}
-					label="Today"
-					detail={props.today}
-				/>
-				<NavLink
-					href={workspaceHref("/home/pulse")}
-					current={props.current === "pulse"}
-					icon={<StatusDot status="online" size="sm" />}
-					label="Pulse"
-					detail={props.pulse ?? "The company at a glance"}
-				/>
-			</ShellSlot>
+			<Show
+				when={shell.desktop()}
+				fallback={
+					<ShellSlot name="panel">
+						<NavLink
+							href={workspaceHref("/home")}
+							current={props.current === "today"}
+							icon={
+								<Show when={props.waiting} fallback={<StatusDot status="offline" size="sm" />}>
+									<StatusDot status="unread" size="sm" />
+								</Show>
+							}
+							label="Today"
+							detail={props.today}
+						/>
+						<NavLink
+							href={workspaceHref("/home/pulse")}
+							current={props.current === "pulse"}
+							icon={<StatusDot status="online" size="sm" />}
+							label="Pulse"
+							detail={props.pulse ?? "The company at a glance"}
+						/>
+					</ShellSlot>
+				}
+			>
+				<ShellSlot name="tabs">
+					<nav class="desk-home-tabs" aria-label="Home views">
+						<a
+							href={workspaceHref("/home")}
+							class="focus-ring"
+							aria-current={props.current === "today" ? "page" : undefined}
+						>
+							Today
+						</a>
+						<a
+							href={workspaceHref("/home/pulse")}
+							class="focus-ring"
+							aria-current={props.current === "pulse" ? "page" : undefined}
+						>
+							Pulse
+						</a>
+					</nav>
+				</ShellSlot>
+			</Show>
 			<Show when={!shell.desktop()}>
 				<ShellSlot name="heading">
 					<div class="phone-home-switch phone-pill bg-fill-strong [&_fieldset]:phone-pill [&_button]:min-h-11 [&_button]:phone-pill">

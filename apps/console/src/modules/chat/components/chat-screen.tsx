@@ -1,6 +1,15 @@
 import { useMatch, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	Match,
+	onSettled,
+	Show,
+	Switch,
+	untrack,
+} from "solid-js";
 
 import { onRunnerRecovered, runnerUp } from "@/lib/runner-health";
 import { workspaceHref } from "@/lib/active-workspace";
@@ -65,6 +74,7 @@ import { accountsStore } from "../stores/accounts";
 import { threadsStore } from "../stores/threads";
 import type { ChatProvider, ChatSession, Role, RoleDraft } from "../types/chat.types";
 
+import { DeskRecentThreads, DeskThreadHeading } from "./desk-thread";
 import { NoMachine } from "./no-machine";
 
 import { ThreadSetting } from "./thread-setting";
@@ -909,52 +919,55 @@ function NewChat(props: {
 			</Show>
 			<Stack gap={4} class="writing-column mx-auto w-full max-w-160 flex-1 lg:flex-none">
 				<div class="writing-intro contents">
-					<Show
-						when={ready() && !shell.desktop()}
+					<Switch
 						fallback={
-							<>
-								{/* The project the thread starts in (Figma "First thread"): its tile, where it lives and
-									  how many threads it has, and its name. */}
-								<Show
-									when={project()}
-									fallback={
-										<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
-											What should we work on?
-										</Text>
-									}
-								>
-									{(current) => (
-										<div class="thread-new-project flex items-center gap-3 px-1">
-											<ProjectTile>
-												<ProjectIcon project={current()} class="size-5" />
-											</ProjectTile>
-											<div class="thread-project-intro flex min-w-0 flex-col">
-												<p class="thread-context-caption hidden lg:block">New thread</p>
-												<Text size="caption" tone="subtle" truncate>
-													{[
-														threadsStore.total(current().slug)
-															? `${threadsStore.total(current().slug)} threads`
-															: "No threads yet",
-														props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
-													]
-														.filter(Boolean)
-														.join(" · ")}
-												</Text>
-												<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
-													{current().name}
-												</Text>
-											</div>
+							<Show
+								when={project()}
+								fallback={
+									<Text as="h1" size="headline" tone="strong" weight="medium" class="text-center">
+										What should we work on?
+									</Text>
+								}
+							>
+								{(current) => (
+									<div class="thread-new-project flex items-center gap-3 px-1">
+										<ProjectTile>
+											<ProjectIcon project={current()} class="size-5" />
+										</ProjectTile>
+										<div class="thread-project-intro flex min-w-0 flex-col">
+											<Text size="caption" tone="subtle" truncate>
+												{[
+													threadsStore.total(current().slug)
+														? `${threadsStore.total(current().slug)} threads`
+														: "No threads yet",
+													props.folder ? props.folder.replace(/^\/home\/[^/]+/, "~") : null,
+												]
+													.filter(Boolean)
+													.join(" · ")}
+											</Text>
+											<Text as="h1" size="headline" tone="strong" weight="medium" truncate>
+												{current().name}
+											</Text>
 										</div>
-									)}
-								</Show>
-							</>
+									</div>
+								)}
+							</Show>
 						}
 					>
-						<div class="writing-greeting flex flex-1 flex-col justify-center py-4 text-center text-title">
-							<h1 class="break-words text-fg">{hello()}</h1>
-							<p class="text-fg-muted">What should we build?</p>
-						</div>
-					</Show>
+						<Match when={shell.desktop()}>
+							<DeskThreadHeading
+								project={props.projectName || "Workspace"}
+								machine={placementsStore.labelOf(placementsStore.environmentOf(props.project))}
+								folder={props.folder}
+							/>
+						</Match>
+						<Match when={ready()}>
+							<div class="writing-greeting flex flex-1 flex-col justify-center py-4 text-center text-title">
+								<h1 class="break-words text-fg">{hello()}</h1>
+								<p class="text-fg-muted">What should we build?</p>
+							</div>
+						</Match>
+					</Switch>
 					<Show
 						when={
 							props.project && props.folder && !props.providerError && props.providers.length === 0
@@ -1205,11 +1218,19 @@ function NewChat(props: {
 						/>
 					</Show>
 					<Show when={ready() && shell.desktop()}>
-						<Suggestions
-							class="thread-suggestions"
-							items={SUGGESTIONS.map((item) => ({ icon: item.icon(), label: item.label.trim() }))}
-							onPick={suggest}
-						/>
+						<details class="desk-thread-starters">
+							<summary class="focus-ring">Prompt starters</summary>
+							<Suggestions
+								class="thread-suggestions"
+								items={SUGGESTIONS.map((item) => ({ icon: item.icon(), label: item.label.trim() }))}
+								onPick={suggest}
+							/>
+						</details>
+						<Show when={props.project}>
+							{(slug) => (
+								<DeskRecentThreads project={slug()} sessions={threadsStore.threads(slug())} />
+							)}
+						</Show>
 					</Show>
 				</Stack>
 			</Stack>

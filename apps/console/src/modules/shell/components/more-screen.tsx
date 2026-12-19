@@ -17,6 +17,21 @@ import { LauncherSymbol } from "./phone-symbols";
 import { phoneTools } from "./phone-tools";
 import type { Destination } from "./rail";
 
+const DESCRIPTIONS: Readonly<Record<string, string>> = {
+	"/inbox": "Review requests, approvals and updates.",
+	"/chat": "Continue project conversations and agent work.",
+	"/board": "Plan work, assign owners and track cards.",
+	"/files": "Browse and edit the project’s files.",
+	"/notes": "Write and find project documents.",
+	"/terminal": "Open a shell on the project machine.",
+	"/pulls": "Review proposed code changes.",
+	"/ship": "Prepare and track project releases.",
+	"/operate": "Inspect services, incidents and logs.",
+	"/automations": "Manage scheduled work.",
+	"/memory": "Keep decisions and conventions with the project.",
+	"/agents": "Manage AI providers and models.",
+	"/machines": "Inspect runners and their connections.",
+};
 const COLORS: Record<string, string> = {
 	"/inbox": "text-warning",
 	"/chat": "text-link",
@@ -214,13 +229,29 @@ function ToolTile(props: {
 			}}
 			type="button"
 			class="phone-launcher-tile phone-card focus-ring flex min-h-24 min-w-0 flex-col items-start justify-between gap-3 p-4 text-left transition-colors duration-fast hover:bg-selection active:bg-selection-strong aria-pressed:border-accent"
+			aria-labelledby={props.mobile ? undefined : `desk-tool-${props.view.match.slice(1)}-label`}
+			aria-describedby={props.mobile ? undefined : `desk-tool-${props.view.match.slice(1)}-detail`}
 			aria-pressed={props.editing ? (props.pinned ? "true" : "false") : undefined}
 			onPointerDown={props.onPress}
 			onClick={props.onOpen}
 		>
-			<span class="phone-launcher-label w-full text-ui-lg font-medium text-fg break-words">
+			<span
+				id={props.mobile ? undefined : `desk-tool-${props.view.match.slice(1)}-label`}
+				class="phone-launcher-label w-full text-ui-lg font-medium text-fg break-words"
+			>
 				{props.view.label}
 			</span>
+			<Show when={!props.mobile}>
+				<span id={`desk-tool-${props.view.match.slice(1)}-detail`} class="desk-tool-detail">
+					{DESCRIPTIONS[props.view.match]}
+					<Show when={props.pinned}>
+						<span class="sr-only"> Pinned.</span>
+					</Show>
+					<Show when={hasUnread()}>
+						<span class="sr-only"> {inboxStore.unread()} unread.</span>
+					</Show>
+				</span>
+			</Show>
 			<span class="flex w-full items-center gap-2">
 				<span class={`phone-launcher-icon phone-glyph ${COLORS[props.view.match] ?? "text-link"}`}>
 					<Show when={props.mobile} fallback={props.view.icon()}>

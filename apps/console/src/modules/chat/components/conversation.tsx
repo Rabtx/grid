@@ -99,6 +99,7 @@ import { addBoardTask, runSlashCommand } from "../lib/run-slash-command";
 import { agentCommands, availableCommands, type SlashCommand } from "../lib/slash-commands";
 
 import { Composer } from "./composer";
+import { DeskChangedFiles } from "./desk-thread";
 import { CrewSettingsDialog } from "./crew-settings";
 import { ThreadSetting } from "./thread-setting";
 import { GitControl } from "./git-control";
@@ -978,6 +979,8 @@ export function Conversation(props: {
 		transcript().blocks.flatMap((block) =>
 			block.kind === "tool" ? (block.diffs ?? []).filter((diff) => diff.path === path) : [],
 		);
+	const [requestedFileView, setRequestedFileView] =
+		createSignal<WorkspaceProps["requestedFileView"]>(undefined);
 	/** What the thread's workspace needs; null until the thread is known. */
 	const workspaceProps = (): WorkspaceProps | null => {
 		const current = place();
@@ -991,6 +994,9 @@ export function Conversation(props: {
 			project: current.project,
 			folder: workspace.folders()[current.project],
 			files: facts().files,
+			get requestedFileView() {
+				return requestedFileView();
+			},
 			diffsFor,
 			renderChat: (id) => (
 				<Conversation
@@ -1004,8 +1010,9 @@ export function Conversation(props: {
 			onSideChat: () => void openSide(),
 		};
 	};
-	function openChangedFile(path: string): void {
+	function openChangedFile(path: string, view: "file" | "changes" = "file"): void {
 		if (!workspaceProps()) return;
+		setRequestedFileView({ path, view });
 		const file = { kind: "file", path } as const;
 		layoutsStore.update(props.id, (layout) => openTab(layout, file));
 		requestAnimationFrame(() => {
@@ -1089,11 +1096,19 @@ export function Conversation(props: {
 						<Show when={embedded ? null : session()}>
 							{(current) => (
 								<div class="thread-document-heading hidden md:block">
-									<p class="thread-context-caption hidden lg:block">
-										{workspace.projects().find((p) => p.slug === current().project)?.name ??
-											current().project}
-										<span aria-hidden="true"> / </span>Thread
-									</p>
+									<div class="desk-document-top">
+										<p class="thread-context-caption hidden lg:block">
+											{workspace.projects().find((p) => p.slug === current().project)?.name ??
+												current().project}
+											<span aria-hidden="true"> / </span>Thread
+										</p>
+										<Show when={shell.desktop() && facts().files.length > 0 && place()}>
+											<DeskChangedFiles
+												files={facts().files}
+												onOpen={(path) => openChangedFile(path, "changes")}
+											/>
+										</Show>
+									</div>
 									<ThreadHeader title={current().title} status={status()} />
 								</div>
 							)}

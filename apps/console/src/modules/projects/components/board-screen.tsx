@@ -1,4 +1,4 @@
-import { useSearchParams } from "@solidjs/router";
+import { useIsRouting, useLocation, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
 	createEffect,
@@ -49,6 +49,7 @@ import {
 } from "@/kit";
 import "@/kit/delivery-mobile.css";
 import "@/kit/delivery-desktop.css";
+import "./board-workbench.css";
 import { ScreenState } from "@/kit/screen-state";
 import { useAuth } from "@/modules/auth";
 import { placementsStore, scopeFor } from "@/modules/environments";
@@ -61,6 +62,7 @@ import { ShellSlot } from "@/modules/shell";
 
 import { useWorkspace } from "../context/workspace-context";
 import { doneByDay, filterTasks, groupByOwner, ownedBy, ownerOptions } from "../lib/board";
+import { rememberDesktopBoard } from "../lib/board-return";
 import { boardStates, stateOf } from "../lib/workflow";
 import type { Task, WorkflowState } from "../types/project.types";
 
@@ -96,6 +98,48 @@ export function BoardScreen(): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
 	const [searchParams, setSearchParams] = useSearchParams();
+	const location = useLocation();
+	createEffect(
+		() => [location.pathname, location.search, auth.user()?.id] as const,
+		([path, search, account]) => rememberDesktopBoard(workspaceHref(path), search, account),
+	);
+	let queue: HTMLDivElement | undefined;
+	const routing = useIsRouting();
+	createEffect(
+		() => {
+			const request = workspace.boardFocusReturn();
+			if (
+				!request?.ready ||
+				location.pathname !== request.path ||
+				location.search !== request.search ||
+				routing() ||
+				isPending(workspace.tasks)
+			)
+				return null;
+			return request;
+		},
+		(request) => {
+			if (!request) return;
+			// Now the destination has its current rows, including changes of status group.
+			const paint = requestAnimationFrame(() => {
+				if (!queue?.isConnected || workspace.boardFocusReturn() !== request) return;
+				workspace.clearBoardFocusReturn(request);
+				if (!window.matchMedia?.("(min-width: 64rem)")?.matches) return;
+				// A slow write or route must not steal focus from a newly chosen control.
+				if (document.activeElement && document.activeElement !== document.body) return;
+				const links = queue.querySelectorAll<HTMLAnchorElement>("a[href]");
+				const row = Array.from(links).find(
+					(link) =>
+						link.pathname.endsWith(`/tasks/${request.number}`) && link.getClientRects().length > 0,
+				);
+				(row ?? queue.querySelector<HTMLInputElement>('input[aria-label="Filter tasks"]'))?.focus({
+					preventScroll: true,
+				});
+			});
+			return () => cancelAnimationFrame(paint);
+		},
+	);
+
 	const view = createMemo<BoardView>(() =>
 		searchParams.view === "owner" ? "owner" : searchParams.view === "list" ? "list" : "status",
 	);
@@ -172,22 +216,37 @@ export function BoardScreen(): JSX.Element {
 		return picked && !top.includes(picked) ? [...top, picked] : top;
 	};
 
+	// Project location belongs to the shell; view and action controls belong to the queue.
+	const createTask = () => (
+		<Button
+			variant="primary"
+			size="sm"
+			icon={<PlusIcon />}
+			kbd="C"
+			aria-label="New task"
+			aria-keyshortcuts="C"
+			aria-haspopup="dialog"
+			onClick={() => workspace.setNewTaskOpen(true)}
+		>
+			New task
+		</Button>
+	);
+	const ownerFilters = () => [
+		{ value: "all", label: "All owners" },
+		{ value: "me", label: "Assigned to me" },
+		{ value: "agents", label: "Given to agents" },
+		...ownerOptions(shown()?.tasks ?? []).filter((item) => item.value !== "all"),
+	];
+
 	return (
-		<div class="flex min-h-0 min-w-0 flex-1 flex-col">
+		<div
+			ref={(element) => {
+				queue = element;
+			}}
+			class="board-work-queue flex min-h-0 min-w-0 flex-1 flex-col"
+		>
 			<ShellSlot name="actions">
-				<SearchInput
-					icon={<SearchIcon />}
-					type="search"
-					enterkeyhint="search"
-					aria-label="Filter tasks"
-					placeholder="Filter"
-					value={query()}
-					onInput={(event) =>
-						setSearchParams({ q: event.currentTarget.value || undefined }, { replace: true })
-					}
-					class="hidden w-44 lg:flex"
-				/>
-				<div class="w-32">
+				<div class="flex items-center gap-2 lg:hidden">
 					<Select<BoardView>
 						label="Board view"
 						look="chip"
@@ -196,17 +255,8 @@ export function BoardScreen(): JSX.Element {
 						onChange={(next) => setSearchParams({ view: next === "status" ? undefined : next })}
 						groups={[{ options: BOARD_VIEWS }]}
 					/>
+					{createTask()}
 				</div>
-				<Button
-					variant="primary"
-					size="sm"
-					icon={<PlusIcon />}
-					kbd="C"
-					aria-haspopup="dialog"
-					onClick={() => workspace.setNewTaskOpen(true)}
-				>
-					New task
-				</Button>
 			</ShellSlot>
 			{/* Phones: the header's one action here is a new task, not a new thread. */}
 			<ShellSlot name="trailing">
@@ -293,7 +343,6 @@ export function BoardScreen(): JSX.Element {
 			</ShellSlot>
 			<div class="board-content flex min-h-0 flex-1 flex-col px-gutter pt-3 md:pt-4">
 				<header class="delivery-page-title delivery-board-heading">
-					<span class="delivery-context hidden lg:block">{shown()?.name || slug()}</span>
 					<h1>Board</h1>
 					<Show when={shown()}>
 						{(current) => (
@@ -303,7 +352,59 @@ export function BoardScreen(): JSX.Element {
 							</p>
 						)}
 					</Show>
+					<div class="board-desktop-heading-actions hidden">
+						<button
+							type="button"
+							class="board-activity-toggle focus-ring"
+							aria-expanded={activityOpen() ? "true" : "false"}
+							aria-controls="board-project-activity"
+							disabled={!shown()}
+							onClick={() => setActivityOpen((open) => !open)}
+						>
+							Project activity
+						</button>
+						{createTask()}
+					</div>
 				</header>
+				<div class="board-desktop-controls hidden">
+					<fieldset aria-label="Task layout" class="board-layout-choices">
+						<For each={BOARD_VIEWS}>
+							{(option) => (
+								<button
+									type="button"
+									class="focus-ring"
+									aria-pressed={view() === option.value ? "true" : "false"}
+									onClick={() =>
+										setSearchParams({ view: option.value === "status" ? undefined : option.value })
+									}
+								>
+									{option.label}
+								</button>
+							)}
+						</For>
+					</fieldset>
+					<div class="board-desktop-filters">
+						<Select<string>
+							label="Filter by owner"
+							look="chip"
+							width="md:w-60"
+							value={owner()}
+							onChange={(next) => setSearchParams({ owner: next === "all" ? undefined : next })}
+							groups={[{ label: "Show tasks", options: ownerFilters() }]}
+						/>
+						<SearchInput
+							aria-label="Filter tasks"
+							type="search"
+							icon={<SearchIcon />}
+							placeholder="Filter tasks…"
+							value={query()}
+							onInput={(event) =>
+								setSearchParams({ q: event.currentTarget.value || undefined }, { replace: true })
+							}
+							class="board-desktop-search"
+						/>
+					</div>
+				</div>
 				<div class="board-toolbar mb-3 flex shrink-0 items-center gap-2 lg:hidden">
 					<SearchInput
 						icon={<SearchIcon />}
@@ -595,7 +696,10 @@ function Board(props: {
 			<div class="-mt-1 mb-2">
 				<LoadingBar active={isPending(() => workspace.tasks())} />
 			</div>
-			<div class={["board-project-activity", { "max-lg:hidden": !props.activityOpen }]}>
+			<div
+				id="board-project-activity"
+				class={["board-project-activity", { hidden: !props.activityOpen }]}
+			>
 				<div class="flex items-center justify-between lg:hidden">
 					<Text as="h2" size="body" weight="medium">
 						Project activity
@@ -748,7 +852,7 @@ function Board(props: {
 			>
 				<Show
 					when={props.view !== "list"}
-					fallback={<TaskList states={states()} tasks={filteredTasks()} />}
+					fallback={<TaskList states={states()} tasks={filteredTasks()} filtered={isFiltered()} />}
 				>
 					<Show when={props.view === "owner" && ownerLanes().length === 0}>
 						<ScreenState

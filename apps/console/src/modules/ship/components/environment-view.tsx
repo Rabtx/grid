@@ -265,6 +265,7 @@ export function EnvironmentView(props: {
 				<Show when={!detail()}>
 					<ShipHeading
 						context={`${props.project} / Ship`}
+						contextHref={workspaceHref(`/ship/${props.project}`)}
 						title={envTitle(props.name)}
 						meta="Environment"
 					/>
@@ -294,6 +295,7 @@ export function EnvironmentView(props: {
 						<>
 							<ShipHeading
 								context={`${props.project} / Ship`}
+								contextHref={workspaceHref(`/ship/${props.project}`)}
 								title={envTitle(current().name)}
 								badge={
 									<Badge tone={BADGE_TONE[stateTone(current().state)]} dot>

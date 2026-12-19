@@ -80,7 +80,7 @@ async function seed(page: Page, role = "owner") {
 			return key.startsWith("grid:feature-tour:") ? "seen" : get.call(this, key);
 		};
 	});
-	await page.route(/\/\/127\.0\.0\.1:4547[12]\//, (r) =>
+	await page.route(/^http:\/\/(?:localhost|127\.0\.0\.1):4547[12]\//, (r) =>
 		r.fulfill({
 			contentType: "text/html",
 			body: "<!doctype html><title>Preview fixture</title><p>Release preview</p>",
@@ -252,7 +252,9 @@ test("retry reads the real preview ports, switching ports moves the iframe, and 
 	runner.previewError = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).tap();
 	await page.getByRole("button", { name: ":45472", exact: true }).tap();
-	await expect(page.locator("iframe").last()).toHaveAttribute("src", /127\.0\.0\.1:45472/);
+	const expectedPreview = new URL(page.url());
+	expectedPreview.port = "45472";
+	await expect(page.locator("iframe").last()).toHaveAttribute("src", expectedPreview.origin + "/");
 	await expect(page.frameLocator("iframe").last().getByText("Release preview")).toBeVisible();
 	await page.getByRole("button", { name: "Close the split", exact: true }).last().tap();
 	await expect(draft).toHaveValue("Release notes still in progress");

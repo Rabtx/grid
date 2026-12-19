@@ -27,6 +27,14 @@ import type {
 	WorkflowState,
 } from "../types/project.types";
 
+type BoardFocusReturn = {
+	from: string;
+	path: string;
+	search: string;
+	number: number;
+	ready: boolean;
+};
+
 type WorkspaceState = {
 	projects: () => Project[];
 	/** A failed directory is not an empty workspace. Keep the shell and the requested route alive. */
@@ -51,8 +59,10 @@ type WorkspaceState = {
 	activeTask: () => Task | null;
 	/** Open a task over the board, keeping the board's filters. */
 	openTask: (number: number) => void;
-	/** Leave the panel for the board, keeping the board's filters. */
-	closeTask: () => void;
+	/** Leave the panel for the board; on desktop, refocus after pending edits settle. */
+	closeTask: (afterEdits?: Promise<unknown>) => void;
+	boardFocusReturn: () => BoardFocusReturn | null;
+	clearBoardFocusReturn: (request: BoardFocusReturn) => void;
 	newTaskOpen: () => boolean;
 	setNewTaskOpen: (open: boolean) => void;
 	/** What a new task starts with: the lane it was added from, say. */
@@ -339,11 +349,42 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 		navigate(`/board/${slug}/tasks/${number}${search}`, { scroll: false });
 	}
 
-	function closeTask(): void {
-		const slug = untrack(activeSlug);
+	// The task and plain Board are distinct route instances. Keep this transient
+	// request above them so an old or still-loading list cannot consume it.
+	const [boardFocusReturn, setBoardFocusReturn] = createSignal<BoardFocusReturn | null>(null);
+	function clearBoardFocusReturn(request: BoardFocusReturn): void {
+		setBoardFocusReturn((current) => (current === request ? null : current));
+	}
+	createEffect(
+		() => [boardFocusReturn(), location.pathname, location.search] as const,
+		([request, path, search]) => {
+			if (
+				request &&
+				(search !== request.search || (path !== request.from && path !== request.path))
+			) {
+				clearBoardFocusReturn(request);
+			}
+		},
+	);
+
+	function closeTask(afterEdits?: Promise<unknown>): void {
+		const [slug, from, search, number] = untrack(
+			() => [activeSlug(), location.pathname, location.search, activeTaskNumber()] as const,
+		);
 		if (!slug) return;
-		const search = untrack(() => location.search);
-		navigate(`/board/${slug}${search}`, { scroll: false });
+		const path = `/board/${slug}`;
+		if (afterEdits && number !== null) {
+			const request = { from, path, search, number, ready: false };
+			setBoardFocusReturn(request);
+			void afterEdits.then(() => {
+				setBoardFocusReturn((current) =>
+					current === request ? { ...request, ready: true } : current,
+				);
+			});
+		} else {
+			setBoardFocusReturn(null);
+		}
+		navigate(`${path}${search}`, { scroll: false });
 	}
 
 	const [projectAction, setProjectAction] = createSignal<ProjectAction | null>(null);
@@ -408,6 +449,8 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 		activeTask,
 		openTask,
 		closeTask,
+		boardFocusReturn,
+		clearBoardFocusReturn,
 		newTaskOpen,
 		setNewTaskOpen: (open) => {
 			if (open) setNewTaskDefaults({});

@@ -1,0 +1,16 @@
+/* Place group descriptions next to controls only when the actual document has room. */
+@media (min-width:64rem) {
+	.settings-workspace {container:grid-settings-document / inline-size;}
+	.settings-workspace .settings-detail {width:100%;max-inline-size:64rem;gap:1.25rem;padding:1.25rem clamp(1rem,4%,3rem) 3rem;}
+	.settings-workspace .settings-intro {padding-block-end:.875rem;border-color:var(--desk-divider,var(--kit-line));}
+	.settings-workspace .settings-heading-line h1 {font-size:1.25rem;letter-spacing:-.025em;}
+	.settings-workspace .settings-group {gap:.5rem;}
+	.settings-workspace .settings-group-head {align-items:start;}
+	.settings-workspace .settings-group-head h2 {font-size:.875rem;}
+	.settings-workspace .settings-rows {border:0;border-radius:0;box-shadow:none;background:none;border-block:1px solid var(--desk-divider,var(--kit-line));}
+	.settings-workspace .settings-row {min-block-size:2.75rem;}
+	@container grid-settings-document (min-width:47rem) {
+		.settings-group:has(> .settings-rows) {display:grid;grid-template-columns:minmax(11rem,1fr) minmax(19rem,2.3fr);gap:1.5rem;align-items:start;}
+		.settings-group-head {padding-block-start:.375rem;}
+	}
+}

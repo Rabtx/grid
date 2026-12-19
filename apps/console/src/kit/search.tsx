@@ -2,6 +2,7 @@ import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 
 import { Kbd } from "./badge";
+import { Button } from "./button";
 import { SearchIcon } from "./icons";
 
 /*
@@ -11,7 +12,11 @@ import { SearchIcon } from "./icons";
 
 /** Search's frame inside its dialog: never taller than the screen allows. */
 export function SearchPanel(props: { children: JSX.Element }): JSX.Element {
-	return <div class="flex max-h-[min(42rem,80dvh)] flex-col">{props.children}</div>;
+	return (
+		<div data-global-search class="flex max-h-[min(42rem,80dvh)] flex-col">
+			{props.children}
+		</div>
+	);
 }
 
 /** The field: what to look for, and whether Enter searches or asks. */
@@ -22,11 +27,15 @@ export function SearchField(props: {
 	placeholder: string;
 	/** Asking: the field shows an Ask badge instead of Esc. */
 	asking: boolean;
+	onClear?: () => void;
 	inputRef?: (el: HTMLInputElement) => void;
 	label: string;
 }): JSX.Element {
 	return (
-		<div class="flex h-13 shrink-0 items-center gap-2.5 border-line border-b px-4">
+		<div
+			data-command-query
+			class="flex h-13 shrink-0 items-center gap-2.5 border-line border-b px-4"
+		>
 			<SearchIcon class="size-4 shrink-0 text-fg-subtle" />
 			<input
 				ref={(el) => {
@@ -43,6 +52,16 @@ export function SearchField(props: {
 				onKeyDown={(event) => props.onKeyDown(event)}
 				class="min-w-0 flex-1 bg-transparent text-body-lg text-fg outline-none placeholder:text-fg-faint"
 			/>
+			<Show when={props.onClear && props.value.length > 0}>
+				<Button
+					variant="ghost"
+					size="sm"
+					aria-label="Clear search"
+					onClick={() => props.onClear?.()}
+				>
+					Clear
+				</Button>
+			</Show>
 			<Show when={props.asking} fallback={<Kbd>esc</Kbd>}>
 				<span class="shrink-0 rounded-pill bg-accent/10 px-2 py-0.5 text-caption text-accent">
 					Ask
@@ -75,6 +94,7 @@ export function ResultRow(props: {
 	return (
 		<button
 			type="button"
+			data-command-result
 			aria-current={props.active ? "true" : undefined}
 			onMouseMove={() => props.onHover()}
 			onClick={() => props.onPick()}

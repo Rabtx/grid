@@ -1,0 +1,64 @@
+/* At desktop widths navigation, queue controls, review document and optional properties
+   have distinct jobs. The phone keeps its existing single-column controls. */
+@media (min-width: 64rem) {
+ .project-pulls { --delivery-inset:clamp(1rem,2.2vw,2rem); padding:0 0 2.5rem; max-inline-size:none; container-type:inline-size; }
+ .project-pulls .delivery-pulls-title { align-items:center; padding:1rem var(--delivery-inset) .8rem; border-bottom:0; }
+ .project-pulls .delivery-pulls-title h1,.delivery-pull-changes .delivery-diff-heading h1 {font-size:1.25rem;letter-spacing:-.025em;line-height:1.35}
+ .delivery-pulls-title .delivery-context {display:none}
+ .delivery-queue-toolbar {display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1rem;justify-content:space-between;padding:.15rem var(--delivery-inset) .65rem;border-block-end:1px solid var(--desk-divider,var(--kit-line))}
+ .delivery-queue-toolbar fieldset {width:auto;gap:.15rem;padding:0;background:transparent}
+ .delivery-queue-toolbar fieldset button {background:transparent;border-radius:var(--radius-kit);box-shadow:none;padding-inline:.65rem;font-size:.8125rem}
+ .delivery-queue-toolbar fieldset button[aria-pressed=true] {background:var(--desk-active,var(--kit-fill))}
+ .delivery-queue-toolbar input {width:clamp(10rem,20cqw,16rem);height:1.9rem;font-size:.8125rem}
+ .project-pulls h3 {padding:.65rem var(--delivery-inset);margin:0;background:var(--desk-nav,var(--kit-fill));border-block:1px solid var(--desk-divider,var(--kit-line));font-size:.8125rem;font-weight:570;letter-spacing:normal}
+ .delivery-queue-toolbar + h3 {border-block-start:0}
+ .project-pulls .delivery-pr-row {display:grid;grid-template-columns:1.15rem minmax(2.5rem,auto) minmax(8rem,1fr) minmax(3rem,.21fr) minmax(5rem,auto) minmax(3rem,auto);grid-template-areas:"state number title author checks time";align-items:center;gap:.55rem;min-block-size:2.65rem;padding:.42rem var(--delivery-inset);border-color:var(--desk-divider,var(--kit-line))}
+ .delivery-pr-row:hover,.delivery-pr-row:focus-visible {background:var(--desk-hover,var(--kit-fill))}
+ .delivery-pr-row > span:first-child {grid-area:state;background:none;width:1rem;height:1rem}
+ .delivery-pr-row .delivery-pr-title {display:contents}
+ .delivery-pr-id {grid-area:number}
+ .delivery-pr-title > :first-child {grid-area:title;min-width:0;font-size:.875rem;color:var(--kit-fg)}
+ .delivery-pr-id,.delivery-pr-time {font-size:.75rem;color:var(--kit-fg-muted);font-variant-numeric:tabular-nums}
+ .delivery-pr-time {grid-area:time;text-align:end}
+ .delivery-pr-owner {grid-area:author;font-size:.75rem}
+ .project-pulls .delivery-pr-check {grid-area:checks;justify-self:start;gap:.25rem;font-size:.75rem}
+ .delivery-pull-document .delivery-record-workspace.mx-auto {margin:0 auto;max-width:77rem;padding:1.5rem clamp(1rem,2.5cqw,2rem) 3rem}
+ .delivery-document-reading {min-inline-size:0}
+ .delivery-document-reading > header {gap:.5rem}
+ .delivery-document-reading .delivery-record-label {font-size:.75rem}
+ .delivery-document-reading header h1 {font-size:clamp(1.3rem,1.1rem + .5cqw,1.75rem)}
+ .delivery-document-reading > section {padding-block-start:1rem}
+ .delivery-document-tools {display:flex;align-items:center;gap:.5rem}
+ .delivery-document-tools .delivery-view-diff,.delivery-panel-toggle {display:inline-flex;align-items:center;gap:.4rem;min-block-size:1.9rem;border-radius:var(--radius-kit);padding:.25rem .55rem;font-size:.8125rem;font-weight:500}
+ .delivery-document-tools .delivery-view-diff {background:var(--desk-active,var(--kit-fill))}
+ .delivery-panel-toggle {border:1px solid var(--desk-divider,var(--kit-line));color:var(--kit-fg-muted);cursor:pointer}
+ .delivery-panel-toggle[aria-expanded=true],.delivery-panel-toggle:hover {background:var(--desk-hover,var(--kit-fill));color:var(--kit-fg)}
+ .delivery-pr-inspector {min-inline-size:0;padding:0 0 1rem;color:var(--kit-fg-muted);font-size:.8125rem}
+ .delivery-pr-inspector h2 {color:var(--kit-fg);font-size:.8125rem;font-weight:600;margin:0 0 .75rem}
+ .delivery-pr-inspector dl {margin:0 0 1.2rem}
+ .delivery-pr-inspector dl > div {display:grid;grid-template-columns:3.5rem minmax(0,1fr);align-items:baseline;gap:.5rem;margin-block:.52rem}
+ .delivery-pr-inspector dd {margin:0;color:var(--kit-fg);overflow-wrap:anywhere}
+ .delivery-pr-inspector code {font-size:.75rem}
+ .delivery-pr-inspector ul {display:grid;gap:.5rem;font-size:.8125rem}
+ .delivery-source {display:grid;gap:.35rem;color:var(--kit-fg);border-block-start:1px solid var(--desk-divider,var(--kit-line));margin-block-start:1.2rem;padding-block-start:.85rem;overflow-wrap:anywhere}
+ .delivery-source span {color:var(--kit-fg-muted);font-size:.75rem}
+ .delivery-source:hover {text-decoration:underline}
+ .delivery-pull-changes .delivery-diff-outline {order:1;border-right:0;border-inline-start:1px solid var(--desk-divider,var(--kit-line));width:clamp(10rem,16vw,15rem);background:var(--desk-nav,var(--kit-surface))}
+ .delivery-diff-outline[data-outline-collapsed=true] {display:none}
+ .delivery-diff-controls {position:sticky;inset-block-start:0;z-index:2;flex-wrap:wrap;background:var(--desk-canvas,var(--kit-surface));padding-block:.5rem}
+ .delivery-diff-canvas .delivery-diff-heading {padding-block:.25rem .75rem;margin-block-end:0}
+ .delivery-diff-canvas .delivery-diff-file {border-radius:var(--radius-kit)}
+ @container (min-width:45rem) {
+ .delivery-record-workspace:has(>.delivery-pr-inspector) {display:grid;grid-template-columns:minmax(0,1fr) clamp(11rem,25%,17rem);align-items:start;gap:clamp(1rem,3cqw,2rem)}
+ .delivery-record-workspace:has(>.delivery-pr-inspector) .delivery-document-reading {display:flex;flex-direction:column;gap:1.3rem}
+ .delivery-pr-inspector {position:sticky;inset-block-start:1rem;border-inline-start:1px solid var(--desk-divider,var(--kit-line));padding-inline-start:1rem}
+ }
+ @container (max-width:45rem) {
+ .project-pulls .delivery-pr-row {grid-template-columns:1.15rem auto minmax(0,1fr) auto;grid-template-areas:"state number title checks" ". . author time";row-gap:.25rem}
+ .delivery-pr-row .delivery-pr-time {display:inline}
+ .delivery-record-workspace:has(>.delivery-pr-inspector) {display:flex;flex-direction:column;gap:1.1rem}
+ .delivery-document-reading {display:contents}
+ .delivery-record-workspace>.delivery-pr-inspector {order:-1;border-block-end:1px solid var(--desk-divider,var(--kit-line))}
+ .delivery-document-reading > header {order:-2}
+ }
+}

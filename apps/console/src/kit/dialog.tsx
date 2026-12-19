@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, Show, untrack } from "solid-js";
+import { createEffect, createSignal, onSettled, Show, untrack } from "solid-js";
 
 import { CloseIcon } from "./icons";
 import { SHEET_CLOSE } from "./popover";
@@ -31,6 +31,8 @@ export function Dialog(props: {
 	title: string;
 	description?: string;
 	kind?: Kind;
+	/** In-flow non-modal inspector from 80rem. Other dialogs remain native modals. */
+	dockOnWide?: boolean;
 	/** Width from md, e.g. `36rem`. */
 	width?: string;
 	/** Buttons along the bottom, right-aligned on desktop and stacked on phones. */
@@ -44,12 +46,55 @@ export function Dialog(props: {
 	let dialog: HTMLDialogElement | undefined;
 	const kind = () => props.kind ?? "dialog";
 
+	const media =
+		untrack(() => props.dockOnWide) && typeof matchMedia === "function"
+			? matchMedia("(min-width: 80rem)")
+			: undefined;
+	const [docked, setDocked] = createSignal(Boolean(media?.matches));
+	let openedDocked = false;
+
+	onSettled(() => {
+		if (!media) return;
+		const resize = () => setDocked(media.matches);
+		// Another native modal or a popover always has first claim on Escape.
+		const escape = (event: KeyboardEvent) => {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.key !== "Escape" ||
+				!docked() ||
+				!dialog?.open ||
+				document.querySelector(":modal, :popover-open")
+			)
+				return;
+			event.preventDefault();
+			props.onClose();
+		};
+		media.addEventListener?.("change", resize);
+		document.addEventListener("keydown", escape);
+		return () => {
+			media.removeEventListener?.("change", resize);
+			document.removeEventListener("keydown", escape);
+		};
+	});
+
 	createEffect(
-		() => props.open,
-		(open) => {
+		() => [props.open, docked()] as const,
+		([open, dock]) => {
 			if (!dialog) return;
-			if (open && !dialog.open) dialog.showModal();
-			else if (!open && dialog.open) dialog.close();
+			const switching = open && dialog.open && openedDocked !== dock;
+			const field =
+				switching && dialog.contains(document.activeElement)
+					? (document.activeElement as HTMLElement | null)
+					: null;
+			// Reuse one DOM and draft. A native dialog must first close to change modality.
+			if (switching) dialog.close();
+			if (open && !dialog.open) {
+				if (dock) dialog.show();
+				else dialog.showModal();
+				openedDocked = dock;
+				field?.focus({ preventScroll: true });
+			} else if (!open && dialog.open) dialog.close();
 		},
 	);
 
@@ -71,10 +116,16 @@ export function Dialog(props: {
 			}}
 			aria-label={props.title}
 			data-grid-sheet={kind()}
-			// Untracked: closing it from the effect above fires this synchronously.
-			onClose={() => untrack(() => props.onClose())}
+			data-desktop-inspector={props.dockOnWide ? "" : undefined}
+			aria-modal={props.dockOnWide && props.open ? (docked() ? "false" : "true") : undefined}
+			onClose={() =>
+				untrack(() => {
+					// A close event from a resize can arrive after the same dialog reopened.
+					if (!props.dockOnWide || (!dialog?.open && props.open)) props.onClose();
+				})
+			}
 			onClick={(event) => {
-				if (event.target === event.currentTarget) props.onClose();
+				if (!docked() && event.target === event.currentTarget) props.onClose();
 			}}
 			style={props.width ? { "--dialog-width": props.width } : undefined}
 			class={`flex-col overflow-hidden bg-surface-raised p-0 text-fg shadow-float transition-[translate,opacity,display,overlay] transition-discrete duration-slow ease-sheet backdrop:bg-black/30 open:flex ${PLACEMENT[kind()]}`}

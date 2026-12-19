@@ -57,6 +57,8 @@ export type WorkspaceProps = {
 	/** The files the agent has changed in this thread. */
 	files: readonly ChangedFile[];
 	diffsFor: (path: string) => FileDiff[];
+	/** Diff requested by the header, current file by the inspector. */
+	requestedFileView?: { path: string; view: "file" | "changes" };
 	/** One pane only, whatever the layout says: the phone's docked card. */
 	single?: boolean;
 	/** Draws a side chat's tab: the chat module's conversation, which this module cannot import. */
@@ -361,6 +363,8 @@ function PaneView(
 											cwd={props.place.cwd}
 											path={path()}
 											diffs={props.diffsFor(path())}
+											desktop={props.canSplit}
+											requestedView={props.requestedFileView}
 											active={tabId(tab()) === props.pane.active}
 										/>
 									)}

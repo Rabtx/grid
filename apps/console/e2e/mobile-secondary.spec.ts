@@ -212,3 +212,59 @@ test("a shared Inbox lens can be reset after every project row is gone", async (
 	await reset.click();
 	await expect(page).toHaveURL(/\/studio\/inbox\?view=all$/);
 });
+
+test.describe("Desktop inbox triage", () => {
+	test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 840 } });
+	test("desktop Inbox browses a filtered queue without writing to either source", async ({
+		page,
+	}) => {
+		await workspace(page);
+		const writes: string[] = [];
+		page.on("request", (r) => {
+			if (r.method() !== "GET" && r.url().includes("/runner/inbox")) writes.push(r.url());
+		});
+		await page.goto("/studio/inbox?view=all&item=alpha");
+		const nav = page.getByRole("group", { name: "Browse this queue" });
+		const prev = nav.getByRole("button", { name: "Previous item" }),
+			next = nav.getByRole("button", { name: "Next item" });
+		await expect(prev).toBeDisabled();
+		await expect(page.getByRole("heading", { name: "alpha build" })).toBeVisible();
+		await next.click();
+		await expect(page.getByRole("heading", { name: "beta build" })).toBeVisible();
+		await expect(page).toHaveURL(/item=beta/);
+		await expect(next).toBeDisabled();
+		await page.reload();
+		await expect(page.getByRole("heading", { name: "beta build" })).toBeVisible();
+		await prev.click();
+		await expect(page.getByRole("heading", { name: "alpha build" })).toBeVisible();
+		expect(writes).toEqual([]);
+	});
+	test("desktop Inbox retry restores the deep-linked project activity without opening its source", async ({
+		page,
+	}) => {
+		await workspace(page);
+		let refreshed = false;
+		const writes: string[] = [];
+		await page.route("**/runner/inbox**", async (route) => {
+			const request = route.request(),
+				url = new URL(request.url());
+			if (!url.pathname.startsWith("/runner/inbox")) return route.fallback();
+			if (request.method() !== "GET") writes.push(request.url());
+			if (url.pathname !== "/runner/inbox") return route.fallback();
+			if (url.searchParams.get("refresh") === "1") refreshed = true;
+			if (!refreshed)
+				return route.fulfill({ status: 503, json: { message: "Temporarily unavailable" } });
+			return route.fallback();
+		});
+		await page.goto("/studio/inbox?view=all&project=alpha&item=alpha");
+		const failure = page.getByRole("alert").filter({ hasText: "Inbox unavailable" });
+		await expect(failure).toBeVisible();
+		expect(refreshed).toBe(false);
+		await page.getByRole("button", { name: "Try again", exact: true }).click();
+		await expect(page.getByRole("heading", { name: "alpha build" })).toBeVisible();
+		await expect(page.getByRole("group", { name: "Browse this queue" })).toContainText("1 of 1");
+		await expect(page).toHaveURL(/project=alpha/);
+		expect(refreshed).toBe(true);
+		expect(writes).toEqual([]);
+	});
+});
