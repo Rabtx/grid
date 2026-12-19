@@ -32,6 +32,13 @@ const InviteScreen = lazy(() => import("@/modules/workspaces/components/invite-s
 const HomeScreen = lazy(() => import("@/modules/home/components/home-screen"), {
 	export: "HomeScreen",
 });
+const TodayScreen = lazy(() => import("@/modules/home/components/home-screen"), {
+	export: "TodayScreen",
+});
+const FigmaProjectsScreen = lazy(
+	() => import("@/modules/projects/components/figma-projects-screen"),
+	{ export: "FigmaProjectsScreen" },
+);
 const MoreScreen = lazy(() => import("@/modules/shell/components/more-screen"), {
 	export: "MoreScreen",
 });
@@ -151,6 +158,11 @@ const Router = createRouter({
 		{ path: "/guest/:token", component: GuestRoute },
 		// The first screen of the day: what needs you, the work in flight, and what runs next.
 		{ path: "/home", component: () => <Authed screen={HomeScreen} title="Today" /> },
+		{ path: "/home/today", component: () => <Authed screen={TodayScreen} title="Today" /> },
+		{
+			path: "/home/projects",
+			component: () => <Authed screen={FigmaProjectsScreen} title="Projects" />,
+		},
 		{ path: "/home/more", component: () => <Authed screen={MoreScreen} title="More" /> },
 		{ path: "/home/pulse", component: () => <Authed screen={PulseScreen} title="Pulse" /> },
 		{

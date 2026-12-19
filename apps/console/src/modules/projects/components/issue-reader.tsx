@@ -1,25 +1,19 @@
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
-import { fetchProjectAttemptFacts, type LegacyRun } from "@/lib/project-attempt-facts";
-import { placementsStore, scopeFor } from "@/modules/environments";
 import { useAuth } from "@/modules/auth";
-import { notify } from "@/kit";
+import { MoreIcon, notify } from "@/kit";
 import { draftsStore, taskDraft } from "@/modules/chat/stores/drafts";
-import { useProjectCreation, useWorkspaces } from "@/modules/workspaces";
+import { useProjectCreation } from "@/modules/workspaces";
 import { useNavigate } from "@solidjs/router";
 import { workspaceHref } from "@/lib/active-workspace";
 
 import { projectsService } from "../services/projects.service";
-import {
-	documentRequirementHref,
-	listRequirementRevisions,
-	requirementLabel,
-	type RequirementVersionSummary,
-} from "../services/requirement-revisions";
+
 import { stateOf } from "../lib/workflow";
 import type { Task, WorkflowState } from "../types/project.types";
 import { IssueGlyph, IssueStateMark } from "./issue-glyph";
+import { IssuePropertiesSheet, IssueRequirementRows, useIssueEvidence } from "./issue-evidence";
 import "./issue-workbench.css";
 
 const time = (value: string) => {
@@ -36,10 +30,10 @@ export function IssueReader(props: {
 	workflow: WorkflowState[];
 	title: string;
 	onFollow?: (href: string) => void;
+	phoneDetail?: boolean;
 }): JSX.Element {
 	const auth = useAuth();
 	const canEdit = useProjectCreation();
-	const memberships = useWorkspaces();
 	const navigate = useNavigate();
 	type RecordState =
 		| { tag: "loading" }
@@ -47,11 +41,8 @@ export function IssueReader(props: {
 		| { tag: "missing" }
 		| { tag: "ready"; issue: Task };
 	const [record, setRecord] = createSignal<RecordState>({ tag: "loading" });
-	const [refs, setRefs] = createSignal<RequirementVersionSummary[] | "error" | "loading">(
-		"loading",
-	);
-	const [revision, retry] = createSignal(0),
-		[refRevision, retryRefs] = createSignal(0);
+	const [revision, retry] = createSignal(0);
+	const [properties, setProperties] = createSignal(false);
 	const context = () =>
 		workspaceHref(`/board/${encodeURIComponent(props.project)}/tasks/${props.number}`);
 	createEffect(
@@ -78,90 +69,18 @@ export function IssueReader(props: {
 			};
 		},
 	);
-	createEffect(
-		() => [auth.token(), context(), props.project, refRevision()] as const,
-		([token, , slug]) => {
-			let current = true;
-			setRefs("loading");
-			if (!token || !slug) {
-				setRefs("error");
-				return;
-			}
-			void listRequirementRevisions(token, slug)
-				.then((items) => {
-					if (current) setRefs(items);
-				})
-				.catch(() => {
-					if (current) setRefs("error");
-				});
-			return () => {
-				current = false;
-			};
-		},
-	);
-	const [attempts, setAttempts] = createSignal<LegacyRun[] | "loading" | "unavailable">("loading");
-	const [attemptRevision, retryAttempts] = createSignal(0);
-	createEffect(
-		() =>
-			[
-				auth.token(),
-				context(),
-				props.project,
-				props.number,
-				scopeFor(placementsStore.environmentOf(props.project)),
-				attemptRevision(),
-			] as const,
-		([token, , slug, number, scope]) => {
-			let current = true;
-			setAttempts("loading");
-			if (!token || !slug) {
-				setAttempts("unavailable");
-				return;
-			}
-			void fetchProjectAttemptFacts(token, scope, slug, undefined, number)
-				.then((result) => {
-					if (current)
-						setAttempts(
-							result.attempts.filter(
-								(attempt) => attempt.project === slug && attempt.taskNumber === number,
-							),
-						);
-				})
-				.catch(() => {
-					if (current) setAttempts("unavailable");
-				});
-			return () => {
-				current = false;
-			};
-		},
-	);
-	const latestAttempt = () => {
-		const items = attempts(),
-			it = issue(),
-			ws = memberships.current()?.id;
-		if (!Array.isArray(items) || !it || !ws) return null;
-		return (
-			items.find(
-				(run) =>
-					run.workspaceId === ws &&
-					run.taskKey === it.key &&
-					Date.parse(run.createdAt) >= Date.parse(it.createdAt),
-			) ?? null
-		);
-	};
 	const issue = () => {
 		const s = record();
 		return s.tag === "ready" ? s.issue : null;
 	};
-	const linked = () => {
-		const records = refs(),
-			it = issue();
-		return !Array.isArray(records) || !it
-			? []
-			: records.filter((r) =>
-					r.linkedIssues.some((link) => link.number === it.number && link.key === it.key),
-				);
-	};
+	const evidence = useIssueEvidence({
+		get project() {
+			return props.project;
+		},
+		get issue() {
+			return issue();
+		},
+	});
 	const name = (id: string) => stateOf(props.workflow, id);
 	async function copy(value: string, label: string) {
 		try {
@@ -180,22 +99,12 @@ export function IssueReader(props: {
 		else navigate(path);
 	}
 
-	const link = (href: string, label: string) => (
-		<a
-			href={href}
-			class="focus-ring"
-			onClick={(event) => {
-				if (!props.onFollow || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-					return;
-				event.preventDefault();
-				props.onFollow(href);
-			}}
-		>
-			{label}
-		</a>
-	);
 	return (
-		<section class="g2-issue-reader" aria-label="Issue preview">
+		<section
+			class="g2-issue-reader"
+			aria-label="Issue preview"
+			data-phone-issue-reader={props.phoneDetail ? "" : undefined}
+		>
 			<Show
 				when={issue()}
 				fallback={
@@ -269,9 +178,52 @@ export function IssueReader(props: {
 							</Show>
 						</nav>
 						<div class="g2-issue-body">
+							<Show when={props.phoneDetail}>
+								<span class="g2-issue-project-crumb">
+									<IssueGlyph name="phone-project" />
+									{props.projectName}
+								</span>
+							</Show>
 							<h2>{item().title}</h2>
 							<Show when={item().description}>
 								<p class="g2-issue-description">{item().description}</p>
+							</Show>
+							<Show when={props.phoneDetail}>
+								<section class="g2-edit-issue-properties">
+									<button
+										type="button"
+										class="g2-properties-trigger focus-ring"
+										aria-label="See all issue properties"
+										aria-haspopup="dialog"
+										onClick={() => setProperties(true)}
+									>
+										<span>Properties</span>
+										<IssueGlyph name="phone-properties" fallback={<MoreIcon />} />
+									</button>
+									<div class="g2-properties-chips">
+										<span>
+											<IssueStateMark
+												status={item().status}
+												category={name(item().status).category}
+												responsive
+											/>
+											{name(item().status).name}
+										</span>
+										<span>
+											<IssueGlyph name="phone-detail-unassigned" />
+											{item().owner?.name ?? "Unassigned"}
+										</span>
+									</div>
+								</section>
+								<IssuePropertiesSheet
+									open={properties()}
+									onClose={() => setProperties(false)}
+									task={item()}
+									state={name(item().status)}
+									project={props.project}
+									projectName={props.projectName}
+									evidence={evidence}
+								/>
 							</Show>
 							<section class="g2-issue-activity" aria-label="Issue activity">
 								<h3>Activity</h3>
@@ -284,7 +236,7 @@ export function IssueReader(props: {
 									</p>
 								</Show>
 							</section>
-							<Show when={latestAttempt()}>
+							<Show when={evidence.latest()}>
 								{(run) => (
 									<section class="g2-issue-activity g2-issue-attempt" aria-label="Recorded attempt">
 										<h3>Recorded attempt</h3>
@@ -315,14 +267,10 @@ export function IssueReader(props: {
 									</section>
 								)}
 							</Show>
-							<Show when={attempts() === "unavailable"}>
+							<Show when={evidence.attempts() === "error"}>
 								<output class="g2-attempt-unavailable">
 									Attempt history unavailable.{" "}
-									<button
-										type="button"
-										class="focus-ring"
-										onClick={() => retryAttempts((n) => n + 1)}
-									>
+									<button type="button" class="focus-ring" onClick={evidence.retryAttempts}>
 										Retry
 									</button>
 								</output>
@@ -345,42 +293,11 @@ export function IssueReader(props: {
 								</p>
 							</Show>
 							<h3>Requirement</h3>
-							<Show when={refs() !== "loading"} fallback={<output>Loading requirements…</output>}>
-								<Show
-									when={refs() !== "error"}
-									fallback={
-										<p>
-											Could not load requirements.{" "}
-											<button
-												class="focus-ring"
-												type="button"
-												onClick={() => retryRefs((n) => n + 1)}
-											>
-												Retry
-											</button>
-										</p>
-									}
-								>
-									<Show when={linked().length} fallback={<p>No linked requirement</p>}>
-										<For each={linked()}>
-											{(ref) => (
-												<div class="g2-issue-reference">
-													<IssueGlyph name="requirement" />
-													<span>
-														{ref.sourceKind === "document"
-															? link(
-																	documentRequirementHref(props.project, ref),
-																	`${ref.title} · v${ref.revision}`,
-																)
-															: `${ref.title} · v${ref.revision}`}
-														<small>{requirementLabel(ref)}</small>
-													</span>
-												</div>
-											)}
-										</For>
-									</Show>
-								</Show>
-							</Show>
+							<IssueRequirementRows
+								project={props.project}
+								evidence={evidence}
+								follow={props.onFollow}
+							/>
 							<h3>Project</h3>
 							<p>
 								<IssueGlyph name="issue-project" />

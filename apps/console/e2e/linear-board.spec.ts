@@ -52,7 +52,7 @@ async function seed(page: Page, role = "owner") {
 		"/api/v1/auth/refresh": {
 			user: { id: "maya", username: "Maya", email: "maya@example.invalid" },
 			accessToken: "fixture",
-			accessTokenExpiresAt: "2030-12-18T00:00:00Z",
+			accessTokenExpiresAt: "2026-12-16T12:15:00Z",
 		},
 		"/api/v1/workspaces": [{ id: "studio", slug: "studio", name: "Studio", role, isDefault: true }],
 		"/api/v1/workspaces/studio/projects": [
@@ -138,21 +138,23 @@ test("the filtered desktop queue stays interactive while inspecting and editing 
 	await activity.click();
 	await expect(queue.getByText("No agent working")).toBeHidden();
 	await layout.click();
-	await page
-		.locator("[popover]:popover-open")
-		.getByRole("menuitem", { name: "By owner", exact: true })
-		.click();
-	await expect(page).toHaveURL(/view=owner/);
-	await layout.click();
-	await page.locator("[popover]:popover-open").getByRole("menuitem", { name: /^List/ }).click();
-	await queue.getByRole("button", { name: "Filter issues" }).click();
-	await queue.getByRole("button", { name: "Filter by owner", exact: true }).click();
 	const picker = page.locator("[popover]:popover-open");
+	await picker.getByRole("button", { name: "Board", exact: true }).click();
+	await picker.getByRole("button", { name: "Columns", exact: true }).click();
+	await picker.getByRole("button", { name: "Assignee", exact: true }).click();
+	await expect(page).toHaveURL(/view=owner/);
+	await picker.getByRole("button", { name: "List", exact: true }).click();
+	await page.keyboard.press("Escape");
+	const filters = queue.getByRole("button", { name: "Filter issues" });
+	await filters.click();
+	await picker.getByRole("button", { name: "Assignee", exact: true }).click();
 	await picker.getByRole("button", { name: "Assigned to me", exact: true }).click();
+	await filters.click();
 	const search = queue.getByRole("searchbox", { name: "Filter tasks" });
 	await search.fill("nowhere");
 	await expect(queue.getByText("No tasks match these filters")).toBeVisible();
 	await search.fill("release");
+	await search.press("Enter");
 	const first = queue.getByRole("link", { name: /Show review status/ });
 	const next = queue.getByRole("link", { name: /Open release evidence/ });
 	await expect(first).toBeVisible();
@@ -209,10 +211,11 @@ test("the filtered desktop queue stays interactive while inspecting and editing 
 	}
 	await expect(three).toBeHidden();
 	await expect(next).toBeFocused();
-	await expect(search).toHaveValue("release");
 	await expect(page).toHaveURL(/view=list.*owner=me.*q=release/);
 	await page.reload();
+	await filters.click();
 	await expect(search).toHaveValue("release");
+	await page.keyboard.press("Escape");
 	await expect(next).toBeVisible();
 	expect(errors).toEqual([]);
 });
@@ -242,8 +245,8 @@ test("desktop create leads with the task and saves the chosen status and named o
 	await page.goto("/studio/board/release");
 	await expect(page.getByRole("link", { name: /TASK-1 Preserve/ })).toBeVisible();
 	await page.getByRole("button", { name: "Add a task to Todo", exact: true }).click();
-	const dialog = page.getByRole("dialog", { name: "New task in Release engineering" });
-	await dialog.getByRole("textbox", { name: "Task title" }).fill("Verify release handoff");
+	const dialog = page.getByRole("dialog", { name: "New issue in Release engineering" });
+	await dialog.getByRole("textbox", { name: "Issue title" }).fill("Verify release handoff");
 	await dialog
 		.getByRole("textbox", { name: "Description" })
 		.fill("Keep the reviewer with the work.");
@@ -253,8 +256,11 @@ test("desktop create leads with the task and saves the chosen status and named o
 	await dialog.getByRole("button", { name: "Owner type", exact: true }).click();
 	await picker.getByRole("button", { name: "Person", exact: true }).click();
 	await dialog.getByRole("textbox", { name: "Owner name" }).fill("Maya");
-	await page.screenshot({ path: testInfo.outputPath("desktop-create.png") });
-	await dialog.getByRole("button", { name: "Add task", exact: true }).click();
+	await page.screenshot({
+		animations: "disabled",
+		path: testInfo.outputPath("desktop-create.png"),
+	});
+	await dialog.getByRole("button", { name: "Create issue", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	await expect
 		.poll(() => tasks.at(-1))
@@ -272,7 +278,10 @@ test("the explicit Board shortcut restores this project's same filter, owner, la
 	const { writes } = await seed(page);
 	await page.goto("/studio/board/release?view=list&owner=me&lane=ready");
 	const filter = page.getByRole("searchbox", { name: "Filter tasks" });
+	const filters = page.getByRole("button", { name: "Filter issues", exact: true });
+	await filters.click();
 	await filter.fill("release");
+	await filter.press("Enter");
 	await expect(page).toHaveURL(/q=release/);
 	const target = page.getByRole("link", { name: /TASK-2 Show review status/ });
 	await expect(target).toBeVisible();
@@ -295,11 +304,11 @@ test("the explicit Board shortcut restores this project's same filter, owner, la
 		.click();
 	await expect(page).toHaveURL(/\/studio\/inbox/);
 	await nav.getByRole("link", { name: "Issues", exact: true }).click();
-	await expect(filter).toHaveValue("release");
+	await expect(page.getByRole("button", { name: "Clear text filter" })).toHaveText("release");
 	expect(new URL(page.url()).pathname).toBe("/studio/board/release");
 	expect(Object.fromEntries(new URL(page.url()).searchParams)).toEqual(lens);
 	await page.reload();
-	await expect(filter).toHaveValue("release");
+	await expect(page.getByRole("button", { name: "Clear text filter" })).toHaveText("release");
 	await expect(target).toBeVisible();
 	await expect(page.getByRole("link", { name: /TASK-1 Preserve/ })).toBeHidden();
 	expect(writes).toEqual([]);
@@ -369,12 +378,16 @@ test("a desktop viewer can read an old issue but is not offered mutation control
 	await panel.getByRole("button", { name: "Close task" }).click();
 	await expect(page.getByRole("button", { name: /Add a task to/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "Issue display" }).click();
-	await page.getByRole("menuitem", { name: "By owner", exact: true }).click();
+	const display = page.locator("[popover]:popover-open");
+	await display.getByRole("button", { name: "Board", exact: true }).click();
+	await display.getByRole("button", { name: "Columns", exact: true }).click();
+	await display.getByRole("button", { name: "Assignee", exact: true }).click();
+	await page.keyboard.press("Escape");
 	await expect(page).toHaveURL(/view=owner/);
 	await expect(page.getByRole("link", { name: /TASK-2 Show review status/ })).toBeVisible();
 	await expect(page.getByRole("button", { name: /Add a task to|Actions for TASK/ })).toHaveCount(0);
 	await page.keyboard.press("c");
-	await expect(page.getByRole("dialog", { name: /New task/ })).not.toBeVisible();
+	await expect(page.getByRole("dialog", { name: /New issue/ })).not.toBeVisible();
 	expect(writes).toEqual([]);
 	await page.screenshot({ path: info.outputPath("issues-viewer.png") });
 });

@@ -248,14 +248,15 @@ for (const width of [1024, 390]) {
 		machine.ready();
 		const editor = page.getByRole("textbox", { name: "Message", exact: true });
 		await editor.fill("Return to this draft");
+		if (width === 390) await page.getByRole("button", { name: "Thread options" }).click();
 		await page.getByRole("button", { name: "Thread details", exact: true }).click();
-		const sheet = page.locator("[popover]:popover-open");
+		const sheet = page.locator("[popover]:popover-open").filter({ hasText: "review.md" }).last();
 		await sheet.getByRole("button", { name: /review\.md/ }).click();
 		const tab = page.getByRole("tab", { name: "review.md", exact: true });
 		await expect(tab).toHaveAttribute("aria-selected", "true");
 		await expect(tab).toBeFocused();
 		await expect(page.getByText("Review the signed-off release.", { exact: true })).toBeVisible();
-		await expect(sheet).toHaveCount(0);
+		await expect(page.locator("[popover]:popover-open")).toHaveCount(0);
 		await expect(editor).toHaveValue("Return to this draft");
 	});
 }
@@ -328,14 +329,16 @@ test("the thread drawer distinguishes a malformed machine response from an empty
 	);
 	await page.goto("/studio/chat/demo/new");
 	await page.getByRole("button", { name: "Open navigation", exact: true }).click();
-	await expect(page.getByText("Couldn’t refresh threads.", { exact: true })).toBeVisible();
+	const drawer = page.getByRole("dialog", { name: "Navigation", exact: true });
+	const retry = drawer.getByRole("button", { name: "Retry recent thread", exact: true });
+	await expect(retry).toBeVisible();
 	await expect(page.getByText("No recent threads yet.", { exact: true })).toBeHidden();
 	bad = false;
-	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	const restored = page.getByRole("link", { name: "Release review", exact: true });
+	await retry.click();
+	const restored = drawer.getByRole("link", { name: "Release review", exact: true });
 	await expect(restored).toBeVisible();
 	await expect(restored).toHaveAttribute("href", "/studio/chat/demo/writing");
-	await expect(page.getByText("Couldn’t refresh threads.", { exact: true })).toBeHidden();
+	await expect(retry).toBeHidden();
 	expect(unhandled).toEqual([]);
 });
 

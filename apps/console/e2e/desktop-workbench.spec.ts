@@ -244,7 +244,7 @@ test("a viewer never regains Terminal through desktop navigation, All tools, or 
 	await expect(page.getByRole("menuitem", { name: "Terminal", exact: true })).toHaveCount(0);
 	await page.keyboard.press("Escape");
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Close More", exact: true })).toBeVisible();
 	await expect(page.locator("[data-desktop-workbench]")).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/studio\/home\/more$/);
@@ -259,14 +259,14 @@ test("desktop → phone → desktop keeps URL and Board query; a remembered floa
 	);
 	await page.goto("/studio/board/demo?q=focus");
 	await expect(page.getByRole("navigation", { name: "Destinations" })).toBeVisible();
-	const field = page.getByRole("searchbox", { name: /Search tasks|Filter tasks/ }).first();
-	await expect(field).toHaveValue("focus");
+	const field = page.getByRole("button", { name: "Clear text filter" });
+	await expect(field).toHaveText("focus");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-	await expect(field).toHaveValue("focus");
+	await expect(field).toHaveText("focus");
 	await page.setViewportSize({ width: 1280, height: 830 });
 	await expect(page.getByRole("button", { name: "Hide panel" })).toBeVisible();
-	await expect(field).toHaveValue("focus");
+	await expect(field).toHaveText("focus");
 	expect(
 		await page.evaluate(() => JSON.parse(localStorage.getItem("grid.appearance") ?? "{}").sidebar),
 	).toBe("floating");
@@ -281,10 +281,10 @@ test("first Escape cancels just the thread edit, then a second Escape closes the
 	page.on("request", (r) => {
 		if (r.method() === "PATCH" && r.url().includes("/chat/sessions/review")) edited++;
 	});
-	await page.goto("/studio/home/more");
+	await page.goto("/studio/home");
 	await page.getByRole("button", { name: "Open navigation" }).click();
 	const drawer = page.getByRole("dialog", { name: "Navigation" });
-	await drawer.getByRole("button", { name: "Projects", exact: true }).click();
+	await drawer.getByRole("button", { name: "Manage projects and threads", exact: true }).click();
 	await drawer.getByRole("button", { name: "Prepare the team review options" }).click();
 	await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
 	const input = page.getByRole("textbox", { name: "Thread name" });
@@ -295,7 +295,7 @@ test("first Escape cancels just the thread edit, then a second Escape closes the
 	await expect(drawer.getByRole("link", { name: /Prepare the team review/ })).toBeVisible();
 	expect(edited).toBe(0);
 	await page.keyboard.press("Escape");
-	await expect(drawer).toHaveCount(0);
+	await expect(drawer).toBeHidden();
 });
 
 test("a favorite pinned on mobile is visible in the same desktop workspace without removing its original tool", async ({
@@ -305,7 +305,7 @@ test("a favorite pinned on mobile is visible in the same desktop workspace witho
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/studio/home/more");
 	await page.getByRole("button", { name: "Edit pinned tools" }).click();
-	await page.getByRole("button", { name: "Notes", exact: true }).click();
+	await page.getByRole("button", { name: "Documents", exact: true }).click();
 	await page.getByRole("button", { name: "Done pinning" }).click();
 	await page.setViewportSize({ width: 1280, height: 830 });
 	const pinned = page.getByRole("navigation", { name: "Pinned tools" }),
@@ -467,9 +467,9 @@ test("a compact laptop still exposes navigation, active project and real task ac
 	await page.screenshot({ path: testInfo.outputPath("compact-filtered-issues-create.png") });
 
 	await create.click();
-	const dialog = page.getByRole("dialog", { name: "New task in Demo", exact: true });
-	await dialog.getByRole("textbox", { name: "Task title" }).fill(title);
-	await dialog.getByRole("button", { name: "Add task", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "New issue in Demo", exact: true });
+	await dialog.getByRole("textbox", { name: "Issue title" }).fill(title);
+	await dialog.getByRole("button", { name: "Create issue", exact: true }).click();
 	await expect(dialog).toBeHidden();
 	expect(writes).toEqual([
 		{ title, status: "backlog", description: null, ownerKind: null, ownerName: null },
@@ -493,7 +493,7 @@ test("a compact laptop viewer can clear an empty Issues filter but cannot open t
 	await expect(page.getByText("No tasks match these filters")).toBeVisible();
 	await expect(page.getByRole("button", { name: "New task", exact: true })).toHaveCount(0);
 	await page.keyboard.press("c");
-	await expect(page.getByRole("dialog", { name: /New task/ })).toHaveCount(0);
+	await expect(page.getByRole("dialog", { name: /New issue/ })).toHaveCount(0);
 	await page.getByRole("button", { name: "Clear filters", exact: true }).click();
 	await expect(page.getByRole("link", { name: /TASK-1 Restore field focus/ })).toBeVisible();
 	await expect(page.getByRole("button", { name: /Add a task to/ })).toHaveCount(0);
@@ -520,7 +520,9 @@ for (const width of [390, 1280]) {
 		});
 		await page.goto("/studio/files");
 		await expect(
-			page.getByRole("navigation", { name: width === 390 ? "Main" : "Destinations", exact: true }),
+			width === 390
+				? page.getByRole("button", { name: "Open navigation", exact: true })
+				: page.getByRole("navigation", { name: "Destinations", exact: true }),
 		).toBeVisible();
 		await expect(page.getByText("Couldn’t load projects", { exact: true })).toBeVisible();
 		await expect(page.getByRole("heading", { name: "No projects yet" })).toHaveCount(0);
@@ -565,9 +567,13 @@ test("All tools puts the filter before the desktop tool list, restores a miss, a
 		page.getByRole("navigation", { name: "Pinned tools" }).getByRole("link", { name: "Notes" }),
 	).toHaveAttribute("href", "/studio/notes/demo");
 	await page.setViewportSize({ width: 390, height: 844 });
-	await expect(page.getByRole("button", { name: "Edit pinned tools" })).toHaveText("Hold to pin");
+	await expect(page.getByRole("button", { name: "Edit pinned tools" })).toHaveText(
+		"Hold a tool to pin",
+	);
 	await expect(
-		page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Notes" }),
+		page
+			.getByRole("region", { name: "More tools" })
+			.getByRole("button", { name: "Documents, pinned", exact: true }),
 	).toBeVisible();
 });
 
@@ -607,8 +613,8 @@ test("one desktop location and a keyboard-stable panel toggle keep the filtered 
 		path = header.getByRole("navigation", { name: "Breadcrumb" });
 	await expect(path.getByRole("button", { name: "Show another project" })).toContainText("Demo");
 	await expect(path.locator("[aria-current=page]")).toHaveText("Issues");
-	const query = page.getByRole("searchbox", { name: /Search tasks|Filter tasks/ }).first();
-	await expect(query).toHaveValue("focus");
+	const query = page.getByRole("button", { name: "Clear text filter" });
+	await expect(query).toHaveText("focus");
 	for (const width of [1024, 1440]) {
 		await page.setViewportSize({ width, height: 840 });
 		const collapse = header.getByRole("button", { name: "Hide panel" });
@@ -627,7 +633,7 @@ test("one desktop location and a keyboard-stable panel toggle keep the filtered 
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(header).toHaveCount(0);
 	await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
-	await expect(query).toHaveValue("focus");
+	await expect(query).toHaveText("focus");
 });
 test("desktop Home groups work by project without changing the task it opens; view tabs stay local", async ({
 	page,
@@ -714,4 +720,36 @@ test("desktop search clears in place without changing project; desktop directory
 	await expect(tools.getByRole("searchbox", { name: "Search tools" })).toBeVisible();
 	await notes.click();
 	await expect(page).toHaveURL(/\/studio\/notes\/demo$/);
+});
+
+test("project title menu opens the exact project and keeps restricted actions off a viewer", async ({
+	page,
+}) => {
+	await workspace(page);
+	await page.goto("/studio/board/demo");
+	const title = page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+	const actions = title.getByRole("button", { name: "Project title actions" });
+	await actions.click();
+	await page.getByRole("menuitem", { name: "Rename project", exact: true }).click();
+	const rename = page.getByRole("dialog", { name: "Rename project", exact: true });
+	await expect(rename.getByRole("textbox", { name: "Name" })).toHaveValue("Demo");
+	await rename.getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect(page).toHaveURL("/studio/board/demo");
+	await actions.focus();
+	await actions.press("Enter");
+	await page.getByRole("menuitem", { name: "Open documents", exact: true }).click();
+	await expect(page).toHaveURL("/studio/notes/demo");
+
+	await workspace(page, "viewer");
+	await page.goto("/studio/board/demo");
+	await actions.click();
+	await expect(page.getByRole("menuitem", { name: "Rename project", exact: true })).toHaveCount(0);
+	await expect(page.getByRole("menuitem", { name: "Remove from Grid", exact: true })).toHaveCount(
+		0,
+	);
+	await expect(
+		page.getByRole("menuitem", { name: "Copy project link", exact: true }),
+	).toBeVisible();
+	await page.getByRole("menuitem", { name: "Project overview", exact: true }).click();
+	await expect(page).toHaveURL("/studio/home/projects/demo");
 });

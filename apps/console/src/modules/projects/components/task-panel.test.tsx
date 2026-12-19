@@ -234,9 +234,11 @@ describe("TaskPanel", () => {
 		expect(container.textContent).toContain("This can't be undone.");
 		expect(calls.some((call) => call.method === "DELETE")).toBe(false);
 
-		const confirm = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-			(button) => button.textContent === "Delete task",
-		);
+		const confirm = [
+			...container.querySelectorAll<HTMLButtonElement>(
+				'dialog[open][aria-label="Delete TASK-1?"] button',
+			),
+		].find((button) => button.textContent === "Delete task");
 		expect(confirm).toBeDefined();
 		confirm?.click();
 		await settle();

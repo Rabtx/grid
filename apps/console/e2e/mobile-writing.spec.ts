@@ -161,11 +161,12 @@ test("a phone can read a full turn, compose a reply and review the workspace wit
 		.toBeLessThanOrEqual(64);
 	await expect(field).toHaveAttribute("enterkeyhint", "enter");
 	await page.setViewportSize({ width: 320, height: 812 });
-	const dock = page.getByRole("navigation", { name: "Main" });
-	await expect(dock).toBeVisible();
+	const back = page.getByRole("link", { name: "Back to project threads" });
+	await expect(back).toHaveAttribute("href", "/studio/chat/demo?view=threads");
 	await field.tap();
 	await setVisibleHeight(page, 440);
-	await expect(dock).toBeHidden();
+	await expect(back).toBeInViewport();
+	await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
 	await expect(page.getByRole("button", { name: "Agent and model" })).toBeVisible();
 	await field.fill("Follow up");
 	await field.press("Enter");
@@ -189,7 +190,6 @@ test("a phone can read a full turn, compose a reply and review the workspace wit
 	const shelf = page.getByRole("region", { name: "Thread settings" });
 	await expect(shelf).toBeVisible();
 	await expect(shelf.getByRole("button").last()).toBeVisible();
-	await expect(dock).toBeHidden();
 	await shelf.getByRole("button", { name: "Close thread settings" }).tap();
 	await expect(shelf).toBeHidden();
 	await expect(field).toHaveValue("Follow up\n");
@@ -203,18 +203,30 @@ test("a phone can read a full turn, compose a reply and review the workspace wit
 	await expect.poll(stops).toBe(1);
 	await expect(stop).toBeHidden();
 	await expect(field).toHaveValue("");
-	await expect(dock).toBeHidden();
 	await setVisibleHeight(page, null);
-	await expect(dock).toBeVisible();
 	await page.setViewportSize({ width: 390, height: 806 });
-	await dock.getByRole("link", { name: "Home" }).tap();
+	await back.tap();
+	await expect(page).toHaveURL(/\/studio\/chat\/demo\?view=threads$/);
+	await expect(
+		page
+			.getByRole("region", { name: "Project threads" })
+			.getByRole("link", { name: /Check the mobile flow/ }),
+	).toBeVisible();
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const navigation = page.getByRole("dialog", { name: "Navigation" });
+	await navigation.getByRole("link", { name: "Home", exact: true }).tap();
 	await expect(page).toHaveURL(/\/studio\/home$/);
-	await expect(page.getByRole("button", { name: "Ask Grid", exact: true })).toBeVisible();
+	await expect(page.getByRole("link", { name: "Ask Grid", exact: true })).toHaveAttribute(
+		"href",
+		"/studio/chat/demo/new?focus=composer",
+	);
 	await test.info().attach("mobile-today.png", {
 		body: await page.screenshot({ animations: "disabled" }),
 		contentType: "image/png",
 	});
-	await page.getByRole("button", { name: "Pulse", exact: true }).tap();
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	await navigation.getByRole("link", { name: "Pulse", exact: true }).tap();
+	await expect(page).toHaveURL(/\/studio\/home\/pulse$/);
 	const week = page.getByRole("button", { name: "7 days", exact: true });
 	const read = page.waitForRequest((request) => request.url().includes("/pulse?days=7"));
 	await week.tap();
@@ -599,4 +611,27 @@ test("a transient shared-thread outage has a recovery action and a real guest re
 	await page.getByRole("button", { name: "Ask", exact: true }).tap();
 	await expect.poll(() => asked).toEqual({ name: "Ari", text: "Can I review the preview?" });
 	await expect(field).toHaveValue("");
+});
+
+test("a fast touch opens Model before Android reports a new visual viewport", async ({ page }) => {
+	await writingFixture(page);
+	await page.setViewportSize({ width: 412, height: 848 });
+	await page.goto("/studio/chat/demo/new");
+	const field = page.getByRole("textbox", { name: "Message" });
+	await expect(field).toBeEnabled();
+	await field.tap();
+	await page.getByRole("button", { name: "Agent and model" }).tap();
+	await expect(page.getByRole("searchbox", { name: "Search models" })).toBeVisible();
+	await page.getByRole("button", { name: "Opus", exact: true, pressed: false }).tap();
+	await field.fill("Use the selected model");
+	const create = page.waitForRequest(
+		(request) =>
+			request.method() === "POST" && new URL(request.url()).pathname.endsWith("/chat/sessions"),
+	);
+	await page.getByRole("button", { name: "Send", exact: true }).tap();
+	expect((await create).postDataJSON()).toMatchObject({
+		project: "demo",
+		provider: "claude",
+		model: "opus",
+	});
 });

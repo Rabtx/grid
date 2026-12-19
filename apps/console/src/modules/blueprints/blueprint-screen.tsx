@@ -7,21 +7,25 @@ import { useAuth } from "@/modules/auth";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { useWorkspace } from "@/modules/projects";
 import { useShell } from "@/modules/shell";
+import { useWorkspaces } from "@/modules/workspaces";
 import { asset, views, type View } from "./blueprint-data";
 import { fetchProjectAttemptFacts, type ProjectHistory } from "@/lib/project-attempt-facts";
 import { GraphPanel, PulsePanel, type PanelProps } from "./blueprint-panels";
+import { MobileBlueprintRun } from "./mobile-blueprint-run";
 import "./blueprint-workspace.css";
 
 export function BlueprintScreen(): JSX.Element {
 	const params = useParams<{ slug: string }>(),
 		shell = useShell(),
 		auth = useAuth(),
-		workspace = useWorkspace();
+		workspace = useWorkspace(),
+		workspaces = useWorkspaces();
 	const location = useLocation();
 	const [query, setQuery] = useSearchParams<{ preview?: string; attempt?: string }>();
 	const project = () => params.slug || "";
 	const name = () => workspace.projects().find((p) => p.slug === project())?.name ?? project();
 	const scope = () => scopeFor(placementsStore.environmentOf(project()));
+	const workspaceId = () => workspaces.current()?.id;
 	const sample = () => query.preview === "schoolos",
 		selected = () => query.attempt;
 	const view = () => (location.pathname.replace(/\/+$/, "").endsWith("/pulse") ? "pulse" : "graph");
@@ -29,6 +33,7 @@ export function BlueprintScreen(): JSX.Element {
 	const key = () =>
 		JSON.stringify([
 			auth.token(),
+			workspaceId(),
 			scope(),
 			project(),
 			sample(),
@@ -45,8 +50,13 @@ export function BlueprintScreen(): JSX.Element {
 	createEffect(key, () => {
 		const id = ++serial,
 			stamp = key(),
-			token = auth.token();
-		if (!token || !shell.desktop() || sample() || !project() || view() !== "pulse") return;
+			token = auth.token(),
+			boundWorkspace = workspaceId();
+		if (!token || sample() || !project() || (shell.desktop() && view() !== "pulse")) return;
+		if (!boundWorkspace) {
+			setLoaded({ key: stamp, status: "error", message: "No readable workspace is active." });
+			return;
+		}
 		void fetchProjectAttemptFacts(token, scope(), project(), selected())
 			.then((result) => {
 				if (id !== serial || key() !== stamp) return;
@@ -57,7 +67,16 @@ export function BlueprintScreen(): JSX.Element {
 					status: "ready",
 					value: {
 						...result,
-						attempts: result.attempts.filter((r) => r?.project === result.project),
+						attempts: result.attempts.filter(
+							(r) =>
+								r?.project === result.project &&
+								r.workspaceId === boundWorkspace &&
+								Number.isSafeInteger(r.taskNumber) &&
+								r.taskNumber > 0 &&
+								typeof r.attemptId === "string" &&
+								typeof r.taskKey === "string" &&
+								typeof r.taskTitle === "string",
+						),
 					},
 				});
 			})
@@ -101,6 +120,13 @@ export function BlueprintScreen(): JSX.Element {
 			"/home/blueprints/" + encodeURIComponent(project()) + "/" + target + (q.size ? "?" + q : ""),
 		);
 	};
+	const modeHref = () =>
+		href(view(), { preview: sample() ? undefined : "schoolos", attempt: undefined });
+	const readError = () => {
+		const current = valid();
+		return current?.status === "error" ? current.message : undefined;
+	};
+	const retry = () => setReload((n) => n + 1);
 	const p: PanelProps = {
 		get sample() {
 			return sample();
@@ -129,15 +155,16 @@ export function BlueprintScreen(): JSX.Element {
 		<Show
 			when={shell.desktop()}
 			fallback={
-				<ScreenState
-					kind="empty"
-					title="Blueprints are a desktop preview"
-					description="Your existing mobile workspace is unchanged."
-					action={
-						<a href={workspaceHref("/board/" + encodeURIComponent(project()))}>
-							Open project Board
-						</a>
-					}
+				<MobileBlueprintRun
+					project={project()}
+					projectName={name()}
+					run={run()}
+					sample={sample()}
+					older={p.older}
+					loading={!model() && !readError()}
+					error={readError()}
+					retry={retry}
+					modeHref={modeHref()}
 				/>
 			}
 		>
@@ -207,7 +234,7 @@ export function BlueprintScreen(): JSX.Element {
 												: ""
 										}
 										action={
-											<button class="bp-link" type="button" onClick={() => setReload((n) => n + 1)}>
+											<button class="bp-link" type="button" onClick={retry}>
 												Retry read
 											</button>
 										}

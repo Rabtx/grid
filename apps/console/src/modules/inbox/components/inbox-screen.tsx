@@ -14,6 +14,7 @@ import {
 	FeedRow,
 	IconButton,
 	Kbd,
+	MoreIcon,
 	notify,
 	NavLink,
 	NavSection,
@@ -87,6 +88,7 @@ export function InboxScreen(): JSX.Element {
 	const [deleting, setDeleting] = createSignal(false);
 	// Picking items to delete many at once.
 	const [selecting, setSelecting] = createSignal(false);
+	const [phoneControls, setPhoneControls] = createSignal<boolean>();
 	const [picked, setPicked] = createSignal<ReadonlySet<string>>(new Set<string>());
 	const pick = (id: string) => {
 		const next = new Set(picked());
@@ -141,6 +143,9 @@ export function InboxScreen(): JSX.Element {
 			.items()
 			.filter((item) => inView(item, view()) && (!project() || item.project === project())),
 	);
+	const singleRead = () => shown().length === 1 && shown()[0]?.readAt !== null;
+	const phoneControlsOpen = () =>
+		phoneControls() ?? !(view() === "all" && !project() && singleRead());
 	const countIn = (v: View) =>
 		inboxStore
 			.items()
@@ -248,6 +253,7 @@ export function InboxScreen(): JSX.Element {
 	}
 
 	// The list's keys act only on the Inbox in view: not under the palette or the drawer.
+	const inspectorOpen = () => view() !== "all" || !!search.item || !!project();
 	const keysLive = () =>
 		shell.desktop() && !selecting() && !shell.paletteOpen() && !shell.drawerOpen();
 
@@ -347,7 +353,11 @@ export function InboxScreen(): JSX.Element {
 				</Show>
 			</ShellSlot>
 
-			<div class="inbox-workbench flex min-h-0 flex-1">
+			<div
+				class="inbox-workbench flex min-h-0 flex-1"
+				data-inbox-index={!inspectorOpen() ? "" : undefined}
+				data-single-read={singleRead() ? "" : undefined}
+			>
 				<div class="inbox-activity flex min-h-0 w-full flex-col overflow-y-auto overscroll-contain p-2 lg:w-100 lg:shrink-0 lg:border-line lg:border-r">
 					<header class="inbox-queue-heading hidden lg:block">
 						<h1>{VIEWS.find((entry) => entry.value === view())?.label}</h1>
@@ -364,77 +374,88 @@ export function InboxScreen(): JSX.Element {
 					>
 						<header class="inbox-mobile-heading lg:hidden">
 							<div>
-								<h1>{VIEWS.find((entry) => entry.value === view())?.label}</h1>
-								<p>
-									{project() ?? "All projects"}
-									{inboxStore.loaded() && !inboxStore.error()
-										? " · " + shown().length + (shown().length === 1 ? " item" : " items")
-										: ""}
-								</p>
-							</div>
-							<IconButton
-								label="Refresh"
-								size="sm"
-								disabled={inboxStore.loading()}
-								onClick={refresh}
-							>
-								<Show when={inboxStore.loading()} fallback={<RestoreIcon />}>
-									<SpinnerIcon />
+								<h1>Inbox</h1>
+								<Show when={project()}>
+									<p>{project()}</p>
 								</Show>
-							</IconButton>
+							</div>
+							<button
+								type="button"
+								class="inbox-phone-more focus-ring"
+								aria-label="Inbox options"
+								aria-expanded={phoneControlsOpen() ? "true" : "false"}
+								onClick={() => setPhoneControls(!phoneControlsOpen())}
+							>
+								<MoreIcon />
+							</button>
 						</header>
-						<Segmented
-							label="Show"
-							block
-							value={view()}
-							onChange={(next) => {
-								stopSelecting();
-								setSearch({ view: next === "needs" ? undefined : next, item: undefined });
-							}}
-							options={VIEWS.map((v) => ({
-								value: v.value,
-								label: v.value === "all" ? "All" : v.label,
-								count: v.value === "needs" ? unreadHere() : undefined,
-								countTone: "quiet" as const,
-							}))}
-						/>
-						{/* Phones: the bar has no room for the page's actions, so they sit over the list. */}
-						<div class="inbox-scope-actions flex min-w-0 flex-wrap items-center gap-2 lg:hidden">
-							<Show when={projects().length > 0 || project()}>
-								<Select
-									label="Filter inbox by project"
-									look="pill"
-									value={project() ?? ""}
-									groups={[
-										{
-											options: [
-												{ value: "", label: "All projects", icon: <FolderIcon /> },
-												...projects().map((entry) => ({ value: entry.slug, label: entry.slug })),
-											],
-										},
-									]}
-									onChange={(slug) => {
-										stopSelecting();
-										setSearch({ project: slug || undefined, item: undefined });
-									}}
-								/>
-							</Show>
-							<span class="flex-1" />
-							<Show when={!selecting() && shown().length > 0}>
-								<Button size="sm" variant="ghost" onClick={() => setSelecting(true)}>
-									Select
-								</Button>
-							</Show>
-							<Show when={canMark()}>
-								<Button size="sm" variant="ghost" onClick={readScope}>
-									{project() ? "Mark shown done" : "Mark all done"}
-								</Button>
-							</Show>
-							<Show when={view() === "done" && shown().length > 0 && !selecting()}>
-								<Button size="sm" variant="ghost" onClick={clearScope}>
-									{project() ? "Clear shown" : "Clear done"}
-								</Button>
-							</Show>
+						<div
+							class="inbox-view-options"
+							data-mobile-expanded={phoneControlsOpen() ? "" : undefined}
+						>
+							<Segmented
+								label="Show"
+								block
+								value={view()}
+								onChange={(next) => {
+									stopSelecting();
+									setSearch({ view: next === "needs" ? undefined : next, item: undefined });
+								}}
+								options={VIEWS.map((v) => ({
+									value: v.value,
+									label: v.value === "all" ? "All" : v.label,
+									count: v.value === "needs" ? unreadHere() : undefined,
+									countTone: "quiet" as const,
+								}))}
+							/>
+							{/* Phones: the bar has no room for the page's actions, so they sit over the list. */}
+							<div class="inbox-scope-actions flex min-w-0 flex-wrap items-center gap-2 lg:hidden">
+								<Show when={projects().length > 0 || project()}>
+									<Select
+										label="Filter inbox by project"
+										look="pill"
+										value={project() ?? ""}
+										groups={[
+											{
+												options: [
+													{ value: "", label: "All projects", icon: <FolderIcon /> },
+													...projects().map((entry) => ({ value: entry.slug, label: entry.slug })),
+												],
+											},
+										]}
+										onChange={(slug) => {
+											stopSelecting();
+											setSearch({ project: slug || undefined, item: undefined });
+										}}
+									/>
+								</Show>
+								<span class="flex-1" />
+								<IconButton
+									label="Refresh"
+									size="sm"
+									disabled={inboxStore.loading()}
+									onClick={refresh}
+								>
+									<Show when={inboxStore.loading()} fallback={<RestoreIcon />}>
+										<SpinnerIcon />
+									</Show>
+								</IconButton>
+								<Show when={!selecting() && shown().length > 0}>
+									<Button size="sm" variant="ghost" onClick={() => setSelecting(true)}>
+										Select
+									</Button>
+								</Show>
+								<Show when={canMark()}>
+									<Button size="sm" variant="ghost" onClick={readScope}>
+										{project() ? "Mark shown done" : "Mark all done"}
+									</Button>
+								</Show>
+								<Show when={view() === "done" && shown().length > 0 && !selecting()}>
+									<Button size="sm" variant="ghost" onClick={clearScope}>
+										{project() ? "Clear shown" : "Clear done"}
+									</Button>
+								</Show>
+							</div>
 						</div>
 					</div>
 
@@ -558,7 +579,12 @@ export function InboxScreen(): JSX.Element {
 													time={relativeTime(item.createdAt)}
 													unread={item.readAt === null}
 													id={item.id}
-													current={!selecting() && shell.desktop() && selected()?.id === item.id}
+													current={
+														!selecting() &&
+														shell.desktop() &&
+														inspectorOpen() &&
+														selected()?.id === item.id
+													}
 													selecting={selecting()}
 													selected={picked().has(item.id)}
 													onClick={() =>
@@ -613,7 +639,7 @@ export function InboxScreen(): JSX.Element {
 				</div>
 
 				<div class="inbox-inspector hidden min-w-0 flex-1 overflow-y-auto lg:block">
-					<Show when={selected()}>
+					<Show when={inspectorOpen() && selected()}>
 						{(item) => (
 							<InboxDetail
 								item={item()}

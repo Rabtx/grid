@@ -1,297 +1,282 @@
-import { useLocation } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createEffect, createSignal, For, Loading, Show, untrack } from "solid-js";
+import { createEffect, createSignal, For, Loading, Show } from "solid-js";
 
-import {
-	BackIcon,
-	button,
-	Button,
-	ChevronRightIcon,
-	CloseIcon,
-	Count,
-	Dialog,
-	EditIcon,
-	IconButton,
-	InboxIcon,
-	SearchIcon,
-	SettingsIcon,
-	Skeleton,
-} from "@/kit";
+import { BackIcon, Dialog, HomeIcon, SearchIcon, SettingsIcon } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
-import { now } from "@/lib/clock";
-import { useAuth } from "@/modules/auth";
-import { snoozed } from "@/modules/chat/lib/snooze";
-import { threadsStore } from "@/modules/chat/stores/threads";
-import { placementsStore } from "@/modules/environments";
 import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
-import { useTerminalAccess, useWorkspaces } from "@/modules/workspaces";
+import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
-
+import { phoneProjectToolPath, phoneThreadsPath } from "../lib/figma-phone-routes";
 import { AccountMenu } from "./account-menu";
-import { PHONE_LINKS, phoneSection } from "./phone-dock";
+import { FigmaPhoneGlyph } from "./figma-phone-glyph";
+import { hasPhoneDock } from "./phone-dock";
+import { usePhoneRecentProject } from "./phone-recent-project";
 import { phoneTools } from "./phone-tools";
 import { sectionTitle, Sidebar } from "./sidebar";
+import "./phone-shell.css";
 
-/** The active project's latest conversations. Never ask the local runner for a remote project's threads. */
-function RecentThreads(props: { onOpen: () => void }): JSX.Element {
-	const workspace = useWorkspace();
-	const auth = useAuth();
-	const location = useLocation();
-	const slug = () => workspace.currentSlug() ?? "";
-	const threads = () =>
-		threadsStore
-			.threads(slug())
-			.filter((thread) => !snoozed(thread, now()))
-			.slice(0, 6);
-	const load = async () => {
-		const token = auth.token();
-		const project = slug();
-		if (!project || !token) return;
-		await placementsStore.load(token);
-		if (untrack(auth.token) === token && untrack(slug) === project)
-			await threadsStore.load(token, project);
-	};
-	createEffect(
-		() => [slug(), auth.token()] as const,
-		() => {
-			void load();
-		},
-	);
-
-	return (
-		<Show
-			when={slug()}
-			fallback={<p class="text-fg-muted text-ui">Open a project to start a thread.</p>}
-		>
-			<Show when={threadsStore.error(slug())}>
-				<div class="flex items-center justify-between gap-2 text-ui-sm text-fg-muted">
-					<span>Couldn’t refresh threads.</span>
-					<Button size="sm" onClick={() => void load()}>
-						Retry
-					</Button>
-				</div>
-			</Show>
-			<For
-				each={threads()}
-				fallback={
-					<Show when={!threadsStore.error(slug())}>
-						<Show when={threadsStore.loaded(slug())} fallback={<Skeleton class="h-10" />}>
-							<p class="text-fg-muted text-ui">No recent threads yet.</p>
-						</Show>
-					</Show>
-				}
-			>
-				{(thread) => (
-					<a
-						aria-current={location.pathname === `/chat/${slug()}/${thread.id}` ? "page" : undefined}
-						class="phone-recent-link phone-pill focus-ring -mx-2 flex min-h-12 items-center px-2 text-ui-lg hover:bg-fill-strong active:bg-selection"
-						href={workspaceHref(`/chat/${slug()}/${thread.id}`)}
-						onClick={props.onOpen}
-					>
-						<span class="truncate">{thread.title}</span>
-					</a>
-				)}
-			</For>
-		</Show>
-	);
-}
-
-/** Global links first; a screen's full panel and the project tree are still a tap away. */
 export function NavDrawer(props: { content?: () => JSX.Element }): JSX.Element {
 	const shell = useShell();
 	const workspace = useWorkspace();
 	const location = useLocation();
-	const selected = () =>
-		location.pathname === "/inbox" ? "/inbox" : phoneSection(location.pathname);
+	const navigate = useNavigate();
+	const canEdit = useProjectCreation();
 	const terminals = useTerminalAccess();
-	const pinned = () =>
-		phoneTools(terminals()).filter(
-			(tool) => shell.phonePins.items().includes(tool.match) && tool.match !== "/inbox",
-		);
-	const workspaces = useWorkspaces();
-	const [page, setPage] = createSignal<"navigation" | "projects" | "panel">("navigation");
+	const [panel, setPanel] = createSignal<"workspace" | "projects" | "local">("workspace");
+	const recent = usePhoneRecentProject(() => shell.drawerOpen() && !shell.desktop());
 	const close = () => {
 		shell.setDrawerOpen(false);
-		setPage("navigation");
+		setPanel("workspace");
 	};
 	createEffect(() => [location.pathname, location.search, shell.desktop()] as const, close);
 
+	const slug = workspace.currentSlug;
+	const create = () => {
+		close();
+		const project = slug();
+		if (!project || !canEdit()) return;
+		if (!workspace.activeSlug()) navigate(phoneProjectToolPath("board", project));
+		workspace.openNewTask();
+	};
+	const destinations = [
+		{ label: "Inbox", section: "/inbox", href: () => "/inbox", glyph: "nav-inbox" },
+		{
+			label: "Threads",
+			section: "/chat",
+			href: () => phoneThreadsPath(slug()),
+			glyph: "nav-threads",
+		},
+		{
+			label: "Issues",
+			section: "/board",
+			href: () => phoneProjectToolPath("board", slug()),
+			glyph: "nav-issues",
+		},
+		{ label: "Pulse", section: "/home/pulse", href: () => "/home/pulse", glyph: "nav-pulse" },
+		{
+			label: "Projects",
+			section: "/home/projects",
+			href: () => "/home/projects",
+			glyph: "nav-projects",
+		},
+		{
+			label: "Documents",
+			section: "/notes",
+			href: () => phoneProjectToolPath("notes", slug()),
+			glyph: "nav-documents",
+		},
+		{ label: "Team", section: "/team", href: () => "/team", glyph: "nav-team" },
+		{ label: "More", section: "/home/more", href: () => "/home/more", glyph: "nav-more" },
+	];
+	const pinned = () =>
+		phoneTools(terminals()).filter(
+			(tool) =>
+				shell.phonePins.items().includes(tool.match) &&
+				!destinations.some((item) => item.section === tool.match),
+		);
+	const route = () => location.pathname + location.search + location.hash;
+
 	return (
-		<Dialog open={shell.drawerOpen()} onClose={close} title="Navigation" kind="sidebar" bare>
-			<Show when={shell.drawerOpen() && !shell.desktop()}>
-				<div class="phone-wayfinder flex h-full min-h-0 flex-col">
-					<header class="phone-drawer-head flex h-16 shrink-0 items-center justify-between px-4">
+		<Dialog
+			open={shell.drawerOpen() && !shell.desktop()}
+			onClose={close}
+			title="Navigation"
+			kind="sidebar"
+			bare
+		>
+			<div class="grid-figma-nav-shell">
+				<Show when={shell.drawerOpen() && !shell.desktop()}>
+					<div class="grid-figma-panel">
+						<header class="grid-figma-panel-head">
+							<Show
+								when={panel() === "workspace"}
+								fallback={
+									<button
+										type="button"
+										aria-label="Back to workspace navigation"
+										class="grid-figma-panel-back focus-ring"
+										onClick={() => setPanel("workspace")}
+									>
+										<BackIcon /> Navigation
+									</button>
+								}
+							>
+								<AccountMenu navigation showShortcuts />
+							</Show>
+							<button
+								type="button"
+								class="grid-figma-icon-button focus-ring"
+								aria-label="Close navigation"
+								onClick={close}
+							>
+								<FigmaPhoneGlyph name="nav-close" />
+							</button>
+						</header>
 						<Show
-							when={page() === "navigation"}
+							when={panel() === "workspace"}
 							fallback={
-								<Button
-									icon={<BackIcon />}
-									variant="ghost"
-									size="xl"
-									onClick={() => setPage("navigation")}
-								>
-									Navigation
-								</Button>
+								<div class="grid-figma-panel-details phone-wayfinder">
+									<Show
+										when={panel() === "local" && props.content}
+										fallback={<Sidebar projectsOnly={panel() === "projects"} />}
+									>
+										{(content) => content()()}
+									</Show>
+								</div>
 							}
 						>
-							<div class="phone-drawer-identity flex min-w-0 items-center gap-3">
-								<AccountMenu avatar showShortcuts />
-								<Show when={workspaces.current()?.name}>
-									{(name) => (
-										<div class="min-w-0">
-											<p class="text-caption text-fg-muted">Workspace</p>
-											<p class="truncate font-medium" title={name()}>
-												{name()}
-											</p>
-										</div>
-									)}
-								</Show>
-							</div>
-						</Show>
-						<button type="button" class="phone-tool" aria-label="Close navigation" onClick={close}>
-							<CloseIcon size="lg" />
-						</button>
-					</header>
-					<Show
-						when={page() === "navigation"}
-						fallback={
-							<div class="min-h-0 flex-1">
-								<Show
-									when={page() === "panel" && props.content}
-									fallback={<Sidebar projectsOnly={page() === "projects"} />}
-								>
-									{(content) => <>{content()()}</>}
-								</Show>
-							</div>
-						}
-					>
-						<div class="phone-drawer-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-6 pb-4">
-							<nav aria-label="Destinations" class="phone-links flex flex-col">
-								<For
-									each={[
-										...PHONE_LINKS,
-										{ label: "Inbox", path: "/inbox", icon: () => <InboxIcon class="size-6" /> },
-									]}
-								>
-									{(item) => (
-										<a
-											href={workspaceHref(item.path)}
-											onClick={close}
-											aria-current={
-												location.pathname === item.path
-													? "page"
-													: selected() === item.path
-														? "location"
+							<div class="grid-figma-panel-scroll">
+								<nav aria-label="Destinations">
+									<For each={destinations}>
+										{(item) => (
+											<a
+												class="grid-figma-nav-row focus-ring"
+												href={workspaceHref(item.href())}
+												aria-current={
+													location.pathname === item.section ||
+													location.pathname.startsWith(`${item.section}/`)
+														? "page"
 														: undefined
+												}
+												onClick={() => {
+													if (item.section === "/home/more")
+														shell.setMoreReturn({ path: route(), drawer: true });
+													close();
+												}}
+											>
+												<FigmaPhoneGlyph name={item.glyph} />
+												<span>{item.label}</span>
+												<Show when={item.section === "/inbox" && inboxStore.unread()}>
+													<span class="grid-figma-unread">
+														{Math.min(inboxStore.unread(), 99)}
+														<span class="sr-only"> unread</span>
+													</span>
+												</Show>
+											</a>
+										)}
+									</For>
+								</nav>
+								<div class="grid-figma-nav-recent">
+									<h2>Recent thread</h2>
+									<Loading fallback={<p class="grid-figma-nav-note">Loading recent work…</p>}>
+										<Show
+											when={recent.thread()}
+											fallback={
+												<Show
+													when={recent.error()}
+													fallback={
+														<p class="grid-figma-nav-note">
+															{recent.loaded() || !slug()
+																? "No recent thread"
+																: "Loading recent work…"}
+														</p>
+													}
+												>
+													<button
+														type="button"
+														class="grid-figma-nav-row focus-ring"
+														onClick={() => void recent.retry()}
+													>
+														Retry recent thread
+													</button>
+												</Show>
 											}
-											class="phone-drawer-link phone-pill focus-ring -mx-2 flex min-h-13 items-center gap-4 px-2"
 										>
-											{item.icon()}
-											{item.label}
-											<Show when={item.path === "/inbox" && inboxStore.unread()}>
-												<Count>
-													{inboxStore.unread()}
-													<span class="sr-only"> unread</span>
-												</Count>
-											</Show>
-										</a>
-									)}
-								</For>
-							</nav>
-							<Show when={pinned().length > 0}>
-								<nav aria-label="Pinned tools" class="mt-4">
-									<h2 class="pb-1 text-ui font-medium text-fg-muted">Pinned</h2>
-									<div class="flex flex-wrap gap-2">
+											{(thread) => (
+												<a
+													class="grid-figma-nav-row focus-ring"
+													href={workspaceHref(
+														`/chat/${encodeURIComponent(slug() ?? "")}/${encodeURIComponent(thread().id)}`,
+													)}
+													onClick={close}
+												>
+													<FigmaPhoneGlyph name="nav-threads" />
+													<span>{thread().title}</span>
+												</a>
+											)}
+										</Show>
+									</Loading>
+								</div>
+								<Show when={pinned().length}>
+									<nav aria-label="Pinned tools" class="grid-figma-nav-extra">
 										<For each={pinned()}>
 											{(tool) => (
 												<a
-													href={workspaceHref(tool.href(workspace.currentSlug()))}
+													class="grid-figma-nav-row focus-ring"
+													href={workspaceHref(tool.href(slug()))}
 													onClick={close}
-													aria-current={
-														location.pathname === tool.match ||
-														location.pathname.startsWith(`${tool.match}/`)
-															? "location"
-															: undefined
-													}
-													class="phone-plate phone-pill focus-ring flex min-h-11 max-w-full items-center gap-2 px-3 text-ui font-medium hover:bg-fill-strong"
 												>
-													{tool.icon()} <span class="min-w-0 truncate">{tool.label}</span>
+													{tool.icon()}
+													<span>{tool.label}</span>
 												</a>
 											)}
 										</For>
-									</div>
-								</nav>
-							</Show>
-							<Show when={props.content || shell.panel()}>
-								<button
-									type="button"
-									class="phone-pill focus-ring -mx-2 flex min-h-11 items-center gap-2 px-2 text-fg-muted text-ui-lg hover:bg-fill-strong"
-									onClick={() => setPage("panel")}
-								>
-									{sectionTitle(location.pathname)} menu <ChevronRightIcon />
-								</button>
-							</Show>
-							<div class="phone-history-heading mt-5 mb-1 flex min-w-0 items-center justify-between gap-2">
-								<div class="min-w-0">
-									<h2 class="text-ui font-medium">Recent threads</h2>
-									<Show when={workspace.currentProject()?.name}>
-										{(name) => (
-											<p class="truncate text-caption text-fg-muted" title={name()}>
-												{name()}
-											</p>
-										)}
+									</nav>
+								</Show>
+								<nav aria-label="Workspace utilities" class="grid-figma-nav-extra">
+									<a
+										href={workspaceHref("/home")}
+										class="grid-figma-nav-row focus-ring"
+										onClick={close}
+									>
+										<HomeIcon />
+										<span>Home</span>
+									</a>
+									<Show when={props.content || shell.panel()}>
+										<button
+											type="button"
+											class="grid-figma-nav-row focus-ring"
+											onClick={() => setPanel("local")}
+										>
+											{sectionTitle(location.pathname)} menu
+										</button>
 									</Show>
-								</div>
-								<Button variant="ghost" size="xl" onClick={() => setPage("projects")}>
-									Projects <ChevronRightIcon />
-								</Button>
+									<button
+										type="button"
+										class="grid-figma-nav-row focus-ring"
+										onClick={() => setPanel("projects")}
+									>
+										<FigmaPhoneGlyph name="nav-projects" />
+										<span>Manage projects and threads</span>
+									</button>
+									<button
+										type="button"
+										class="grid-figma-nav-row focus-ring"
+										onClick={() => {
+											close();
+											shell.setPaletteOpen(true);
+										}}
+									>
+										<SearchIcon />
+										<span>Search workspace</span>
+									</button>
+									<a
+										href={workspaceHref("/settings")}
+										class="grid-figma-nav-row focus-ring"
+										onClick={close}
+									>
+										<SettingsIcon />
+										<span>Settings</span>
+									</a>
+								</nav>
 							</div>
-							<Loading fallback={<Skeleton class="h-10" />}>
-								<RecentThreads onOpen={close} />
-							</Loading>
-						</div>
-						<footer class="phone-drawer-foot flex shrink-0 items-center justify-between gap-2 p-4">
-							<a
-								href={workspaceHref(
-									workspace.currentSlug() ? `/chat/${workspace.currentSlug()}` : "/chat",
-								)}
-								class={button({
-									variant: "accent",
-									size: "xl",
-									class: "phone-drawer-new phone-pill min-h-12 gap-2.5 text-ui-lg",
-								})}
-								aria-label="New thread"
-								onClick={close}
-							>
-								<EditIcon size="lg" /> New
-							</a>
-							<div class="phone-drawer-utilities phone-plate phone-pill flex items-center p-0.5">
-								<IconButton
-									variant="bare"
-									label="Search"
-									size="lg"
-									onClick={() => {
-										close();
-										shell.setPaletteOpen(true);
-									}}
-								>
-									<SearchIcon />
-								</IconButton>
-								<a
-									href={workspaceHref("/settings")}
-									onClick={close}
-									aria-label="Settings"
-									class="phone-pill focus-ring grid size-11 place-items-center hover:bg-fill-strong"
-								>
-									<SettingsIcon size="lg" />
-								</a>
-							</div>
-						</footer>
+						</Show>
+					</div>
+					<Show when={hasPhoneDock(location.pathname) && canEdit() && slug()}>
+						<button
+							type="button"
+							class="grid-figma-dock-button grid-figma-panel-create focus-ring"
+							aria-label="Create issue"
+							onClick={create}
+						>
+							<FigmaPhoneGlyph name="nav-create" />
+						</button>
 					</Show>
-				</div>
-			</Show>
+				</Show>
+			</div>
 		</Dialog>
 	);
 }

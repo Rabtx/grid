@@ -12,7 +12,6 @@ import {
 	ClockIcon,
 	CloseIcon,
 	ConfirmDialog,
-	DetailColumns,
 	Dialog,
 	EmptyState,
 	IconButton,
@@ -43,9 +42,16 @@ import {
 } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
-import { useShell } from "@/modules/shell";
 import { useProjectCreation } from "@/modules/workspaces";
 import { IssueReader } from "./issue-reader";
+import { IssueGlyph, IssueStateMark } from "./issue-glyph";
+import {
+	IssueLatestAttempt,
+	IssuePropertiesSheet,
+	IssueTimeline,
+	PhoneIssueHeader,
+	useIssueEvidence,
+} from "./issue-evidence";
 import { rememberAgent } from "@/modules/chat/lib/agent-choice";
 import { draftsStore, taskDraft } from "@/modules/chat/stores/drafts";
 import { providersStore } from "@/modules/chat/stores/providers";
@@ -67,11 +73,10 @@ import {
 } from "../lib/task-work";
 import { projectsService } from "../services/projects.service";
 
-import { statusName } from "../lib/workflow";
+import { stateOf, statusName } from "../lib/workflow";
 import type { Task, TaskOwnerKind, TaskStatus, UpdateTaskInput } from "../types/project.types";
 
 import { MarkdownField } from "./markdown-field";
-import { StatusIcon } from "./status-icon";
 
 /**
  * The open task, as a wide panel over the board: what it is and the agent work on it beside its
@@ -83,7 +88,6 @@ import { StatusIcon } from "./status-icon";
 export function TaskPanel(): JSX.Element {
 	const workspace = useWorkspace();
 	const auth = useAuth();
-	const shell = useShell();
 	const canEdit = useProjectCreation();
 	const number = () => workspace.activeTaskNumber();
 	const recordKey = createMemo(() => {
@@ -124,8 +128,7 @@ export function TaskPanel(): JSX.Element {
 		};
 	}
 	function closeRecord(): void {
-		const desktop = window.matchMedia?.("(min-width: 64rem)")?.matches;
-		workspace.closeTask(desktop ? Promise.all(edits) : undefined);
+		workspace.closeTask(Promise.all(edits));
 	}
 
 	return (
@@ -144,24 +147,31 @@ export function TaskPanel(): JSX.Element {
 				<Show keyed when={recordKey()} fallback={<TaskNotFound onClose={closeRecord} />}>
 					{(key) => (
 						<Show
-							when={!shell.desktop() || canEdit()}
+							when={canEdit()}
 							fallback={
-								<div class="flex h-full min-h-0 flex-col">
-									<PanelBar
-										actions={
-											<IconButton label="Close task" onClick={closeRecord}>
-												<CloseIcon />
-											</IconButton>
-										}
-									>
-										{workspace.activeTask()?.key}
-									</PanelBar>
+								<div class="g2-viewer-issue flex h-full min-h-0 flex-col">
+									<PhoneIssueHeader
+										issueKey={workspace.activeTask()?.key ?? "Issue"}
+										onClose={closeRecord}
+									/>
+									<div class="g2-desktop-detail-top">
+										<PanelBar
+											actions={
+												<IconButton label="Close task" onClick={closeRecord}>
+													<CloseIcon />
+												</IconButton>
+											}
+										>
+											{workspace.activeTask()?.key}
+										</PanelBar>
+									</div>
 									<IssueReader
 										project={workspace.activeSlug()!}
 										projectName={workspace.activeProject()?.name ?? ""}
 										number={workspace.activeTask()!.number}
 										title={workspace.activeTask()!.title}
 										workflow={workspace.workflow()}
+										phoneDetail
 									/>
 								</div>
 							}
@@ -205,6 +215,19 @@ function TaskFields(props: {
 	const [confirming, setConfirming] = createSignal(false);
 	const [deleting, setDeleting] = createSignal(false);
 
+	const [propertiesOpen, setPropertiesOpen] = createSignal(false);
+	const [showAgentComposer, setShowAgentComposer] = createSignal(false);
+	const propertyState = () => stateOf(workspace.workflow(), status());
+	const project = () => workspace.activeSlug() ?? "";
+	const projectName = () => workspace.activeProject()?.name ?? project();
+	const evidence = useIssueEvidence({
+		get project() {
+			return project();
+		},
+		get issue() {
+			return props.task;
+		},
+	});
 	const saving = () => saveCount() > 0;
 	const me = () => auth.user()?.username ?? null;
 	// The agents and roles Grid knows on this project's machine: the assignee picker offers them by
@@ -226,7 +249,7 @@ function TaskFields(props: {
 	const assigneeGroups = (): SelectGroup<string>[] => [
 		{
 			options: [
-				{ value: "none", label: "Nobody" },
+				{ value: "none", label: "Unassigned", icon: <IssueGlyph name="phone-detail-unassigned" /> },
 				{ value: "me", label: "Me", icon: <UserIcon size="sm" /> },
 			],
 		},
@@ -488,7 +511,7 @@ function TaskFields(props: {
 						.map((state) => ({
 							value: state.key,
 							label: state.name,
-							icon: <StatusIcon status={state.key} category={state.category} />,
+							icon: <IssueStateMark status={state.key} category={state.category} responsive />,
 						})),
 				},
 			]}
@@ -528,109 +551,110 @@ function TaskFields(props: {
 	);
 	return (
 		<div class="board-task-detail flex h-full min-h-0 flex-col">
-			<PanelBar
-				actions={
-					<>
-						<IconButton
-							size="sm"
-							label={copied() ? "Link copied" : "Copy link"}
-							onClick={() => void copyLink()}
-						>
-							<Show when={copied()} fallback={<LinkIcon />}>
-								<CheckIcon />
-							</Show>
-						</IconButton>
-						<Menu
-							label={`Actions for ${props.task.key}`}
-							trigger={<MoreIcon />}
-							triggerClass={iconButton({ size: "sm" })}
-							placement="bottom-end"
-							groups={[
-								{
-									items: [{ id: "run", label: "Run with agent", icon: <ChatIcon size="sm" /> }],
-								},
-								{
-									items: [
-										{
-											id: "delete",
-											label: "Delete task",
-											icon: <TrashIcon size="sm" />,
-											danger: true,
-										},
-									],
-								},
-							]}
-							onSelect={(id) => {
-								if (id === "run") runWithAgent();
-								else if (id === "delete") setConfirming(true);
-							}}
-						/>
-						<IconButton size="sm" label="Close task" onClick={props.onClose}>
-							<CloseIcon />
-						</IconButton>
-					</>
-				}
-			>
-				<Text as="span" size="body" tone="strong" mono class="shrink-0">
-					{props.task.key}
-				</Text>
-				<Text as="span" size="caption" tone="subtle" truncate>
-					{saving()
-						? "Saving…"
-						: `${statusName(workspace.workflow(), status())} · updated ${relativeTime(props.task.updatedAt)}`}
-				</Text>
-			</PanelBar>
+			<PhoneIssueHeader issueKey={props.task.key} onClose={props.onClose} />
+			<div class="g2-desktop-detail-top">
+				<PanelBar
+					actions={
+						<>
+							<IconButton
+								size="sm"
+								label={copied() ? "Link copied" : "Copy link"}
+								onClick={() => void copyLink()}
+							>
+								<Show when={copied()} fallback={<LinkIcon />}>
+									<CheckIcon />
+								</Show>
+							</IconButton>
+							<Menu
+								label={`Actions for ${props.task.key}`}
+								trigger={<MoreIcon />}
+								triggerClass={iconButton({ size: "sm" })}
+								placement="bottom-end"
+								groups={[
+									{
+										items: [{ id: "run", label: "Run with agent", icon: <ChatIcon size="sm" /> }],
+									},
+									{
+										items: [
+											{
+												id: "delete",
+												label: "Delete task",
+												icon: <TrashIcon size="sm" />,
+												danger: true,
+											},
+										],
+									},
+								]}
+								onSelect={(id) => {
+									if (id === "run") runWithAgent();
+									else if (id === "delete") setConfirming(true);
+								}}
+							/>
+							<IconButton size="sm" label="Close task" onClick={props.onClose}>
+								<CloseIcon />
+							</IconButton>
+						</>
+					}
+				>
+					<Text as="span" size="body" tone="strong" mono class="shrink-0">
+						{props.task.key}
+					</Text>
+					<Text as="span" size="caption" tone="subtle" truncate>
+						{saving()
+							? "Saving…"
+							: `${statusName(workspace.workflow(), status())} · updated ${relativeTime(props.task.updatedAt)}`}
+					</Text>
+				</PanelBar>
+			</div>
 
 			<div class="delivery-task-body min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-				<DetailColumns
-					head={
-						<Stack gap={3}>
-							<Show when={error()}>
-								{(message) => (
-									<Alert tone="danger" title={message()} onDismiss={() => setError(null)} />
-								)}
-							</Show>
-							<span class="delivery-context hidden lg:block">
-								{workspace.activeProject()?.name || workspace.activeSlug()} / Task
-							</span>
-							<TitleArea
-								value={title()}
-								onInput={setTitle}
-								onCommit={() => void commitTitle()}
-								placeholder="Task title"
-								aria-label="Task title"
-								maxlength={200}
-							/>
-						</Stack>
-					}
-					bar={
-						<div class="delivery-task-properties">
-							<div>
-								<span class="delivery-property-name">Status</span>
-								{statusSelect()}
-							</div>
-							<div>
-								<span class="delivery-property-name">Assignee</span>
-								{assigneeSelect()}
-							</div>
-							<Show when={ownerChoice() === "human" || ownerChoice() === "agent"}>
-								<div>
-									<span class="delivery-property-name">
-										{ownerKind() === "agent" ? "Agent" : "Person"}
-									</span>
-									{ownerNameInput()}
-								</div>
-							</Show>
-							<div class="delivery-task-branch">
-								<span class="delivery-property-name">Branch</span>
-								<span class="flex min-w-0 items-center gap-1 text-fg-subtle [&_svg]:size-4">
-									<BranchIcon />
-									{branchInput()}
-								</span>
-							</div>
+				<div class="g2-edit-issue-columns">
+					<div class="g2-edit-issue-context">
+						<Show when={error()}>
+							{(message) => (
+								<Alert tone="danger" title={message()} onDismiss={() => setError(null)} />
+							)}
+						</Show>
+						<span class="g2-issue-project-crumb">
+							<IssueGlyph name="phone-project" /> {projectName()}
+						</span>
+						<TitleArea
+							value={title()}
+							onInput={setTitle}
+							onCommit={() => void commitTitle()}
+							placeholder="Issue title"
+							aria-label="Task title"
+							maxlength={200}
+						/>
+					</div>
+					<div class="g2-edit-issue-copy">
+						<MarkdownField
+							label="Description"
+							value={description()}
+							onInput={setDescription}
+							onBlur={() => void commitDescription()}
+							onSubmit={() => void commitDescription()}
+							placeholder="Add context for a teammate or an agent…"
+							rows={3}
+						/>
+					</div>
+					<section class="g2-edit-issue-properties" aria-label="Properties">
+						<button
+							type="button"
+							class="g2-properties-trigger focus-ring"
+							aria-label="See all issue properties"
+							aria-haspopup="dialog"
+							onClick={() => setPropertiesOpen(true)}
+						>
+							<span>Properties</span>
+							<IssueGlyph name="phone-properties" fallback={<MoreIcon />} />
+						</button>
+						<div class="g2-properties-chips">
+							{statusSelect()}
+							{assigneeSelect()}
 						</div>
-					}
-					aside={
+					</section>
+					<aside class="g2-edit-issue-aside" aria-label="Properties">
 						<ThreadDetailsCard>
 							<ThreadDetailsSection title="Properties">
 								<div class="flex flex-col gap-1 px-2.5 pb-1">
@@ -663,126 +687,168 @@ function TaskFields(props: {
 								/>
 							</ThreadDetailsSection>
 						</ThreadDetailsCard>
-					}
-					main={
-						<>
-							<MarkdownField
-								label="Description"
-								value={description()}
-								onInput={setDescription}
-								onBlur={() => void commitDescription()}
-								onSubmit={() => void commitDescription()}
-								placeholder="Context a teammate or an agent needs, in Markdown"
-								rows={6}
-							/>
-							<Show when={workspace.activeSlug()}>
-								{(slug) => (
-									<CardWork
-										project={slug()}
-										card={{
-											number: props.task.number,
-											key: props.task.key,
-											title: props.task.title,
-											description: props.task.description ?? "",
-										}}
-										teammate={teammate()}
-										team={roles()}
-										scope={scope()}
-										bump={workBump()}
-									/>
-								)}
-							</Show>
-							<ThreadDetailsCard>
-								<ThreadDetailsSection
-									title="Agent work"
-									actions={
-										<Show when={work().length > 0}>
-											<Text as="span" size="caption" tone="subtle">
-												{work().length} thread{work().length === 1 ? "" : "s"}
-											</Text>
-										</Show>
+					</aside>
+					<div class="g2-edit-issue-work">
+						<IssueLatestAttempt evidence={evidence} />
+						<IssueTimeline task={props.task} />
+						<Show when={workspace.activeSlug()}>
+							{(slug) => (
+								<CardWork
+									project={slug()}
+									card={{
+										number: props.task.number,
+										key: props.task.key,
+										title: props.task.title,
+										description: props.task.description ?? "",
+									}}
+									teammate={teammate()}
+									team={roles()}
+									scope={scope()}
+									bump={workBump()}
+								/>
+							)}
+						</Show>
+						<ThreadDetailsCard>
+							<ThreadDetailsSection
+								title="Agent work"
+								actions={
+									<Show when={work().length > 0}>
+										<Text as="span" size="caption" tone="subtle">
+											{work().length} thread{work().length === 1 ? "" : "s"}
+										</Text>
+									</Show>
+								}
+							>
+								<Show
+									when={work().length > 0}
+									fallback={
+										<p class="px-2.5 pb-1 text-caption text-fg-subtle">
+											No agent has worked on this task yet. Start one below, and its thread shows
+											here.
+										</p>
 									}
 								>
-									<Show
-										when={work().length > 0}
-										fallback={
-											<p class="px-2.5 pb-1 text-caption text-fg-subtle">
-												No agent has worked on this task yet. Start one below, and its thread shows
-												here.
-											</p>
-										}
-									>
-										<For each={work()}>
-											{(thread) => (
-												<ThreadDetailsRow
-													icon={
-														<AgentLogo id={thread.provider} name={agentLabel(thread.provider)} />
-													}
-													label={withoutKey(thread.title, props.task.key)}
-													title={thread.title}
-													value={workState(thread.id, thread.updatedAt)}
-													href={workspaceHref(
-														`/chat/${encodeURIComponent(thread.project)}/${encodeURIComponent(thread.id)}`,
-													)}
-												/>
-											)}
-										</For>
-									</Show>
-								</ThreadDetailsSection>
-							</ThreadDetailsCard>
-						</>
-					}
-				/>
+									<For each={work()}>
+										{(thread) => (
+											<ThreadDetailsRow
+												icon={<AgentLogo id={thread.provider} name={agentLabel(thread.provider)} />}
+												label={withoutKey(thread.title, props.task.key)}
+												title={thread.title}
+												value={workState(thread.id, thread.updatedAt)}
+												href={workspaceHref(
+													`/chat/${encodeURIComponent(thread.project)}/${encodeURIComponent(thread.id)}`,
+												)}
+											/>
+										)}
+									</For>
+								</Show>
+							</ThreadDetailsSection>
+						</ThreadDetailsCard>
+						<button
+							class="g2-show-agent-composer focus-ring"
+							type="button"
+							aria-expanded={showAgentComposer() ? "true" : "false"}
+							onClick={() => setShowAgentComposer(!showAgentComposer())}
+						>
+							Message an agent
+						</button>
+					</div>
+				</div>
 			</div>
 
 			{/* Start an agent on the task: a chat with the task in it, with the agent picked here. */}
-			<PanelFooter
-				onSubmit={() => {
-					runWithAgent(props.note);
-					props.onNote("");
-				}}
+			<div
+				class="g2-issue-agent-footer"
+				data-open={showAgentComposer() || props.note.trim() ? "true" : "false"}
 			>
-				<Show when={agents().length > 1}>
-					<Select<string>
-						label="Agent to start"
-						look="chip"
-						placement="top-start"
-						groups={[
-							{
-								options: agents().map((agent) => ({
-									value: agent.id,
-									label: agent.name,
-									icon: <AgentLogo id={agent.id} name={agent.name} />,
-								})),
-							},
-						]}
-						value={starter()?.id ?? ""}
-						onChange={setStartAgent}
-					/>
-				</Show>
-				<Input
-					shape="pill"
-					value={props.note}
-					onInput={(event) => props.onNote(event.currentTarget.value)}
-					aria-label="Message an agent about this task"
-					placeholder={
-						starter()
-							? `Start ${starter()?.name} on this task…`
-							: props.task.owner?.kind === "agent" && props.task.owner.name
-								? `Message ${props.task.owner.name} about this task…`
-								: "Ask an agent about this task…"
-					}
-				/>
-				<button
-					type="submit"
-					aria-label="Start a thread"
-					disabled={!props.note.trim()}
-					class={SEND_BUTTON}
+				<PanelFooter
+					onSubmit={() => {
+						runWithAgent(props.note);
+						props.onNote("");
+					}}
 				>
-					<SendIcon />
-				</button>
-			</PanelFooter>
+					<Show when={agents().length > 1}>
+						<Select<string>
+							label="Agent to start"
+							look="chip"
+							placement="top-start"
+							groups={[
+								{
+									options: agents().map((agent) => ({
+										value: agent.id,
+										label: agent.name,
+										icon: <AgentLogo id={agent.id} name={agent.name} />,
+									})),
+								},
+							]}
+							value={starter()?.id ?? ""}
+							onChange={setStartAgent}
+						/>
+					</Show>
+					<Input
+						shape="pill"
+						value={props.note}
+						onInput={(event) => props.onNote(event.currentTarget.value)}
+						aria-label="Message an agent about this task"
+						placeholder={
+							starter()
+								? `Start ${starter()?.name} on this task…`
+								: props.task.owner?.kind === "agent" && props.task.owner.name
+									? `Message ${props.task.owner.name} about this task…`
+									: "Ask an agent about this task…"
+						}
+					/>
+					<button
+						type="submit"
+						aria-label="Start a thread"
+						disabled={!props.note.trim()}
+						class={SEND_BUTTON}
+					>
+						<SendIcon />
+					</button>
+				</PanelFooter>
+			</div>
 
+			<IssuePropertiesSheet
+				open={propertiesOpen()}
+				onClose={() => setPropertiesOpen(false)}
+				task={props.task}
+				state={propertyState()}
+				project={project()}
+				projectName={projectName()}
+				evidence={evidence}
+				statusControl={statusSelect()}
+				assigneeControl={assigneeSelect()}
+				extra={
+					<details class="g2-issue-property-extras">
+						<summary class="focus-ring">More issue actions</summary>
+						<Show when={ownerChoice() === "human" || ownerChoice() === "agent"}>
+							<PropertyRow label={ownerKind() === "agent" ? "Agent" : "Person"}>
+								{ownerNameInput()}
+							</PropertyRow>
+						</Show>
+						<PropertyRow label="Branch">{branchInput()}</PropertyRow>
+						<div>
+							<Button size="sm" variant="ghost" onClick={() => void copyLink()}>
+								Copy link
+							</Button>
+							<Button size="sm" variant="ghost" onClick={() => runWithAgent()}>
+								Run with agent
+							</Button>
+							<Button
+								size="sm"
+								variant="ghost"
+								onClick={() => {
+									setPropertiesOpen(false);
+									setConfirming(true);
+								}}
+							>
+								Delete task
+							</Button>
+						</div>
+					</details>
+				}
+			/>
 			<ConfirmDialog
 				open={confirming()}
 				title={`Delete ${props.task.key}?`}

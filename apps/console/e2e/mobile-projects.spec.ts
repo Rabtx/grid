@@ -336,18 +336,14 @@ test("phone notes search and open a pinned record without leaving the workspace"
 	await projectFixture(page);
 	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
 	await page.goto("/studio/home/more");
-	const launch = page.getByRole("button", { name: "Notes", exact: true });
+	const launch = page.getByRole("button", { name: "Documents", exact: true });
 	await expect(launch).toBeVisible();
-	const material = (el: Element) => [
-		getComputedStyle(el).backgroundColor,
-		getComputedStyle(el).borderTopLeftRadius,
-	];
-	const reference = await launch.evaluate(material);
+	expect((await launch.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 	await launch.tap();
 	await expect(page).toHaveURL(/\/notes\/demo$/);
 	const pinned = page.getByRole("link", { name: /Release checklist/ });
 	await expect(pinned).toBeVisible();
-	expect(await pinned.evaluate(material)).toEqual(reference);
+	expect((await pinned.boundingBox())?.height).toBeGreaterThanOrEqual(44);
 	await capture(page, info, "project-notes");
 	await page.getByRole("searchbox", { name: "Search notes" }).fill("scope");
 	await expect(page.getByRole("link", { name: /Pilot scope/ })).toBeVisible();
@@ -390,8 +386,9 @@ test("adding a project suggests an available link before the name is changed", a
 	await page.goto("/studio/notes/demo");
 	await page.getByRole("button", { name: "Open navigation" }).tap();
 	const drawer = page.getByRole("dialog", { name: "Navigation" });
-	await drawer.getByRole("button", { name: "Projects", exact: true }).tap();
-	await drawer.getByRole("button", { name: "Open a folder as a project" }).tap();
+	await drawer.getByRole("link", { name: "Projects", exact: true }).tap();
+	await page.getByRole("button", { name: "Project directory actions", exact: true }).tap();
+	await page.getByRole("menuitem", { name: "Add project", exact: true }).tap();
 	const choose = page.getByRole("dialog", { name: "Choose the project's folder" });
 	await choose.getByRole("button", { name: /Use.*demo/ }).tap();
 	const form = page.getByRole("dialog", { name: "Add project" });
@@ -427,8 +424,9 @@ test("a folder being opened cannot accidentally select the previous folder", asy
 	await page.goto("/studio/notes/demo");
 	await page.getByRole("button", { name: "Open navigation" }).tap();
 	const drawer = page.getByRole("dialog", { name: "Navigation" });
-	await drawer.getByRole("button", { name: "Projects", exact: true }).tap();
-	await drawer.getByRole("button", { name: "Open a folder as a project" }).tap();
+	await drawer.getByRole("link", { name: "Projects", exact: true }).tap();
+	await page.getByRole("button", { name: "Project directory actions", exact: true }).tap();
+	await page.getByRole("menuitem", { name: "Add project", exact: true }).tap();
 	const choose = page.getByRole("dialog", { name: "Choose the project's folder" });
 	await choose.getByRole("button", { name: /Demo.*git/i }).tap();
 	await expect(choose.getByRole("button", { name: "Opening folder…" })).toBeDisabled();

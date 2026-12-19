@@ -29,6 +29,8 @@ import { useAuth } from "@/modules/auth";
 import { accountService } from "@/modules/settings/services/account.service";
 import { useWorkspaces } from "@/modules/workspaces";
 
+import { FigmaPhoneGlyph } from "./figma-phone-glyph";
+
 const THEMES: { id: Theme; label: string; icon: () => JSX.Element }[] = [
 	{ id: "light", label: "Light", icon: () => <SunIcon /> },
 	{ id: "dark", label: "Dark", icon: () => <MoonIcon /> },
@@ -59,6 +61,8 @@ const [me, setMe] = createSignal<{ id: string; name: string | null; photo: strin
  */
 export function AccountMenu(props: {
 	compact?: boolean;
+	/** Inline account and workspace chooser in the compact phone navigation. */
+	navigation?: boolean;
 	/** Touch users have no plain-key shortcut to open the help dialog. */
 	showShortcuts?: boolean;
 	/** Just the avatar, opening below it: the floating top bar's right end. */
@@ -93,11 +97,13 @@ export function AccountMenu(props: {
 			placement={props.avatar ? "bottom-end" : "top-start"}
 			width="md:w-60"
 			triggerClass={
-				props.avatar
-					? menuTrigger({ shape: "icon" })
-					: props.compact
-						? railItem()
-						: menuTrigger({ size: "md", width: "full" })
+				props.navigation
+					? "grid-figma-account-trigger focus-ring"
+					: props.avatar
+						? menuTrigger({ shape: "icon" })
+						: props.compact
+							? railItem()
+							: menuTrigger({ size: "md", width: "full" })
 			}
 			trigger={
 				props.compact || props.avatar ? (
@@ -108,6 +114,7 @@ export function AccountMenu(props: {
 						<Text as="span" size="inherit" truncate class="flex-1">
 							{name()}
 						</Text>
+						{props.navigation ? <FigmaPhoneGlyph name="nav-switch" /> : undefined}
 					</>
 				)
 			}

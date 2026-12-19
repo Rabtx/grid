@@ -63,6 +63,7 @@ const attempt = {
 async function setup(
 	page: Page,
 	theme: "light" | "dark",
+	phoneList = false,
 ): Promise<{
 	sent: string[];
 	created: Record<string, unknown>[];
@@ -170,7 +171,32 @@ async function setup(
 				searchParams.get("project") === project
 					? created.length
 						? [newThread, original]
-						: [original]
+						: [
+								original,
+								...(phoneList
+									? [
+											{
+												...original,
+												id: "test-replay",
+												title: "Lost-response test replay",
+												role: reviewer,
+												updatedAt: "2026-12-19T09:40:00.000Z",
+											},
+											{
+												...original,
+												id: "retry-doc",
+												title: "Document the retry contract",
+												updatedAt: "2026-12-18T10:18:00.000Z",
+											},
+											{
+												...original,
+												id: "mobile-queue",
+												title: "Android upload queue",
+												updatedAt: "2026-12-17T10:18:00.000Z",
+											},
+										]
+									: []),
+							]
 					: [];
 			return route.fulfill({
 				json: {
@@ -315,9 +341,12 @@ test("desktop project thread keeps its selected project, current role, real repl
 	await field.fill("Verify the original revision.");
 	await page.setViewportSize({ width: 390, height: 844 });
 	await expect(sidebar).toHaveCount(0);
-	await expect(receipt).toHaveCount(0);
+	await expect(receipt.getByRole("link", { name: /Review evidence PR #184/ })).toHaveAttribute(
+		"href",
+		"/studio/pulls/school/184",
+	);
 	await expect(field).toHaveValue("Verify the original revision.");
-	await expect(page.getByPlaceholder("Send a follow-up…")).toBeVisible();
+	await expect(page.getByPlaceholder("Ask Grid")).toBeVisible();
 	await test.info().attach("phone-existing-thread.png", {
 		body: await page.screenshot({ animations: "disabled" }),
 		contentType: "image/png",
@@ -411,4 +440,148 @@ test("thread attempt lookup has a localized retry and exposes no out-of-scope re
 	await expect(page.getByText("Could not load the linked attempt.")).toHaveCount(0);
 	await expect(page.getByRole("region", { name: "Linked issue attempt" })).toHaveCount(0);
 	await expect(page).toHaveURL(/\/studio\/chat\/school\/homework$/);
+});
+
+test.describe("approved phone thread workflow", () => {
+	test.use({ viewport: { width: 412, height: 848 }, isMobile: true, hasTouch: true });
+
+	test("opens a project thread and real review evidence, keeps its draft across Back, and retains thread actions", async ({
+		page,
+	}) => {
+		const { problems } = await setup(page, "dark", true);
+		await page.clock.setFixedTime(new Date("2026-12-19T10:18:00.000Z"));
+		await page.route("**/runner/chat/running", (route) =>
+			route.fulfill({
+				json: {
+					success: true,
+					statusCode: 200,
+					data: [{ id: original.id, project, waiting: true }],
+				},
+			}),
+		);
+		const snoozes: (string | null)[] = [];
+		await page.route("**/runner/chat/sessions/homework/snooze", async (route) => {
+			expect(route.request().method()).toBe("PUT");
+			const { until } = route.request().postDataJSON();
+			snoozes.push(until);
+			await route.fulfill({
+				json: { success: true, statusCode: 200, data: { ...original, snoozedUntil: until } },
+			});
+		});
+		await page.goto("/studio/chat/school?view=threads");
+		const list = page.getByRole("region", { name: "Project threads" });
+		await expect(list.getByRole("heading", { name: "Threads", exact: true })).toBeVisible();
+		const row = list
+			.getByRole("region", { name: "Waiting on you" })
+			.getByRole("link", { name: /Homework upload reliability/ });
+		await expect(row).toBeVisible();
+		const waitGlyph = row.locator("img");
+		await expect(waitGlyph).toHaveJSProperty("naturalWidth", 6);
+		await expect(
+			list
+				.getByRole("region", { name: "Recent threads" })
+				.getByRole("link", { name: /Lost-response test replay/ }),
+		).toBeVisible();
+		await expect(page.getByRole("link", { name: "New thread" })).toHaveAttribute(
+			"href",
+			"/studio/chat/school/new",
+		);
+		const listPath = test.info().outputPath("phone-project-threads.png");
+		await page.screenshot({ path: listPath, animations: "disabled" });
+		await test
+			.info()
+			.attach("phone-project-threads.png", { path: listPath, contentType: "image/png" });
+		await row.tap();
+		await expect(page).toHaveURL("/studio/chat/school/homework");
+		await expect(
+			page.getByRole("heading", { name: "Homework upload reliability", exact: true }),
+		).toBeVisible();
+		await expect(
+			page
+				.getByRole("navigation", { name: "Thread context" })
+				.getByRole("link", { name: "GRID-42" }),
+		).toHaveAttribute("href", "/studio/board/school/tasks/42");
+		await expect(page.getByRole("link", { name: /Review evidence PR #184/ })).toHaveAttribute(
+			"href",
+			"/studio/pulls/school/184",
+		);
+		await expect(page.getByText("Must not appear")).toHaveCount(0);
+		const field = page.getByRole("textbox", { name: "Message" });
+		await expect(field).toHaveAttribute("placeholder", "Ask Grid");
+		const conversationPath = test.info().outputPath("phone-review-conversation.png");
+		await page.screenshot({ path: conversationPath, animations: "disabled" });
+		await test.info().attach("phone-review-conversation.png", {
+			path: conversationPath,
+			contentType: "image/png",
+		});
+		await field.fill("Keep this unsent reply.");
+		await page.getByRole("link", { name: "Back to project threads" }).tap();
+		await expect(page).toHaveURL("/studio/chat/school?view=threads");
+		await row.tap();
+		await expect(field).toHaveValue("Keep this unsent reply.");
+		const more = page.getByRole("button", { name: "Thread options" });
+		await more.tap();
+		await expect(page.getByRole("menuitem", { name: "Snooze for an hour" })).toBeVisible();
+		await expect(page.getByRole("menuitem", { name: "Share with a guest…" })).toBeVisible();
+		await page.getByRole("button", { name: "Thread details", exact: true }).tap();
+		await expect(page.getByText("No files changed yet.")).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page.getByRole("menuitem", { name: "Snooze for an hour" })).toBeVisible();
+		await page.getByRole("menuitem", { name: "Snooze for an hour" }).tap();
+		await expect.poll(() => snoozes).toEqual(["2026-12-19T11:18:00.000Z"]);
+		await more.tap();
+		await page.getByRole("menuitem", { name: "Wake", exact: true }).tap();
+		await expect.poll(() => snoozes).toEqual(["2026-12-19T11:18:00.000Z", null]);
+		await expect(field).toHaveValue("Keep this unsent reply.");
+		expect(problems).toEqual([]);
+	});
+
+	test("Home handoffs open the same editable draft and native attachment sheet", async ({
+		page,
+	}) => {
+		const { problems } = await setup(page, "dark");
+		await page.goto("/studio/chat/school/new?focus=composer");
+		const field = page.getByRole("textbox", { name: "Message" });
+		await expect(field).toBeFocused();
+		await field.fill("My half-written note");
+		await page.goto("/studio/chat/school/new?focus=attach");
+		await expect(page.getByRole("menuitem", { name: "Files" })).toBeVisible();
+		await page.getByRole("button", { name: "Close", exact: true }).tap();
+		await expect(field).toHaveValue("My half-written note");
+		expect(problems).toEqual([]);
+	});
+});
+
+test("desktop Attach keeps the approved glyph geometry and opens the actual file picker", async ({
+	page,
+}) => {
+	await setup(page, "light");
+	await page.goto("/studio/chat/school/homework");
+	const field = page.getByRole("textbox", { name: "Message" });
+	await field.fill("Keep this draft while adding a file.");
+	const add = page.getByRole("button", { name: "Add or attach" });
+	await add.click();
+	const file = page.getByRole("menuitem", { name: /^Upload files/ });
+	const context = page.getByRole("menuitem", { name: "Add from project", exact: true });
+	await expect(file).toBeVisible();
+	await expect(context).toBeVisible();
+	const panel = page.locator("[popover]:popover-open").filter({ has: file });
+	expect((await panel.boundingBox())?.width).toBeCloseTo(185);
+	for (const row of [file, context]) {
+		const icon = row.locator(".grid2-attach-menu-glyph");
+		const capture = row.locator(".grid2-attach-menu-capture");
+		await expect(icon).toHaveJSProperty("naturalWidth", 32);
+		await expect(capture).toHaveJSProperty("naturalWidth", 16);
+		const bounds = await icon.boundingBox();
+		expect(bounds?.width).toBeCloseTo(15);
+		expect(bounds?.height).toBeCloseTo(15);
+		expect((await capture.boundingBox())?.width).toBeCloseTo(16);
+	}
+	const screenshot = test.info().outputPath("desktop-attach.png");
+	await page.screenshot({ path: screenshot, animations: "disabled" });
+	await test.info().attach("desktop-attach.png", { path: screenshot, contentType: "image/png" });
+	const chooser = page.waitForEvent("filechooser");
+	await file.click();
+	expect((await chooser).isMultiple()).toBe(true);
+	await expect(field).toHaveValue("Keep this draft while adding a file.");
 });

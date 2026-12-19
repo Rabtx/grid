@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Grid source glyph / documents" clip-path="url(#clip0_0_104)">
+<path id="Vector" opacity="0.55" d="M16.6964 1.90527L9.11574 0.293952C7.99029 0.0547307 6.884 0.773161 6.64478 1.89861L4.37508 12.5767C4.13586 13.7022 4.85429 14.8085 5.97974 15.0477L13.5604 16.659C14.6858 16.8982 15.7921 16.1798 16.0313 15.0543L18.301 4.37622C18.5403 3.25077 17.8218 2.14449 16.6964 1.90527Z" fill="#DDDDE0"/>
+<path id="Vector_2" d="M3.75 4.16667H12.75L15.5833 7.08333V16.6667C15.5833 17.175 15.3814 17.6625 15.022 18.022C14.6625 18.3814 14.175 18.5833 13.6667 18.5833H3.75C3.24167 18.5833 2.75416 18.3814 2.39471 18.022C2.03527 17.6625 1.83333 17.175 1.83333 16.6667V6.08333C1.83333 5.575 2.03527 5.08749 2.39471 4.72805C2.75416 4.3686 3.24167 4.16667 3.75 4.16667Z" fill="#DDDDE0"/>
+<path id="Vector_3" d="M5 10H11.6667M5 12.9167H9.16667" stroke-width="1.20833" stroke-linecap="round" stroke="#1D1D1D"/>
+</g>
+<defs>
+<clipPath id="clip0_0_104">
+<rect width="20" height="20" fill="white"/>
+</clipPath>
+</defs>
+</svg>

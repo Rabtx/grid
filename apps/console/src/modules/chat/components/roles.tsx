@@ -28,6 +28,7 @@ import {
 import { shortModelName } from "../lib/choices";
 import { ThreadGlyph } from "./thread-glyph";
 import type { ChatProvider, Choice, Role } from "../types/chat.types";
+import "./grid2-profile-picker.css";
 
 /** What a role runs, in words: the agent, the model it resolves to, and its effort. */
 export function describeRole(
@@ -85,7 +86,7 @@ export function RoleMenu(props: {
 			label={props.desktopProfile ? "Agent profile" : "Teammate"}
 			title={props.desktopProfile ? "Agent profile" : "Your team"}
 			placement="top-start"
-			width={props.desktopProfile ? "md:w-76" : "md:w-84"}
+			width={props.desktopProfile ? "grid2-profile-picker-width" : "md:w-84"}
 			control={props.control}
 			triggerClass={props.desktopProfile ? ROLE_CHIP + " grid2-profile-trigger" : ROLE_CHIP}
 			trigger={
@@ -146,7 +147,9 @@ export function RoleMenu(props: {
 								(at + (event.key === "ArrowDown" ? 1 : -1) + rows.length) % rows.length
 							]?.focus();
 						}}
-						class="flex flex-col gap-0.5 px-3 md:px-1.5"
+						class={
+							props.desktopProfile ? "grid2-profile-rows" : "flex flex-col gap-0.5 px-3 md:px-1.5"
+						}
 					>
 						<For each={props.roles}>
 							{(role) => (
@@ -180,22 +183,26 @@ export function RoleMenu(props: {
 										role="radio"
 										aria-checked={role.id === props.value ? "true" : "false"}
 										disabled={!props.usable(role)}
+										title={
+											props.usable(role)
+												? role.specialty || undefined
+												: describeRole(role, props.providers).agent + " is not on this machine"
+										}
 										class="grid2-profile-choice focus-ring"
 										onClick={() => {
 											props.onPick(role.id);
 											close();
 										}}
 									>
-										<span aria-hidden="true">{role.id === props.value ? "✓" : ""}</span>
-										<span>
-											<strong>{role.name}</strong>
-											<small>
-												{props.usable(role)
-													? [props.projectName, role.specialty].filter(Boolean).join(" · ") ||
-														"Workspace profile"
-													: describeRole(role, props.providers).agent + " is not on this machine"}
+										<span class="grid2-profile-name">{role.name}</span>
+										<Show when={role.id === props.value}>
+											<small class="grid2-profile-current" aria-hidden="true">
+												Current
 											</small>
-										</span>
+										</Show>
+										<Show when={!props.usable(role)}>
+											<small class="grid2-profile-current">Unavailable</small>
+										</Show>
 									</button>
 								</Show>
 							)}
@@ -217,7 +224,7 @@ export function RoleMenu(props: {
 						</Show>
 					</div>
 					<Show when={props.desktopProfile}>
-						<p class="grid2-profile-note">Changing profiles changes the run’s role and scope.</p>
+						<p class="grid2-profile-note">Profiles set role and model defaults.</p>
 					</Show>
 					<div class="mx-3 mt-1.5 h-px bg-line md:mx-0" />
 					{/* Phones: two buttons side by side; desktop: a quiet row. */}

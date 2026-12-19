@@ -63,7 +63,7 @@ export function GraphPanel(props: PanelProps) {
 							<h3>Orchestration</h3>
 							<p>6 steps · 2 checks in parallel</p>
 						</div>
-						<span>{props.sample ? "Sample run" : "Template preview"}</span>
+						<span>{props.sample ? "Run preview" : "Template preview"}</span>
 					</div>
 					<section class="bp-graph-scroll" aria-label="Scrollable connected workflow">
 						<div class="bp-map">
@@ -138,11 +138,16 @@ export function GraphPanel(props: PanelProps) {
 					<p>Waits for both recorded checks.</p>
 					<hr />
 					<h4>Inputs</h4>
-					<p>
-						{isExample()
-							? `Candidate ${pullLabel(examplePull)} · Approved requirement v3 · Mobile check + API check`
-							: "Candidate, approved requirement, mobile check and API check."}
-					</p>
+					<Show
+						when={isExample()}
+						fallback={<p>Candidate, approved requirement, mobile check and API check.</p>}
+					>
+						<p class="bp-graph-inputs">
+							<span>Candidate {pullLabel(examplePull)}</span>
+							<span>Approved requirement v3</span>
+							<span>Mobile check + API check</span>
+						</p>
+					</Show>
 					<h4>Decision</h4>
 					<p>An independent reviewer accepts this revision or requests changes.</p>
 					<h4 data-tone="good">If accepted</h4>
@@ -345,7 +350,7 @@ export function PulsePanel(props: PanelProps) {
 							</Show>
 						}
 					>
-						<a href={props.href("graph")}>View review step</a>
+						<a href={props.href("graph")}>Open review</a>
 					</Show>
 				</section>
 			</div>

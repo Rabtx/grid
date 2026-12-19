@@ -64,3 +64,55 @@
 	.inbox-document-meta {gap:.5rem;}
 	.inbox-document-actions {padding-block-start:.75rem;}
 }
+
+/* Linear-style feed: one quiet surface, with triage available from the overflow. */
+@media (width < 64rem) {
+	.inbox-activity {
+		background: light-dark(var(--kit-surface), #0f0f0f);
+		padding-block-start: max(2.25rem, env(safe-area-inset-top));
+	}
+	.inbox-phone-more {
+		display: grid;
+		place-items: center;
+		border: 1px solid var(--kit-line);
+		border-radius: 50%;
+		width: 44px;
+		height: 44px;
+		background: light-dark(var(--kit-fill), #191919);
+		color: var(--kit-fg);
+	}
+	.inbox-phone-more svg { width: 20px; height: 20px; }
+	.inbox-view-options { display: flex; flex-direction: column; gap: 6px; }
+	.inbox-view-options:not([data-mobile-expanded]) { display: none; }
+	.inbox-workbench[data-single-read] .phone-inbox-day > h3 { display: none; }
+	.inbox-workbench[data-single-read] .phone-inbox-toolbar { padding-block-end: 0; }
+	.inbox-workbench[data-single-read] [data-feed-id] { align-items: center; min-height: 56px; }
+	.inbox-workbench[data-single-read] [data-feed-id] > span:first-child { width: 40px; height: 40px; border-radius: 50%; background: var(--kit-fill); color: var(--kit-fg-muted); box-shadow: none; }
+	.inbox-workbench[data-single-read] [data-feed-id] .font-medium { color: var(--kit-fg-muted); }
+	.inbox-workbench[data-single-read] [data-feed-id] .line-clamp-2 { display: none; }
+}
+@media (min-width:64rem) {
+	.inbox-workbench[data-inbox-index] .inbox-activity {
+		width: 100%;
+		max-width: none;
+		border: 0;
+		padding: 8px;
+		background: var(--grid2-canvas, var(--desk-canvas, var(--kit-surface)));
+	}
+	.inbox-workbench[data-inbox-index] .inbox-inspector { display: none; }
+	.inbox-workbench[data-inbox-index] .phone-inbox-toolbar { display: flex; }
+	.inbox-workbench[data-inbox-index] .inbox-queue-heading { display: none; }
+	.inbox-workbench[data-inbox-index] .phone-inbox-day > h3 {
+		padding: 7px 12px;
+		border-radius: 7px;
+		background: var(--grid2-card, var(--kit-fill-strong));
+		color: var(--grid2-ink, var(--kit-fg));
+	}
+	.inbox-workbench[data-inbox-index] [data-feed-id] {
+		align-items: center;
+		min-height: 42px;
+		padding: 5px 12px;
+	}
+	.inbox-workbench[data-inbox-index] [data-feed-id] > span:last-child { display: block; }
+	.inbox-workbench[data-inbox-index] [data-feed-id] .line-clamp-2 { display: none; }
+}

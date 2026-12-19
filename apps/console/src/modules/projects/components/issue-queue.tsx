@@ -1,14 +1,17 @@
 import { useLocation } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, For, Show } from "solid-js";
 
-import { Menu, notify } from "@/kit";
+import { Button, Menu, notify, PlusIcon } from "@/kit";
+import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
 import { useProjectCreation } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
+import { groupByOwner } from "../lib/board";
 import { nextPosition } from "../lib/move-task";
+import { stateOf } from "../lib/workflow";
 import { projectsService } from "../services/projects.service";
 import type { Task, WorkflowState } from "../types/project.types";
 import { IssueGlyph, IssueStateMark } from "./issue-glyph";
@@ -16,17 +19,42 @@ import { OwnerMark } from "./task-card";
 
 const stamp = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 
-/** 88:3582, Issues. The project supplies the groups, keys and order; none is a proof of delivery. */
+type QueueGroup = {
+	id: string;
+	label: string;
+	rows: Task[];
+	state?: WorkflowState;
+};
+
+/** Frames 88:3582 and 111:8717: one durable Issue queue, with two sizes of row. */
 export function IssueQueue(props: {
 	states: WorkflowState[];
 	tasks: Task[];
-	filtered: boolean;
+	showEmpty: boolean;
+	group: "status" | "owner";
+	hidden: ("id" | "assignee" | "project")[];
 }): JSX.Element {
 	const workspace = useWorkspace();
 	const canEdit = useProjectCreation();
 	const auth = useAuth();
 	const location = useLocation();
 	const [folded, setFolded] = createSignal<ReadonlySet<string>>(new Set());
+	const groups = createMemo<QueueGroup[]>(() =>
+		props.group === "owner"
+			? groupByOwner(props.tasks).map((lane) => ({
+					id: lane.id,
+					label: lane.title,
+					rows: lane.tasks,
+				}))
+			: props.states
+					.map((state) => ({
+						id: state.key,
+						label: state.name,
+						state,
+						rows: props.tasks.filter((issue) => issue.status === state.key),
+					}))
+					.filter((group) => props.showEmpty || group.rows.length > 0),
+	);
 	function toggle(id: string) {
 		setFolded((previous) => {
 			const next = new Set(previous);
@@ -35,7 +63,14 @@ export function IssueQueue(props: {
 			return next;
 		});
 	}
-	const matches = (state: string) => props.tasks.filter((issue) => issue.status === state);
+	const taskHref = (issue: Task) =>
+		workspaceHref(
+			"/board/" +
+				encodeURIComponent(workspace.activeSlug() ?? "") +
+				"/tasks/" +
+				issue.number +
+				location.search,
+		);
 	async function move(issue: Task, status: string) {
 		const token = auth.token(),
 			slug = workspace.activeSlug();
@@ -48,7 +83,7 @@ export function IssueQueue(props: {
 			workspace.refreshTasks();
 		} catch (cause) {
 			notify({
-				title: `Couldn't move ${issue.key}`,
+				title: "Couldn't move " + issue.key,
 				description: cause instanceof Error ? cause.message : "The status did not change.",
 				tone: "danger",
 			});
@@ -56,61 +91,90 @@ export function IssueQueue(props: {
 	}
 	return (
 		<div class="g2-issue-queue" data-g2-issue-list>
-			<For each={props.states}>
-				{(state) => (
-					<Show when={!props.filtered || matches(state.key).length > 0}>
-						<section class="g2-issue-group" aria-label={state.name}>
-							<header>
-								<button
-									class="focus-ring g2-issue-group-toggle"
-									type="button"
-									aria-expanded={folded().has(state.key) ? "false" : "true"}
-									onClick={() => toggle(state.key)}
-								>
-									<IssueGlyph name="disclose" />
-									<IssueStateMark status={state.key} category={state.category} />
-									<span>{state.name}</span>
-									<span class="g2-issue-count">{matches(state.key).length}</span>
-								</button>
-								<Show when={canEdit()}>
+			<For
+				each={groups()}
+				fallback={
+					<ScreenState
+						kind="empty"
+						title="No issues yet"
+						description="Create an issue to start tracking work in this project."
+						action={
+							canEdit() ? (
+								<Button size="sm" icon={<PlusIcon />} onClick={() => workspace.openNewTask()}>
+									Create issue
+								</Button>
+							) : undefined
+						}
+					/>
+				}
+			>
+				{(group) => (
+					<section class="g2-issue-group" aria-label={group.label}>
+						<header>
+							<button
+								class="focus-ring g2-issue-group-toggle"
+								type="button"
+								aria-expanded={folded().has(group.id) ? "false" : "true"}
+								onClick={() => toggle(group.id)}
+							>
+								<IssueGlyph name="disclose" />
+								<Show when={group.state}>
+									{(state) => <IssueStateMark status={state().key} category={state().category} />}
+								</Show>
+								<span>{group.label}</span>
+								<span class="g2-issue-count">{group.rows.length}</span>
+							</button>
+							<Show when={canEdit() && group.state}>
+								{(state) => (
 									<button
 										type="button"
 										class="focus-ring g2-issue-add"
-										aria-label={`Add a task to ${state.name}`}
-										onClick={() => workspace.openNewTask({ status: state.key })}
+										aria-label={"Add a task to " + state().name}
+										onClick={() => workspace.openNewTask({ status: state().key })}
 									>
 										<IssueGlyph name="plus" />
 									</button>
-								</Show>
-							</header>
-							<Show when={!folded().has(state.key)}>
-								<ul>
-									<For each={matches(state.key)}>
-										{(issue) => (
+								)}
+							</Show>
+						</header>
+						<Show when={!folded().has(group.id)}>
+							<ul>
+								<For each={group.rows}>
+									{(issue) => {
+										const state = () => stateOf(props.states, issue.status);
+										return (
 											<li>
 												<span class="g2-issue-priority-space" aria-hidden="true" />
-												<a
-													class="g2-issue-key focus-ring"
-													href={workspaceHref(
-														`/board/${workspace.activeSlug()}/tasks/${issue.number}${location.search}`,
-													)}
-													aria-label={`Open ${issue.key}`}
-													tabindex="-1"
-												>
-													{issue.key}
-												</a>
+												<Show when={!props.hidden.includes("id")}>
+													<a
+														class="g2-issue-key focus-ring"
+														href={taskHref(issue)}
+														aria-label={"Open " + issue.key}
+														tabindex="-1"
+													>
+														{issue.key}
+													</a>
+												</Show>
 												<Show
 													when={canEdit()}
 													fallback={
-														<span title={state.name}>
-															<IssueStateMark status={state.key} category={state.category} />
+														<span class="g2-issue-state" title={state().name}>
+															<IssueStateMark
+																status={state().key}
+																category={state().category}
+																responsive
+															/>
 														</span>
 													}
 												>
 													<Menu
-														label={`Status of ${issue.key}: ${state.name}`}
+														label={"Status of " + issue.key + ": " + state().name}
 														trigger={
-															<IssueStateMark status={state.key} category={state.category} />
+															<IssueStateMark
+																status={state().key}
+																category={state().category}
+																responsive
+															/>
 														}
 														triggerClass="g2-issue-state focus-ring"
 														placement="bottom-start"
@@ -119,7 +183,7 @@ export function IssueQueue(props: {
 																label: "Move to",
 																items: workspace
 																	.workflow()
-																	.filter((to) => !to.hidden && to.key !== state.key)
+																	.filter((to) => !to.hidden && to.key !== state().key)
 																	.map((to) => ({
 																		id: to.key,
 																		label: to.name,
@@ -132,33 +196,43 @@ export function IssueQueue(props: {
 												</Show>
 												<a
 													class="g2-issue-title focus-ring"
-													href={workspaceHref(
-														`/board/${workspace.activeSlug()}/tasks/${issue.number}${location.search}`,
-													)}
-													aria-label={`${issue.key} ${issue.title}`}
+													href={taskHref(issue)}
+													aria-label={issue.key + " " + issue.title}
 													aria-current={
 														workspace.activeTaskNumber() === issue.number ? "page" : undefined
 													}
 												>
-													{issue.title}
+													<span>{issue.title}</span>
 												</a>
-												<span class="g2-issue-owner" title={issue.owner?.name ?? "Unassigned"}>
-													<Show when={issue.owner} fallback={<IssueGlyph name="unassigned" />}>
-														<OwnerMark task={issue} />
-													</Show>
-												</span>
-												<time datetime={issue.updatedAt} title={`Updated: ${issue.updatedAt}`}>
+												<Show when={!props.hidden.includes("project")}>
+													<span class="g2-issue-project-label">
+														{workspace.activeProject()?.name}
+													</span>
+												</Show>
+												<Show when={!props.hidden.includes("assignee")}>
+													<span class="g2-issue-owner" title={issue.owner?.name ?? "Unassigned"}>
+														<Show
+															when={issue.owner}
+															fallback={
+																<IssueGlyph name="unassigned" phoneName="phone-unassigned" />
+															}
+														>
+															<OwnerMark task={issue} />
+														</Show>
+													</span>
+												</Show>
+												<time datetime={issue.updatedAt} title={"Updated: " + issue.updatedAt}>
 													{Number.isNaN(Date.parse(issue.updatedAt))
 														? ""
 														: stamp.format(new Date(issue.updatedAt))}
 												</time>
 											</li>
-										)}
-									</For>
-								</ul>
-							</Show>
-						</section>
-					</Show>
+										);
+									}}
+								</For>
+							</ul>
+						</Show>
+					</section>
 				)}
 			</For>
 		</div>

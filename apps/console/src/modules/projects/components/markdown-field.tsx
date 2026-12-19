@@ -1,5 +1,5 @@
 import type { JSX } from "@solidjs/web";
-import { createSignal, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 import { Prose, Row, Segmented, Text, Textarea } from "@/kit";
 
@@ -30,36 +30,54 @@ export function MarkdownField(props: {
 	label: string;
 	placeholder?: string;
 	rows?: number;
+	compact?: boolean;
+	preview?: boolean;
+	editorRef?: (el: HTMLTextAreaElement) => void;
 }): JSX.Element {
-	const [mode, setMode] = createSignal<Mode>("write");
+	const [localMode, setMode] = createSignal<Mode>("write");
+	const mode = () =>
+		props.preview === undefined ? localMode() : props.preview ? "preview" : "write";
 	const [html, setHtml] = createSignal("");
+	const [fault, setFault] = createSignal(false);
 	let copy: ((event: MouseEvent) => void) | undefined;
-
-	function show(next: Mode): void {
-		setMode(next);
-		if (next === "preview")
-			void loadRenderer().then((markdown) => {
-				copy = markdown.copyCodeFrom;
-				setHtml(markdown.renderMarkdown(props.value));
-			});
-	}
-
+	createEffect(
+		() => (mode() === "preview" ? props.value : null),
+		(value) => {
+			if (value === null) return;
+			let active = true;
+			setFault(false);
+			void loadRenderer()
+				.then((markdown) => {
+					if (!active) return;
+					copy = markdown.copyCodeFrom;
+					setHtml(markdown.renderMarkdown(value));
+				})
+				.catch(() => {
+					if (active) setFault(true);
+				});
+			return () => {
+				active = false;
+			};
+		},
+	);
 	return (
 		<div class="board-markdown-field flex flex-col gap-2">
-			<Row gap={2} justify="between">
-				<Text as="span" tone="strong" weight="medium">
-					{props.label}
-				</Text>
-				<Segmented<Mode>
-					label={`${props.label} view`}
-					options={[
-						{ value: "write", label: "Write" },
-						{ value: "preview", label: "Preview" },
-					]}
-					value={mode()}
-					onChange={show}
-				/>
-			</Row>
+			<Show when={!props.compact}>
+				<Row gap={2} justify="between">
+					<Text as="span" tone="strong" weight="medium">
+						{props.label}
+					</Text>
+					<Segmented<Mode>
+						label={`${props.label} view`}
+						options={[
+							{ value: "write", label: "Write" },
+							{ value: "preview", label: "Preview" },
+						]}
+						value={mode()}
+						onChange={setMode}
+					/>
+				</Row>
+			</Show>
 			<Show
 				when={mode() === "write"}
 				fallback={
@@ -71,11 +89,19 @@ export function MarkdownField(props: {
 							</Text>
 						}
 					>
-						<Prose framed html={html()} onClick={(event) => copy?.(event)} />
+						<Show
+							when={!fault()}
+							fallback={
+								<Text tone="faint">Could not render the preview. The draft is unchanged.</Text>
+							}
+						>
+							<Prose framed html={html()} onClick={(event) => copy?.(event)} />
+						</Show>
 					</Show>
 				}
 			>
 				<Textarea
+					ref={(el) => props.editorRef?.(el)}
 					value={props.value}
 					aria-label={props.label}
 					placeholder={props.placeholder ?? "Add details in Markdown…"}

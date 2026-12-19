@@ -1,0 +1,382 @@
+/* Blueprint run • approved Figma 115:7060. The order stays legible with long text and zoom. */
+.bp-run,
+.phone-top:has(.bp-run-title) {
+	--bp-phone-bg: #0d0d0d;
+	--bp-phone-action: #171717;
+	--bp-phone-action-edge: #2c2c2c;
+	--bp-phone-ink: #eeeeef;
+	--bp-phone-muted: #a4a4a8;
+	--bp-phone-quiet: #85858a;
+	--bp-phone-edge: #444449;
+	--bp-phone-edge-muted: #333335;
+	--bp-phone-status: #000;
+	--bp-phone-badge: #201f1b;
+	--bp-phone-waiting: #ded099;
+	background: var(--bp-phone-bg);
+	color: var(--bp-phone-ink);
+}
+
+.bp-run {
+	flex: 1;
+	min-block-size: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	padding: 0.6875rem 1.25rem max(1.25rem, env(safe-area-inset-bottom));
+	overflow-wrap: anywhere;
+}
+
+:root.light :is(.bp-run, .phone-top:has(.bp-run-title)) {
+	--bp-phone-bg: var(--kit-surface);
+	--bp-phone-action: var(--kit-surface-raised);
+	--bp-phone-action-edge: var(--kit-line);
+	--bp-phone-ink: var(--kit-fg);
+	--bp-phone-muted: var(--kit-fg-muted);
+	--bp-phone-quiet: var(--kit-fg-muted);
+	--bp-phone-edge: var(--kit-line);
+	--bp-phone-edge-muted: var(--kit-line);
+	--bp-phone-status: var(--kit-fill);
+	--bp-phone-badge: #fcf1d2;
+	--bp-phone-waiting: #745b18;
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not(.dark):not([data-theme="dark"]) :is(.bp-run, .phone-top:has(.bp-run-title)) {
+		--bp-phone-bg: var(--kit-surface);
+		--bp-phone-action: var(--kit-surface-raised);
+		--bp-phone-action-edge: var(--kit-line);
+		--bp-phone-ink: var(--kit-fg);
+		--bp-phone-muted: var(--kit-fg-muted);
+		--bp-phone-quiet: var(--kit-fg-muted);
+		--bp-phone-edge: var(--kit-line);
+		--bp-phone-edge-muted: var(--kit-line);
+		--bp-phone-status: var(--kit-fill);
+		--bp-phone-badge: #fcf1d2;
+		--bp-phone-waiting: #745b18;
+	}
+}
+
+.phone-top .phone-top-row:has(.bp-run-title) {
+	column-gap: 13px;
+	padding-inline: max(15px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right));
+}
+
+.bp-run-title {
+	inline-size: 100%;
+	margin: 0;
+	color: var(--kit-fg);
+	font-size: 1.5rem;
+	font-weight: 600;
+	line-height: 2rem;
+	text-align: start;
+}
+
+.phone-top .bp-run-header-action.grid-figma-icon-button {
+	display: grid;
+	flex: none;
+	inline-size: 44px;
+	block-size: 44px;
+	place-items: center;
+	border: 1px solid var(--bp-phone-action-edge, var(--kit-line));
+	border-radius: 50%;
+	background: var(--bp-phone-action, var(--kit-surface-raised));
+	box-shadow: inset 0 1px 1px rgb(255 255 255 / 6%);
+}
+
+:root.light .bp-run-header-action img {
+	filter: brightness(0);
+}
+
+@media (prefers-color-scheme: light) {
+	:root:not(.dark):not([data-theme="dark"]) .bp-run-header-action img {
+		filter: brightness(0);
+	}
+}
+
+.bp-run-header-action img,
+.bp-run-marker img,
+.bp-run-badge img,
+.bp-run-reference img {
+	display: block;
+	flex: none;
+	max-inline-size: none;
+}
+
+.bp-run-actions {
+	display: grid;
+	gap: 0.125rem;
+	padding: 0 0.75rem 0.75rem;
+}
+
+.bp-run-actions a,
+.bp-run-link {
+	display: flex;
+	align-items: center;
+	min-block-size: 44px;
+	padding-inline: 0.75rem;
+	border-radius: 0.5rem;
+	text-decoration: none;
+}
+
+.bp-run-actions a:is(:hover, :focus-visible),
+.bp-run-link:is(:hover, :focus-visible) {
+	background: var(--kit-fill);
+}
+
+.bp-run-summary {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.bp-run-location {
+	color: var(--bp-phone-quiet);
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+.bp-run-location span,
+.bp-run-section-title span {
+	font-size: 0.8125rem;
+	font-weight: 400;
+}
+
+.bp-run-summary h2 {
+	font-size: 1.5rem;
+	font-weight: 600;
+	line-height: 1.9375rem;
+}
+
+.bp-run-description {
+	color: var(--bp-phone-muted);
+	font-size: 1rem;
+	line-height: 1.4375rem;
+}
+
+.bp-run-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.625rem;
+	margin-block: 0.75rem 1.5625rem;
+	color: var(--bp-phone-muted);
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+.bp-run-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.375rem;
+	padding: 0.3125rem 0.625rem 0.3125rem 0.5625rem;
+	border-radius: 1rem;
+	background: var(--kit-fill);
+	color: var(--bp-phone-muted);
+	font-size: 0.8125rem;
+	line-height: 1.125rem;
+}
+
+.bp-run-badge[data-waiting] {
+	background: var(--bp-phone-badge);
+	color: var(--bp-phone-waiting);
+}
+
+.bp-run-section-title {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 0.625rem;
+}
+
+.bp-run-section-title h3 {
+	font-size: 1rem;
+	font-weight: 500;
+	line-height: 1.5rem;
+}
+
+.bp-run-section-title span {
+	color: var(--bp-phone-quiet);
+	line-height: 1.125rem;
+}
+
+.bp-run-steps {
+	--bp-step-marker: 24px;
+	--bp-step-center: 12px;
+	--bp-step-gap: 2px;
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	column-gap: var(--bp-step-gap);
+	margin-block: 1.375rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.bp-run-steps li {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	align-items: flex-start;
+	gap: 0.625rem;
+	grid-column: 1 / -1;
+	min-inline-size: 0;
+}
+
+.bp-run-steps li::before,
+.bp-run-steps li::after {
+	position: absolute;
+	z-index: -1;
+	inset-inline-start: var(--bp-step-center);
+	background: var(--bp-phone-edge);
+	pointer-events: none;
+}
+
+.bp-run-steps li:not([data-step="integration"])::after {
+	content: "";
+	inline-size: 1.5px;
+	inset-block-start: var(--bp-step-center);
+}
+
+.bp-run-steps li[data-step="scope"] {
+	margin-block-end: 0.375rem;
+}
+
+.bp-run-steps li[data-step="scope"]::after {
+	inset-block-end: calc(-0.375rem - var(--bp-step-center));
+}
+
+.bp-run-steps li[data-step="work"] {
+	margin-block-end: 1.375rem;
+}
+
+.bp-run-steps li[data-step="work"]::after {
+	inset-block-end: calc(-1.375rem - var(--bp-step-center));
+}
+
+.bp-run-steps li:is([data-step="work"], [data-step="review"])::before {
+	content: "";
+	block-size: 1.5px;
+	inline-size: calc((100% + var(--bp-step-gap)) / 2);
+}
+
+.bp-run-steps li[data-step="work"]::before {
+	inset-block-end: -0.5625rem;
+}
+
+.bp-run-steps li:is([data-step="mobile"], [data-step="api"]) {
+	grid-column: auto;
+	margin-block-end: 2.9375rem;
+}
+
+.bp-run-steps li[data-step="mobile"]::after {
+	inset-block-end: calc(-2.9375rem - var(--bp-step-center));
+}
+
+.bp-run-steps li[data-step="api"]::after {
+	inset-block-start: -0.8125rem;
+	inset-block-end: -1.8125rem;
+}
+
+.bp-run-steps li[data-step="review"] {
+	margin-block-end: 2rem;
+}
+
+.bp-run-steps li[data-step="review"]::before {
+	inset-block-start: -1.125rem;
+}
+
+.bp-run-steps li[data-step="review"]::after {
+	background: var(--bp-phone-edge-muted);
+	inset-block-end: calc(-2rem - var(--bp-step-center));
+}
+
+.bp-run-marker {
+	z-index: 1;
+	display: grid;
+	flex: none;
+	inline-size: var(--bp-step-marker);
+	block-size: var(--bp-step-marker);
+	place-items: center;
+	border-radius: 50%;
+	background: var(--bp-phone-status);
+}
+
+.bp-run-step-copy {
+	min-inline-size: 0;
+}
+
+.bp-run-step-copy h4 {
+	font-size: 1rem;
+	font-weight: 500;
+	line-height: 1.4375rem;
+}
+
+.bp-run-step-copy p {
+	margin-block-start: 0.125rem;
+	color: var(--bp-phone-muted);
+	font-size: 0.8125rem;
+	line-height: 1.125rem;
+}
+
+.bp-run-steps [data-mark="review"] p {
+	color: var(--bp-phone-waiting);
+}
+
+.bp-run-steps [data-step="integration"] h4 {
+	color: var(--bp-phone-muted);
+}
+
+.bp-run-boundary {
+	margin-block-start: 1.75rem;
+	color: var(--bp-phone-muted);
+}
+
+.bp-run-boundary h3 {
+	font-size: 0.875rem;
+	font-weight: 500;
+	line-height: 1.25rem;
+}
+
+.bp-run-boundary p {
+	max-inline-size: 22.3125rem;
+	margin-block-start: 0.3125rem;
+	font-size: 0.9375rem;
+	line-height: 1.375rem;
+}
+
+.bp-run-reference {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+	min-block-size: 2.75rem;
+	margin-block-start: 1.625rem;
+	color: var(--bp-phone-ink);
+	font-size: 0.875rem;
+	line-height: 1.25rem;
+	text-decoration: none;
+}
+
+.bp-run-reference strong {
+	font-weight: 500;
+}
+
+.bp-run-reference span {
+	color: var(--bp-phone-quiet);
+}
+
+.bp-run-revision {
+	padding-inline-start: 1.5rem;
+	color: var(--bp-phone-muted);
+	font-size: 0.8125rem;
+}
+
+a.bp-run-reference:hover strong {
+	text-decoration: underline;
+}
+
+@media (max-width: 63.999rem) {
+	body:has([data-blueprint-run]) .phone-dock {
+		display: none;
+	}
+}

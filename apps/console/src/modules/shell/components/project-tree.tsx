@@ -4,11 +4,14 @@ import { createEffect, createSignal, For, onSettled, Show, untrack } from "solid
 
 import {
 	BoardIcon,
+	Button,
 	BranchIcon,
 	CheckIcon,
 	ChevronDownIcon,
 	ClockIcon,
 	ConfirmDialog,
+	Dialog,
+	Field as FormField,
 	EditIcon,
 	FileIcon,
 	FolderIcon,
@@ -16,7 +19,10 @@ import {
 	LinkIcon,
 	iconButton,
 	InlineInput,
+	Input,
 	Menu,
+	MenuList,
+	Popover,
 	type MenuGroup,
 	MoreIcon,
 	NavButton,
@@ -589,6 +595,131 @@ function createThreadDialogs() {
 	};
 }
 
+/** The same snooze write and choices serve the desktop rail and the phone thread header. */
+async function applyThreadSnooze(
+	token: string | null,
+	session: ChatSession,
+	until: Date | null,
+): Promise<boolean> {
+	if (!token) return false;
+	try {
+		await threadsStore.snooze(token, session, until);
+		return true;
+	} catch (cause) {
+		notify({
+			title: cause instanceof Error ? cause.message : "Could not snooze the thread",
+			tone: "danger",
+		});
+		return false;
+	}
+}
+
+/** On phones, the thread's single More button keeps the existing runner actions available. */
+export function ThreadActionsButton(props: {
+	session: ChatSession;
+	class: string;
+	icon: JSX.Element;
+	tools?: (afterClose: (action: () => void) => void) => JSX.Element;
+}): JSX.Element {
+	const auth = useAuth();
+	const dialogs = createThreadDialogs();
+	let pendingAction: (() => void) | undefined;
+	const [renaming, setRenaming] = createSignal<ChatSession | null>(null);
+	const [name, setName] = createSignal("");
+	const [saving, setSaving] = createSignal(false);
+	const [error, setError] = createSignal<string | null>(null);
+
+	function select(id: string): void {
+		const session = untrack(() => props.session);
+		if (id === "rename") {
+			setName(session.title);
+			setError(null);
+			setRenaming(session);
+		} else if (id === "wake") {
+			void applyThreadSnooze(auth.token(), session, null);
+		} else if (id.startsWith("snooze:")) {
+			void applyThreadSnooze(
+				auth.token(),
+				session,
+				snoozeUntil(id.slice("snooze:".length) as SnoozeChoice),
+			);
+		} else if (id === "share") dialogs.onShare(session);
+		else if (id === "worktree") dialogs.onWorktree(session);
+		else if (id === "delete") dialogs.onDelete(session);
+	}
+
+	async function save(): Promise<void> {
+		const session = renaming();
+		const token = auth.token();
+		if (!session || !token || saving() || !name().trim()) return;
+		setSaving(true);
+		setError(null);
+		try {
+			const next = name().trim();
+			if (next !== session.title) await threadsStore.rename(token, session, next);
+			setRenaming(null);
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Could not rename the thread");
+		} finally {
+			setSaving(false);
+		}
+	}
+
+	return (
+		<>
+			<Popover
+				label="Thread options"
+				title="Thread actions"
+				trigger={props.icon}
+				triggerClass={props.class}
+				placement="bottom-end"
+				onDismiss={() => {
+					const action = pendingAction;
+					pendingAction = undefined;
+					action?.();
+				}}
+			>
+				{(close) => {
+					// The outer sheet restores focus to More as it closes. Open the next
+					// dialog or focus a workspace file only once that restoration is over.
+					const afterClose = (action: () => void) => {
+						pendingAction = action;
+						close();
+					};
+					return (
+						<>
+							{props.tools?.(afterClose)}
+							<MenuList
+								groups={threadMenu(props.session)}
+								onClose={close}
+								onSelect={(id) => afterClose(() => select(id))}
+							/>
+						</>
+					);
+				}}
+			</Popover>
+			{dialogs.render()}
+			<Dialog
+				open={renaming() !== null}
+				title="Rename thread"
+				onClose={() => setRenaming(null)}
+				onSubmit={() => void save()}
+				footer={
+					<Button type="button" disabled={!name().trim() || saving()} onClick={() => void save()}>
+						{saving() ? "Saving…" : "Save"}
+					</Button>
+				}
+			>
+				<FormField label="Thread name" error={error()}>
+					{(id) => (
+						<Input id={id} value={name()} onInput={(event) => setName(event.currentTarget.value)} />
+					)}
+				</FormField>
+			</Dialog>
+		</>
+	);
+}
+
 /** The dedicated desktop thread pane is an alternate layout of the existing actionable row. */
 export function ContextThreadRow(props: {
 	session: ChatSession;
@@ -638,21 +769,14 @@ function ThreadRow(props: {
 	let menu: PopoverControl | undefined;
 
 	async function snooze(until: Date | null): Promise<void> {
-		const token = untrack(auth.token);
-		if (!token) return;
-		try {
-			await threadsStore.snooze(
-				token,
+		if (
+			await applyThreadSnooze(
+				untrack(auth.token),
 				untrack(() => props.session),
 				until,
-			);
+			)
+		)
 			setError(null);
-		} catch (cause) {
-			notify({
-				title: cause instanceof Error ? cause.message : "Could not snooze the thread",
-				tone: "danger",
-			});
-		}
 	}
 
 	async function save(title: string): Promise<void> {

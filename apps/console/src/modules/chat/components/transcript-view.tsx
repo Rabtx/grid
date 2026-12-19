@@ -145,6 +145,7 @@ export type ThreadPeople = {
 	agentId: string;
 	agentName: string;
 	profile?: string;
+	projectLabel?: string;
 	model?: string;
 	you: string;
 };
@@ -344,25 +345,34 @@ function TurnView(props: {
 			<Show when={props.people && props.turn.rows.length > 0 ? props.people : null}>
 				{(people) => (
 					<div class="pt-3">
-						<AgentHeader
-							logo={<AgentLogo id={people().agentId} name={people().agentName} />}
-							name={people().profile || people().agentName}
-							model={
-								people().profile
-									? [people().agentName, people().model].filter(Boolean).join(" · ")
-									: people().model
-							}
-							time={
-								// The folded turn's line above already says when it ended.
-								foldable() && props.turn.user?.endedAt
-									? undefined
-									: props.turn.user?.endedAt
-										? relativeTime(props.turn.user.endedAt)
-										: props.live
-											? "now"
-											: undefined
-							}
-						/>
+						<Show when={people().projectLabel}>
+							{(project) => (
+								<p class="grid2-phone-thread-author lg:hidden">
+									{[people().profile || people().agentName, project()].filter(Boolean).join(" · ")}
+								</p>
+							)}
+						</Show>
+						<div class={people().projectLabel ? "hidden lg:block" : ""}>
+							<AgentHeader
+								logo={<AgentLogo id={people().agentId} name={people().agentName} />}
+								name={people().profile || people().agentName}
+								model={
+									people().profile
+										? [people().agentName, people().model].filter(Boolean).join(" · ")
+										: people().model
+								}
+								time={
+									// The folded turn's line above already says when it ended.
+									foldable() && props.turn.user?.endedAt
+										? undefined
+										: props.turn.user?.endedAt
+											? relativeTime(props.turn.user.endedAt)
+											: props.live
+												? "now"
+												: undefined
+								}
+							/>
+						</div>
 					</div>
 				)}
 			</Show>

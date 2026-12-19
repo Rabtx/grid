@@ -20,6 +20,7 @@ import {
 	DesktopWorkbench,
 	NavDrawer,
 	PhoneDock,
+	hasPhoneDock,
 	OfflineBanner,
 	Grid2PrimaryRail,
 	ShellProvider,
@@ -47,6 +48,7 @@ const STANDALONE = /^\/(design|oauth|guest)(\/|$)/;
 const FULL_BLEED =
 	/^\/(home|chat|terminal|files|notes|pulls|ship|board|inbox|automations|settings|machines|agents|memory|operate|team)(\/|$)/;
 const SETTINGS = /^\/settings(\/|$)/;
+const LOCAL_PHONE_HEADER = /^\/(?:inbox(?:\/|$)|board(?:\/|$)|home\/more$)/;
 
 /**
  * Frame shared by every route. Signed out it is the brand over a card; signed in it is one
@@ -140,14 +142,21 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 			}
 			header={
 				<>
-					<Show when={shell.desktop()} fallback={<TopBar />}>
+					<Show
+						when={shell.desktop()}
+						fallback={
+							<Show when={!LOCAL_PHONE_HEADER.test(location.pathname)}>
+								<TopBar />
+							</Show>
+						}
+					>
 						<TitleBar />
 					</Show>
 					<ProjectListNotice />
 				</>
 			}
 			footer={
-				<Show when={!shell.desktop()}>
+				<Show when={!shell.desktop() && hasPhoneDock(location.pathname)}>
 					<PhoneDock />
 				</Show>
 			}

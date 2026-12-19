@@ -2,10 +2,13 @@ import { useParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createMemo, For, Loading, Show } from "solid-js";
 
-import { Button, TextLink } from "@/kit";
+import { Button, Menu, notify, TextLink } from "@/kit";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { Grid2Glyph, ShellSlot, useShell } from "@/modules/shell";
+import { FigmaPhoneGlyph } from "@/modules/shell/components/figma-phone-glyph";
+import { phoneProjectToolPath } from "@/modules/shell/lib/figma-phone-routes";
+import { useProjectCreation } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
 import { projectHomePath } from "../lib/project-home";
@@ -60,23 +63,7 @@ export function ProjectOverviewScreen(): JSX.Element {
 					}
 				>
 					{(item) => (
-						<Show
-							when={shell.desktop()}
-							fallback={
-								<div class="px-gutter pt-4">
-									<ScreenState
-										kind="empty"
-										title="Project overview desktop view"
-										description="Your existing Board is available in this workspace."
-										action={
-											<TextLink href={toolHref("board", item.slug)}>
-												Open the project Board
-											</TextLink>
-										}
-									/>
-								</div>
-							}
-						>
+						<Show when={shell.desktop()} fallback={<PhoneOverview project={item} />}>
 							<ProjectTabs project={item} />
 							<Overview project={item} />
 						</Show>
@@ -217,5 +204,146 @@ function Overview(props: { project: Project }): JSX.Element {
 				</section>
 			</article>
 		</div>
+	);
+}
+
+function PhoneOverview(props: { project: Project }): JSX.Element {
+	const workspace = useWorkspace();
+	const canEdit = useProjectCreation();
+	const slug = () => props.project.slug;
+	const summary = createMemo(
+		() =>
+			props.project.summary
+				?.trim()
+				.split(/\n\s*\n/)
+				.filter(Boolean) ?? [],
+	);
+	const date = () => {
+		const created = new Date(props.project.createdAt);
+		return Number.isNaN(created.getTime())
+			? null
+			: new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(created);
+	};
+	return (
+		<article class="grid-figma-overview">
+			<ShellSlot name="leading">
+				<a
+					class="grid-figma-icon-button focus-ring"
+					aria-label="Back to projects"
+					href={workspaceHref("/home/projects")}
+				>
+					<FigmaPhoneGlyph name="project-back" />
+				</a>
+			</ShellSlot>
+			<ShellSlot name="heading">
+				<span />
+			</ShellSlot>
+			<ShellSlot name="trailing">
+				<Menu
+					label="Project actions"
+					triggerClass="grid-figma-icon-button focus-ring"
+					trigger={<FigmaPhoneGlyph name="project-more" />}
+					groups={[
+						{
+							items: [
+								{ id: "copy", label: "Copy project link" },
+								...(canEdit()
+									? [
+											{ id: "rename", label: "Rename project" },
+											{ id: "customize", label: "Customize project" },
+										]
+									: []),
+							],
+						},
+					]}
+					onSelect={(id) => {
+						if (id === "rename" || id === "customize") {
+							workspace.setProjectAction({ slug: slug(), kind: id });
+						} else if (id === "copy") {
+							void Promise.resolve()
+								.then(() => navigator.clipboard.writeText(window.location.href))
+								.then(
+									() => notify({ title: "Link copied" }),
+									() =>
+										notify({
+											title: "Could not copy link",
+											description: "Copy the URL from your browser instead.",
+										}),
+								);
+						}
+					}}
+				/>
+			</ShellSlot>
+			<header>
+				<p class="grid-figma-overview-kicker">Project</p>
+				<h1 class="grid-figma-overview-title">
+					<Show
+						when={props.project.icon || props.project.color}
+						fallback={<FigmaPhoneGlyph name="project-overview" />}
+					>
+						<ProjectIcon project={props.project} class="grid-figma-project-custom-icon" />
+					</Show>
+					{props.project.name}
+				</h1>
+				<nav aria-label="Project views" class="grid-figma-overview-tabs">
+					<a href={workspaceHref(projectHomePath(slug()))} aria-current="page" class="focus-ring">
+						Overview
+					</a>
+					<span
+						class="grid-figma-unavailable-tab"
+						aria-disabled="true"
+						title="Project activity does not have a dedicated view"
+					>
+						Activity
+					</span>
+					<a href={toolHref("board", slug())} class="focus-ring">
+						Issues
+					</a>
+				</nav>
+			</header>
+			<Show when={summary()[0]}>
+				{(line) => <p class="grid-figma-overview-summary">{line()}</p>}
+			</Show>
+			<section aria-label="Properties" class="grid-figma-overview-section">
+				<h2>Properties</h2>
+				<div class="grid-figma-project-properties">
+					<span class="grid-figma-project-chip">
+						<FigmaPhoneGlyph name="project-active" signal />
+						{props.project.status === "active" ? "Active" : "Archived"}
+					</span>
+					<Show when={date()}>
+						{(label) => (
+							<span class="grid-figma-project-chip">
+								<FigmaPhoneGlyph name="project-date" />
+								<time datetime={props.project.createdAt} aria-label={`Created ${label()}`}>
+									{label()}
+								</time>
+							</span>
+						)}
+					</Show>
+					<a
+						class="grid-figma-project-chip focus-ring"
+						href={workspaceHref(phoneProjectToolPath("blueprints", slug()))}
+					>
+						<FigmaPhoneGlyph name="project-blueprints" /> Blueprints
+					</a>
+				</div>
+			</section>
+			<section class="grid-figma-overview-section">
+				<h2>Description</h2>
+				<For
+					each={summary().slice(1)}
+					fallback={
+						<p>{summary().length ? "No additional description." : "No description yet."}</p>
+					}
+				>
+					{(line) => <p>{line}</p>}
+				</For>
+			</section>
+			<section class="grid-figma-overview-section">
+				<h2>Milestones</h2>
+				<p>Milestones are not tracked for this project.</p>
+			</section>
+		</article>
 	);
 }

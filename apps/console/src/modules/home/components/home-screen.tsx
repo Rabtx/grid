@@ -36,6 +36,7 @@ import {
 	summary,
 	upcoming,
 } from "../lib/today";
+import { FigmaPhoneHome } from "./figma-phone-home";
 import { HomeNav } from "./home-nav";
 
 /**
@@ -72,6 +73,15 @@ const reasonOf = (cause: unknown, fallback: string) =>
  * the thing itself; each part links to its full list.
  */
 export function HomeScreen(): JSX.Element {
+	const shell = useShell();
+	return (
+		<Show when={shell.desktop()} fallback={<FigmaPhoneHome />}>
+			<TodayScreen />
+		</Show>
+	);
+}
+
+export function TodayScreen(): JSX.Element {
 	const auth = useAuth();
 	const workspace = useWorkspace();
 	const navigate = useNavigate();

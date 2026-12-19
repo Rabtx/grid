@@ -13,6 +13,7 @@ import { useTerminalAccess } from "@/modules/workspaces";
 
 import { ShellSlot, useShell } from "../context/shell-context";
 
+import { FigmaMoreScreen } from "./figma-more-screen";
 import { LauncherSymbol } from "./phone-symbols";
 import { phoneTools } from "./phone-tools";
 import type { Destination } from "./rail";
@@ -50,6 +51,15 @@ const COLORS: Record<string, string> = {
 
 /** The phone's launcher is a workspace page: Back, reload, and resizing keep their usual meaning. */
 export function MoreScreen(): JSX.Element {
+	const shell = useShell();
+	return (
+		<Show when={shell.desktop()} fallback={<FigmaMoreScreen />}>
+			<DesktopMoreScreen />
+		</Show>
+	);
+}
+
+function DesktopMoreScreen(): JSX.Element {
 	const shell = useShell();
 	const workspace = useWorkspace();
 	const navigate = useNavigate();

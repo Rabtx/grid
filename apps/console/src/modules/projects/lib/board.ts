@@ -22,7 +22,7 @@ export function groupByStatus(tasks: Task[]): BoardColumns {
 
 export function filterTasks(
 	tasks: Task[],
-	filters: { query: string; owner: string; me?: string | null },
+	filters: { query: string; owner: string; me?: string | null; state?: string },
 ): Task[] {
 	const query = filters.query.trim().toLowerCase();
 	return tasks.filter((task) => {
@@ -31,7 +31,7 @@ export function filterTasks(
 			task.title.toLowerCase().includes(query) ||
 			task.key.toLowerCase().includes(query);
 		const matchesOwner = ownedBy(task, filters.owner, filters.me ?? null);
-		return matchesQuery && matchesOwner;
+		return matchesQuery && matchesOwner && (!filters.state || task.status === filters.state);
 	});
 }
 
