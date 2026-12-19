@@ -179,11 +179,8 @@ export function ProjectTree(): JSX.Element {
 	const canAdd = useProjectCreation();
 	const auth = useAuth();
 	const [open, setOpen] = createSignal<string[]>(rememberedOpen());
-	const [deleting, setDeleting] = createSignal<ChatSession | null>(null);
-	const [discarding, setDiscarding] = createSignal<ChatSession | null>(null);
-	const [sharing, setSharing] = createSignal<ChatSession | null>(null);
+	const threadDialogs = createThreadDialogs();
 	const [cleaning, setCleaning] = createSignal<string | null>(null);
-	const [pending, setPending] = createSignal(false);
 	const [projectLimit, setProjectLimit] = createSignal(DEFAULT_PROJECT_LIMIT);
 
 	const allProjects = () => workspace.projects();
@@ -257,9 +254,9 @@ export function ProjectTree(): JSX.Element {
 								project={project}
 								open={open().includes(project.slug)}
 								onToggle={(value) => setOpenFor(project.slug, value)}
-								onDelete={setDeleting}
-								onWorktree={setDiscarding}
-								onShare={setSharing}
+								onDelete={threadDialogs.onDelete}
+								onWorktree={threadDialogs.onWorktree}
+								onShare={threadDialogs.onShare}
 								onClean={setCleaning}
 							/>
 						)}
@@ -289,29 +286,8 @@ export function ProjectTree(): JSX.Element {
 					</Show>
 				</Stack>
 			</Show>
-			<WorktreeDialog session={discarding()} onClose={() => setDiscarding(null)} />
-			<ShareDialog session={sharing()} onClose={() => setSharing(null)} />
+			{threadDialogs.render()}
 			<CleanThreadsDialog project={cleaning()} onClose={() => setCleaning(null)} />
-			<ConfirmDialog
-				open={deleting() !== null}
-				onClose={() => setDeleting(null)}
-				title={`Delete “${deleting()?.title ?? "this thread"}”?`}
-				description="The thread and its history are removed. Its worktree goes too if nothing in it is uncommitted or unpushed; otherwise it stays, with its branch."
-				confirm="Delete"
-				danger
-				stayOpen
-				pending={pending()}
-				onConfirm={() => {
-					const session = deleting();
-					const token = auth.token();
-					if (!session || !token) return;
-					setPending(true);
-					void threadsStore.remove(token, session).finally(() => {
-						setPending(false);
-						setDeleting(null);
-					});
-				}}
-			/>
 		</>
 	);
 }
@@ -572,7 +548,74 @@ function ProjectNode(props: {
 	);
 }
 
+/** Both thread rails open the same scoped dialogs and keep destructive actions confirmable. */
+function createThreadDialogs() {
+	const auth = useAuth();
+	const [deleting, setDeleting] = createSignal<ChatSession | null>(null);
+	const [discarding, setDiscarding] = createSignal<ChatSession | null>(null);
+	const [sharing, setSharing] = createSignal<ChatSession | null>(null);
+	const [pending, setPending] = createSignal(false);
+
+	return {
+		onDelete: setDeleting,
+		onWorktree: setDiscarding,
+		onShare: setSharing,
+		render: () => (
+			<>
+				<WorktreeDialog session={discarding()} onClose={() => setDiscarding(null)} />
+				<ShareDialog session={sharing()} onClose={() => setSharing(null)} />
+				<ConfirmDialog
+					open={deleting() !== null}
+					onClose={() => setDeleting(null)}
+					title={`Delete “${deleting()?.title ?? "this thread"}”?`}
+					description="The thread and its history are removed. Its worktree goes too if nothing in it is uncommitted or unpushed; otherwise it stays, with its branch."
+					confirm="Delete"
+					danger
+					stayOpen
+					pending={pending()}
+					onConfirm={() => {
+						const session = deleting();
+						const token = auth.token();
+						if (!session || !token) return;
+						setPending(true);
+						void threadsStore.remove(token, session).finally(() => {
+							setPending(false);
+							setDeleting(null);
+						});
+					}}
+				/>
+			</>
+		),
+	};
+}
+
+/** The dedicated desktop thread pane is an alternate layout of the existing actionable row. */
+export function ContextThreadRow(props: {
+	session: ChatSession;
+	href: string;
+	detail?: string;
+}): JSX.Element {
+	const dialogs = createThreadDialogs();
+	return (
+		<>
+			<ThreadRow
+				session={props.session}
+				context
+				href={props.href}
+				detail={props.detail}
+				onDelete={dialogs.onDelete}
+				onWorktree={dialogs.onWorktree}
+				onShare={dialogs.onShare}
+			/>
+			{dialogs.render()}
+		</>
+	);
+}
+
 function ThreadRow(props: {
+	context?: boolean;
+	href?: string;
+	detail?: string;
 	session: ChatSession;
 	onDelete: (session: ChatSession) => void;
 	onWorktree: (session: ChatSession) => void;
@@ -640,16 +683,20 @@ function ThreadRow(props: {
 		>
 			<NavLink
 				level={1}
-				href={workspaceHref(`/chat/${props.session.project}/${props.session.id}`)}
+				href={props.href ?? workspaceHref(`/chat/${props.session.project}/${props.session.id}`)}
+				data-grid2-current-thread={props.context ? "" : undefined}
+				detail={props.detail}
 				current={active()}
 				tone={error() ? "danger" : "default"}
 				title={error() ?? props.session.title}
 				icon={
-					<StatusDot
-						size="sm"
-						status={running() ? "busy" : waiting() ? "unread" : "offline"}
-						label={running() ? "Working" : waiting() ? "Waiting on you" : undefined}
-					/>
+					!props.context && (
+						<StatusDot
+							size="sm"
+							status={running() ? "busy" : waiting() ? "unread" : "offline"}
+							label={running() ? "Working" : waiting() ? "Waiting on you" : undefined}
+						/>
+					)
 				}
 				label={<Shimmer active={running()}>{props.session.title}</Shimmer>}
 				trailing={
@@ -659,9 +706,11 @@ function ThreadRow(props: {
 							<Show
 								when={snoozed(props.session, now()) ? props.session.snoozedUntil : null}
 								fallback={
-									<Text as="span" size="caption" tone="subtle" tabular>
-										{relative(props.session.updatedAt)}
-									</Text>
+									!props.context && (
+										<Text as="span" size="caption" tone="subtle" tabular>
+											{relative(props.session.updatedAt)}
+										</Text>
+									)
 								}
 							>
 								{(until) => (

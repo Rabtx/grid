@@ -77,18 +77,13 @@ html:not(.dark) .grid2-thread-glyph[data-reference-palette="dark"] { filter: inv
 		color: var(--grid2-ink, var(--kit-fg));
 	}
 	[data-desktop-workbench] .grid2-project-context-switch > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-	[data-desktop-workbench] .grid2-project-current-thread {
-		display: flex;
-		flex-direction: column;
-		gap: 0.125rem;
+	[data-desktop-workbench] [data-grid2-current-thread] {
 		min-height: 2.375rem;
-		padding: 0.5rem;
+		height: auto;
 		border-radius: 0.5rem;
 		background: var(--grid2-selected, var(--kit-fill));
 		color: var(--grid2-ink, var(--kit-fg));
 	}
-	[data-desktop-workbench] .grid2-project-current-thread > strong { font-weight: 500; overflow-wrap: anywhere; }
-	[data-desktop-workbench] .grid2-project-current-thread > span { color: var(--grid2-muted, var(--kit-fg-muted)); font-size: 0.75rem; }
 	[data-desktop-workbench] .grid2-project-context-links { margin-top: auto; padding: 0.625rem 0; border-top: 1px solid var(--grid2-stroke, var(--kit-line)); }
 	[data-desktop-workbench] .grid2-project-context-links h2 { padding-inline: 0.5rem; font-size: 0.8125rem; font-weight: 500; margin-bottom: 0.25rem; }
 }

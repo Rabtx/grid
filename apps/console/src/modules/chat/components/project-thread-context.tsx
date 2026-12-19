@@ -4,6 +4,7 @@ import { Show } from "solid-js";
 import { CheckIcon, Menu } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { ProjectIcon, useWorkspace } from "@/modules/projects";
+import { ContextThreadRow } from "@/modules/shell";
 
 import { threadsStore } from "../stores/threads";
 import type { ChatSession } from "../types/chat.types";
@@ -54,14 +55,11 @@ export function ProjectThreadContext(props: {
 				]}
 				onSelect={props.onProject}
 			/>
-			<a
-				class="grid2-project-current-thread focus-ring"
+			<ContextThreadRow
+				session={props.session}
 				href={workspaceHref(props.href)}
-				aria-current="page"
-			>
-				<strong>{props.session.title}</strong>
-				<Show when={status() || props.session.role?.name}>{(label) => <span>{label()}</span>}</Show>
-			</a>
+				detail={status() || props.session.role?.name}
+			/>
 			<section class="grid2-project-context-links" aria-label="Thread context">
 				<h2>Context</h2>
 				<a

@@ -61,7 +61,7 @@ async function call(path: string, init: { method?: string; body?: unknown } = {}
 async function threadMenu(id: string): Promise<void> {
 	// A click that lands while the page is still settling opens nothing: try again until it does.
 	await expect(async () => {
-		await page.locator(`a[href$="/${id}"]`).first().click({ button: "right" });
+		await page.locator(`[data-grid2-thread-side] a[href$="/${id}"]`).click({ button: "right" });
 		await expect(page.getByRole("menuitem").first()).toBeVisible({ timeout: 2_000 });
 	}).toPass({ timeout: 15_000 });
 }
@@ -207,13 +207,23 @@ test("opens a thread an agent links to", async () => {
 });
 
 test("snoozes a thread from its menu, and wakes it", async () => {
+	const sidebar = page.locator("[data-grid2-thread-side]");
+	const thread = sidebar.locator(`a[href$="/${threads.first}"]`);
+	await expect(thread).toBeVisible();
 	await threadMenu(threads.first);
 	await page.getByRole("menuitem", { name: "Snooze for an hour" }).click();
-	const marker = page.locator("span[title^='Snoozed until']");
+	const marker = sidebar.locator("span[title^='Snoozed until']");
 	await expect(marker).toBeVisible();
-	await threadMenu(threads.first);
-	await page.getByRole("menuitem", { name: "Wake" }).click();
+	await expect(page).toHaveURL(new RegExp(`/acme/chat/demo/${threads.first}$`));
+
+	// A reload reads the snoozed state from the runner, not from local component state.
+	await page.reload();
+	await expect(marker).toBeVisible();
+	const options = sidebar.getByRole("button", { name: /options$/ });
+	await options.press("Enter");
+	await page.getByRole("menuitem", { name: "Wake", exact: true }).click();
 	await expect(marker).toHaveCount(0);
+	await expect(page).toHaveURL(new RegExp(`/acme/chat/demo/${threads.first}$`));
 });
 
 test("shares a thread with a guest, who asks, and sees the answer once sent on", async ({
