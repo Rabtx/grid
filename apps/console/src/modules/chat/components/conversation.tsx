@@ -13,6 +13,7 @@ import {
 } from "solid-js";
 
 import { onAppResume } from "@/lib/app-resume";
+import { workspaceHref } from "@/lib/active-workspace";
 import { useCommand } from "@/lib/keybindings";
 import { localStore, saveSoon } from "@/lib/local-store";
 import { now } from "@/lib/clock";
@@ -23,7 +24,7 @@ import { useAuth } from "@/modules/auth";
 import { useWorkspaces } from "@/modules/workspaces";
 import { placementsStore } from "@/modules/environments/stores/placements";
 import { relativeTime } from "@/modules/projects/lib/relative-time";
-import { NewThreadButton, ShellSlot, useShell } from "@/modules/shell";
+import { ShellSlot, useShell } from "@/modules/shell";
 import { notesStore, useWorkspace } from "@/modules/projects";
 import {
 	DockedWorkspace,
@@ -37,7 +38,6 @@ import {
 	WorkspaceToggle,
 } from "@/modules/split";
 import {
-	Joined,
 	AgentLogo,
 	Alert,
 	Badge,
@@ -103,7 +103,9 @@ import { Composer } from "./composer";
 import { DeskChangedFiles } from "./desk-thread";
 import { CrewSettingsDialog } from "./crew-settings";
 import { ThreadSetting } from "./thread-setting";
-import { ThreadAttempt } from "./thread-attempt";
+import { ThreadAttempt, useThreadAttempt } from "./thread-attempt";
+import { PhoneThreadHeader } from "./phone-thread-header";
+import { projectThreadsPath } from "./phone-thread-list";
 import { GitControl } from "./git-control";
 import { ModelPicker, ModePicker } from "./pickers";
 import { ThreadDetails, ThreadDetailsButton, type ThreadDetailsData } from "./thread-details";
@@ -143,6 +145,8 @@ export function queueFirstMessage(
 /** One conversation: its live transcript and the composer under it. */
 export function Conversation(props: {
 	id: string;
+	/** The URL's project before the thread session has loaded. */
+	projectHint?: string | null;
 	/** The machine the chat runs on (`placementsStore`); empty for this one. */
 	scope: string;
 	providers: ChatProvider[];
@@ -161,6 +165,27 @@ export function Conversation(props: {
 	const workspace = useWorkspace();
 	const [transcript, setTranscript] = createSignal<Transcript>(emptyTranscript());
 	const [session, setSession] = createSignal<ChatSession | null>(null);
+	const threadProject = () => session()?.project ?? props.projectHint ?? null;
+	const projectName = () =>
+		workspace.projects().find((project) => project.slug === threadProject())?.name ??
+		threadProject();
+	const evidence = useThreadAttempt({
+		get token() {
+			return auth.token();
+		},
+		get scope() {
+			return props.scope;
+		},
+		get workspaceId() {
+			return workspaces.current()?.id ?? null;
+		},
+		get project() {
+			return embedded ? null : (session()?.project ?? null);
+		},
+		get sessionId() {
+			return props.id;
+		},
+	});
 	const [running, setRunning] = createSignal(false);
 	// The sidebar and tabs show this thread working the moment its turn starts, not at the next poll.
 	createEffect(
@@ -973,7 +998,8 @@ export function Conversation(props: {
 			agentId: current.provider,
 			agentName: provider()?.name ?? current.provider,
 			model: modelName(),
-			profile: shell.desktop() && !embedded ? current.role?.name : undefined,
+			profile: embedded ? undefined : current.role?.name,
+			projectLabel: embedded ? undefined : (projectName() ?? undefined),
 			you: auth.user()?.username ?? "You",
 		};
 	};
@@ -1110,9 +1136,33 @@ export function Conversation(props: {
 						setPinned(el.scrollHeight - el.scrollTop - el.clientHeight < 48);
 						if (el.scrollTop < 400 && hasEarlier()) void loadEarlier();
 					}}
-					class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-gutter lg:py-6"
+					class="grid2-conversation-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-4 sm:px-gutter lg:py-6"
 				>
 					<div class="thread-reading-column mx-auto flex w-full max-w-160 flex-col gap-6">
+						<Show when={!embedded && !shell.desktop() && threadProject()}>
+							{(project) => (
+								<nav class="grid2-phone-thread-path" aria-label="Thread context">
+									<a class="focus-ring" href={workspaceHref(projectThreadsPath(project()))}>
+										{projectName()}
+									</a>
+									<Show when={evidence.attempt()} keyed>
+										{(item) => (
+											<>
+												<span aria-hidden="true">/</span>
+												<a
+													class="focus-ring"
+													href={workspaceHref(
+														"/board/" + encodeURIComponent(project()) + "/tasks/" + item.taskNumber,
+													)}
+												>
+													{item.taskKey}
+												</a>
+											</>
+										)}
+									</Show>
+								</nav>
+							)}
+						</Show>
 						<Show when={embedded ? null : session()}>
 							{(current) => (
 								<div class="thread-document-heading hidden md:block">
@@ -1179,16 +1229,8 @@ export function Conversation(props: {
 									: undefined;
 							}}
 						/>
-						<Show when={!embedded && shell.desktop() && session()?.project} keyed>
-							{(project) => (
-								<ThreadAttempt
-									token={auth.token()}
-									scope={props.scope}
-									workspaceId={workspaces.current()?.id ?? null}
-									project={project}
-									sessionId={props.id}
-								/>
-							)}
+						<Show when={!embedded && session()?.project} keyed>
+							{(project) => <ThreadAttempt project={project} evidence={evidence} />}
 						</Show>
 					</div>
 				</div>
@@ -1301,6 +1343,7 @@ export function Conversation(props: {
 					<Composer
 						phone={!shell.desktop()}
 						desktopReply={shell.desktop() && !embedded}
+						phoneReply={!shell.desktop() && !embedded}
 						draftKey={`thread:${props.id}`}
 						project={session()?.project}
 						placeholder={
@@ -1310,7 +1353,9 @@ export function Conversation(props: {
 									: "Queue a follow-up…"
 								: shell.desktop() && !embedded
 									? "Reply…"
-									: "Send a follow-up…"
+									: !embedded
+										? "Ask Grid"
+										: "Send a follow-up…"
 						}
 						running={running()}
 						steerRestarts={provider()?.capabilities?.steer !== "native"}
@@ -1531,27 +1576,42 @@ export function Conversation(props: {
 					/>
 				)}
 			</Show>
-			{/* Phones: the thread's details alone, then its context and a new thread joined. */}
 			<Show when={!shell.desktop() && !embedded}>
-				<ShellSlot name="trailing">
-					<div class="flex shrink-0 items-center gap-3">
-						<Show when={details()}>
-							{(data) => (
-								<Joined label="Details">
+				<PhoneThreadHeader
+					project={threadProject()}
+					session={
+						place() ??
+						threadsStore.threads(threadProject() ?? "").find((thread) => thread.id === props.id) ??
+						null
+					}
+					tools={(afterClose) => (
+						<div class="grid2-phone-conversation-tools">
+							<Show when={details()}>
+								{(data) => (
 									<ThreadDetailsButton
 										data={data()}
-										onOpenFile={workspaceProps() ? openChangedFile : undefined}
-										joined
+										onOpenFile={
+											workspaceProps()
+												? (path) => afterClose(() => openChangedFile(path))
+												: undefined
+										}
 									/>
-								</Joined>
-							)}
-						</Show>
-						<Joined label="Thread">
-							{contextMeter(true)}
-							<NewThreadButton joined />
-						</Joined>
-					</div>
-				</ShellSlot>
+								)}
+							</Show>
+							{contextMeter()}
+							<a
+								class="grid2-phone-thread-new focus-ring"
+								href={workspaceHref(
+									threadProject()
+										? "/chat/" + encodeURIComponent(threadProject() ?? "") + "/new"
+										: "/chat",
+								)}
+							>
+								<span>New thread</span>
+							</a>
+						</div>
+					)}
+				/>
 			</Show>
 			<Show when={shell.desktop() && !embedded}>
 				<ShellSlot name="actions">

@@ -111,6 +111,47 @@ test("filters real inbox rows and agent routes without opening the sidebar", asy
 	expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("the quiet Inbox opens its existing actions from the phone overflow", async ({ page }) => {
+	await workspace(page);
+	const when = new Date().toISOString();
+	await page.route("**/runner/inbox", (route) =>
+		route.fulfill({
+			json: {
+				success: true,
+				statusCode: 200,
+				data: {
+					unread: 0,
+					github: true,
+					items: [
+						{
+							id: "read",
+							project: "beta",
+							kind: "turn_done",
+							title: "Checklist ready",
+							body: "Checks passed",
+							url: "/chat/beta/history",
+							createdAt: when,
+							readAt: when,
+						},
+					],
+				},
+			},
+		}),
+	);
+	await page.goto("/studio/inbox?view=all");
+	await expect(page.getByRole("button", { name: /^Checklist ready/ })).toBeVisible();
+	const options = page.getByRole("button", { name: "Inbox options" });
+	const projectFilter = page.getByRole("button", { name: "Filter inbox by project" });
+	await expect(options).toHaveAttribute("aria-expanded", "false");
+	await expect(projectFilter).toBeHidden();
+	await options.tap();
+	await expect(options).toHaveAttribute("aria-expanded", "true");
+	await projectFilter.tap();
+	await page.getByRole("button", { name: "beta", exact: true }).tap();
+	await expect(page).toHaveURL(/project=beta/);
+	await expect(page.getByRole("button", { name: /^Checklist ready/ })).toBeVisible();
+});
+
 test("keeps Team actions below the summary and opens the mobile new teammate sheet", async ({
 	page,
 }) => {

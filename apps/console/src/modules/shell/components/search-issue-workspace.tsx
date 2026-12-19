@@ -1,7 +1,9 @@
+import "./search-workspace.css";
+import searchReleaseArt from "../assets/search-release-figma.svg";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { tourStore } from "@/modules/tour/store";
-import { SearchField } from "@/kit";
+import { SearchField, SettingsIcon } from "@/kit";
 import { routerBase, workspaceHref } from "@/lib/active-workspace";
 import { withoutBase } from "@/lib/workspace-history";
 import { useWorkspace } from "@/modules/projects";
@@ -27,6 +29,7 @@ const groups = [
 export function SearchIssueWorkspace(props: {
 	query: string;
 	onQuery: (v: string) => void;
+	placeholder: string;
 	rows: SearchRow[];
 	tasks: TaskHit[];
 	active: string | null;
@@ -34,6 +37,10 @@ export function SearchIssueWorkspace(props: {
 	onClose: () => void;
 	onGo: (href: string) => void;
 	onAsk: () => void;
+	phone: boolean;
+	preview: boolean;
+	onPreview: () => void;
+	navigation?: JSX.Element;
 	error: string;
 	loading: boolean;
 	retry: () => void;
@@ -41,14 +48,23 @@ export function SearchIssueWorkspace(props: {
 	const workspace = useWorkspace();
 	const open = (href: string) => props.onGo(withoutBase(href, routerBase()));
 	const [group, setGroup] = createSignal("");
-	const rows = createMemo(() => props.rows.filter((r) => !group() || r.group === group()));
+	const [toolsOpen, setToolsOpen] = createSignal(false);
+	const rows = createMemo(() =>
+		props.rows.filter(
+			(r) => (!props.phone || r.id !== "cmd:ask") && (!group() || r.group === group()),
+		),
+	);
 	const selected = () => rows().find((r) => r.id === props.active);
-	const hit = () => props.tasks.find((t) => `task:${t.project}:${t.number}` === selected()?.id);
+	const selectedTask = () =>
+		props.tasks.find((t) => `task:${t.project}:${t.number}` === selected()?.id);
+	const hit = () => (props.preview ? selectedTask() : undefined);
+	let queryInput: HTMLInputElement | undefined;
 	const href = (t: TaskHit) =>
 		workspaceHref(`/board/${encodeURIComponent(t.project)}/tasks/${t.number}`);
 	const select = (row: SearchRow) => {
 		props.onActive(row.id);
-		if (row.group !== "Tasks") row.run();
+		if (row.group === "Tasks" && !props.phone) props.onPreview();
+		else row.run();
 	};
 	function browse(e: KeyboardEvent) {
 		if (e.isComposing) return;
@@ -57,7 +73,8 @@ export function SearchIssueWorkspace(props: {
 		if (e.key === "Escape") {
 			e.preventDefault();
 			e.stopPropagation();
-			props.onClose();
+			if (toolsOpen()) setToolsOpen(false);
+			else props.onClose();
 		} else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
 			e.preventDefault();
 			props.onAsk();
@@ -73,47 +90,113 @@ export function SearchIssueWorkspace(props: {
 			props.onActive(list[next]!.id);
 		} else if (e.key === "Enter") {
 			e.preventDefault();
-			const t = hit(),
+			const t = selectedTask(),
 				r = selected();
 			if (t) open(href(t));
 			else r?.run();
 		}
 	}
 	return (
-		<div data-g2-issue-search class="g2-issue-search">
+		<div data-g2-issue-search data-search-preview={hit() ? "" : undefined} class="g2-issue-search">
 			<div class="g2-search-left">
-				<SearchField
-					leadingIcon={<IssueGlyph name="search" />}
-					clearGlyph={<IssueGlyph name="close" />}
-					hideKeyHint
-					label="Search your workspace"
-					placeholder="Search your workspace…"
-					value={props.query}
-					asking={false}
-					onInput={props.onQuery}
-					onClear={() => props.onQuery("")}
-					onKeyDown={browse}
-				/>
-				<div class="g2-search-tabs">
+				<div class="g2-search-input-row">
+					<SearchField
+						leadingIcon={
+							props.phone ? (
+								<span aria-hidden="true" class="g2-search-figma-glyph g2-search-figma-query" />
+							) : (
+								<IssueGlyph name="search" />
+							)
+						}
+						clearGlyph={
+							props.phone ? (
+								<span aria-hidden="true" class="g2-search-figma-glyph g2-search-figma-clear" />
+							) : (
+								<IssueGlyph name="close" />
+							)
+						}
+						hideKeyHint
+						label="Search"
+						inputRef={(node) => {
+							queryInput = node;
+						}}
+						placeholder={props.placeholder}
+						value={props.query}
+						asking={false}
+						onInput={props.onQuery}
+						onClear={() => {
+							props.onQuery("");
+							queryInput?.focus();
+						}}
+						onKeyDown={browse}
+					/>
+					<button
+						type="button"
+						class="focus-ring g2-search-options"
+						aria-label="Search options"
+						aria-expanded={toolsOpen() ? "true" : "false"}
+						onClick={() => setToolsOpen(!toolsOpen())}
+					>
+						<Show when={props.phone} fallback={<SettingsIcon size="sm" />}>
+							<span aria-hidden="true" class="g2-search-figma-glyph g2-search-figma-filter" />
+						</Show>
+					</button>
+					<button
+						type="button"
+						class="focus-ring g2-search-close"
+						aria-label="Close search"
+						onClick={props.onClose}
+					>
+						<IssueGlyph name="close" />
+					</button>
+				</div>
+				<Show when={toolsOpen()}>
+					<div class="g2-search-tools">
+						<Show when={props.phone}>
+							<button type="button" class="focus-ring" onClick={props.onAsk}>
+								Ask Grid
+							</button>
+						</Show>
+						<button
+							type="button"
+							class="focus-ring"
+							onClick={() => {
+								setGroup("");
+								setToolsOpen(false);
+								queryInput?.focus();
+							}}
+						>
+							Reset filters
+						</button>
+					</div>
+				</Show>
+				<fieldset class="g2-search-tabs">
+					<legend class="sr-only">Result type</legend>
 					<For each={groups}>
 						{([label, value]) => (
 							<button
 								type="button"
 								class="focus-ring"
 								aria-pressed={group() === value ? "true" : "false"}
-								onClick={() => setGroup(value)}
+								onClick={() => {
+									setGroup(value);
+									const first = props.rows.find((row) => !value || row.group === value);
+									if (first) props.onActive(first.id);
+								}}
 							>
 								{label}
 							</button>
 						)}
 					</For>
-					<button type="button" class="focus-ring g2-search-ask" onClick={props.onAsk}>
-						Ask Grid
-					</button>
-				</div>
+					<Show when={!props.phone}>
+						<button type="button" class="focus-ring g2-search-ask" onClick={props.onAsk}>
+							Ask Grid
+						</button>
+					</Show>
+				</fieldset>
 				<Show when={props.error}>
 					<output class="g2-search-notice">
-						Couldn't search {props.error}.{" "}
+						Could not search {props.error}.{" "}
 						<button type="button" onClick={props.retry}>
 							Retry search
 						</button>
@@ -123,7 +206,14 @@ export function SearchIssueWorkspace(props: {
 					<output class="g2-search-notice">Searching…</output>
 				</Show>
 				<div class="g2-search-results">
-					<For each={rows()} fallback={<p class="g2-search-notice">No results</p>}>
+					<For
+						each={rows()}
+						fallback={
+							<Show when={!props.loading && props.query.trim().length >= 2}>
+								<p class="g2-search-notice">No results</p>
+							</Show>
+						}
+					>
 						{(r) => (
 							<button
 								type="button"
@@ -155,21 +245,28 @@ export function SearchIssueWorkspace(props: {
 										r.icon()
 									)}
 								</span>
-								<span>{r.label}</span>
+								<span class="g2-search-label">{r.label}</span>
+								<Show when={r.hint}>
+									<span class="g2-search-hint">{r.hint}</span>
+								</Show>
 							</button>
 						)}
 					</For>
 				</div>
 				<button
 					class="g2-release-card focus-ring"
+					aria-label="What’s new in Grid"
 					type="button"
 					onClick={() => {
 						props.onClose();
 						tourStore.show();
 					}}
 				>
-					<span>What’s new in Grid</span>
-					<small>Plan work and build together</small>
+					<img src={searchReleaseArt} alt="" width={199} height={105} />
+					<span class="g2-search-release-caption">
+						<span>What’s new in Grid</span>
+						<small>Plan work and build together</small>
+					</span>
 				</button>
 			</div>
 			<div class="g2-search-record">
@@ -190,14 +287,6 @@ export function SearchIssueWorkspace(props: {
 							</a>
 						)}
 					</Show>
-					<button
-						type="button"
-						aria-label="Close search"
-						class="focus-ring"
-						onClick={props.onClose}
-					>
-						<IssueGlyph name="close" />
-					</button>
 				</header>
 				<Show
 					when={hit()}
@@ -216,6 +305,7 @@ export function SearchIssueWorkspace(props: {
 					)}
 				</Show>
 			</div>
+			<Show when={props.phone}>{props.navigation}</Show>
 		</div>
 	);
 }

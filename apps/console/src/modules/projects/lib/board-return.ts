@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 
 const BOARD_PATH = /^(\/[^/?#]+\/board\/[^/?#]+)(?:\/tasks\/[1-9]\d*)?\/?$/;
-const KEYS = new Set(["view", "owner", "lane", "q"]);
+const KEYS = new Set(["view", "owner", "lane", "q", "state", "group", "sort", "empty", "hide"]);
 const STORAGE_KEY = "grid:desktop-board-lenses:1";
 const [version, setVersion] = createSignal(0);
 const lenses = new Map<string, string>();

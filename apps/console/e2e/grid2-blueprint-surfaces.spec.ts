@@ -47,6 +47,12 @@ async function scene(page: Page, opts: { retry?: boolean; workspaceSlug?: string
 		decision: "not-recorded",
 		checkpoint: i === 0 ? { pull: 184, head: "b".repeat(40) } : null,
 	}));
+	attempts.push({
+		...attempts[0]!,
+		attemptId: "foreign",
+		workspaceId: "unrelated-workspace",
+		taskTitle: "Foreign workspace record",
+	});
 	const data: Record<string, unknown> = {
 		"/api/v1/auth/refresh": {
 			user: { id: "qa", username: "reader", email: "reader@example.invalid" },
@@ -128,7 +134,7 @@ test("upper Graph to Pulse keeps the labelled design example out of project data
 	await ui.getByRole("combobox").selectOption("01");
 	await expect(ui.getByRole("heading", { name: "Attempt 01" })).toBeVisible();
 	await expect(ui.getByText(/Check failed on Attempt 01/)).toBeVisible();
-	await ui.getByRole("link", { name: "View review step" }).click();
+	await ui.getByRole("link", { name: "Open review" }).click();
 	await expect(ui.getByRole("heading", { name: "Build v2" })).toBeVisible();
 	await expect(ui.getByRole("link", { name: /Build history|^History$|^Policy$/ })).toHaveCount(0);
 	expect(watch.queries).toEqual([]);
@@ -173,21 +179,91 @@ test("read fails honestly, retry opens precise evidence; selected legacy issue d
 	expect(watch.writes).toEqual([]);
 	expect(watch.errors).toEqual([]);
 });
-test("the newly added desktop route does not fetch attempts or replace mobile navigation on a phone", async ({
+test("phone reads the bookmarked attempt without inventing acceptance or borrowing another record", async ({
 	page,
 }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	const watch = await scene(page);
-	await page.goto("/studio/home/blueprints/demo/graph");
+	await page.setViewportSize({ width: 412, height: 848 });
+	const watch = await scene(page, { retry: true });
+	await page.goto("/studio/home/blueprints/demo/graph?attempt=run-42");
+	const run = page.locator("[data-blueprint-run]");
+	await expect(page.getByRole("heading", { name: "Blueprint run", exact: true })).toBeVisible();
+	await expect(run.getByRole("alert")).toHaveText(/Project history unavailable/);
+	await run.getByRole("button", { name: "Retry read" }).click();
+	await expect(run.getByRole("heading", { name: "Recorded attempt" })).toBeVisible();
+	await expect(run.getByText("Demo / GRID-42", { exact: true })).toBeVisible();
+	await expect(run.getByText("Independent decision not recorded", { exact: true })).toBeVisible();
 	await expect(
-		page.getByRole("status").getByText("Blueprints are a desktop preview"),
+		run.getByText("Integration and release not recorded", { exact: true }),
 	).toBeVisible();
-	await expect(page.getByRole("link", { name: "Open project Board" })).toHaveAttribute(
-		"href",
-		"/studio/board/demo",
+	await expect(run.getByText(/Approved requirement v3|Passed ·|Awaiting human review/)).toHaveCount(
+		0,
 	);
-	await expect(page.locator("[data-blueprint-view]")).toHaveCount(0);
-	expect(watch.queries).toEqual([]);
+	await expect(run.getByRole("link", { name: /Candidate pull request #184/ })).toHaveAttribute(
+		"href",
+		"/studio/pulls/demo/184",
+	);
+	await page.reload();
+	await expect(run.getByText("Demo / GRID-42", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "More Blueprint actions" }).click();
+	await expect(page.getByRole("link", { name: "Open issue" })).toHaveAttribute(
+		"href",
+		"/studio/board/demo/tasks/42",
+	);
+	await page.keyboard.press("Escape");
+	await expect(page.getByRole("button", { name: "More Blueprint actions" })).toBeFocused();
+	await page.goto("/studio/home/blueprints/demo/pulse?attempt=foreign");
+	await expect(run.getByText("No recorded candidate", { exact: true })).toBeVisible();
+	await expect(run.getByText("GRID-42", { exact: false })).toHaveCount(0);
+	await expect(run.getByText("Foreign workspace record")).toHaveCount(0);
+	expect(watch.queries).toContain("?project=demo&attempt=run-42");
+	expect(watch.queries).toContain("?project=demo&attempt=foreign");
+	expect(watch.writes).toEqual([]);
+	expect(watch.errors).toEqual([]);
+});
+
+test("phone opens the labeled Figma example, preserves readable step order, and goes Back", async ({
+	page,
+}, info) => {
+	await page.setViewportSize({ width: 412, height: 848 });
+	const watch = await scene(page);
+	await page.goto("/studio/home/blueprints/demo/graph?attempt=run-42");
+	const run = page.locator("[data-blueprint-run]");
+	await expect(run.getByRole("heading", { name: "Recorded attempt" })).toBeVisible();
+	const queries = watch.queries.length;
+	await page.getByRole("button", { name: "More Blueprint actions" }).click();
+	await page.getByRole("link", { name: "View the SchoolOS design example" }).click();
+	await expect(run.getByRole("heading", { name: "Build · Attempt 02" })).toBeVisible();
+	await expect(run.getByText("Design example", { exact: false })).toBeVisible();
+	await expect(run.getByRole("heading", { level: 4 })).toHaveText([
+		"Confirm scope",
+		"Implement fix",
+		"Mobile check",
+		"API check",
+		"Human review",
+		"Integration",
+	]);
+	await expect(run.getByRole("link", { name: /candidate pull request/i })).toHaveCount(0);
+	await expect
+		.poll(() =>
+			run
+				.locator("img")
+				.evaluateAll((all) => all.every((el) => (el as HTMLImageElement).naturalWidth > 0)),
+		)
+		.toBe(true);
+	await page.screenshot({
+		path: info.outputPath("phone-blueprint-run.png"),
+		animations: "disabled",
+	});
+	await page.setViewportSize({ width: 320, height: 740 });
+	await expect.poll(() => run.evaluate((el) => el.scrollWidth === el.clientWidth)).toBe(true);
+	await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+	await run.getByText("Candidate pull request", { exact: true }).scrollIntoViewIfNeeded();
+	await expect.poll(() => run.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+
+	expect(watch.queries).toHaveLength(queries);
+	await page.getByRole("button", { name: "Back", exact: true }).click();
+	await expect(page).toHaveURL(/graph\?attempt=run-42$/);
+	await expect(run.getByRole("heading", { name: "Recorded attempt" })).toBeVisible();
 	expect(watch.writes).toEqual([]);
 	expect(watch.errors).toEqual([]);
 });

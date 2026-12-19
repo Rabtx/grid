@@ -8,7 +8,7 @@ import { AuthProvider } from "@/modules/auth";
 import { WorkspaceProvider } from "@/modules/projects";
 import { ShellProvider } from "@/modules/shell";
 
-import { HomeScreen } from "./home-screen";
+import { TodayScreen } from "./home-screen";
 
 const NOW = new Date().toISOString();
 
@@ -113,7 +113,7 @@ async function settle(): Promise<void> {
 	}
 }
 
-describe("HomeScreen", () => {
+describe("TodayScreen", () => {
 	let container: HTMLElement;
 	let dispose: () => void;
 
@@ -131,7 +131,7 @@ describe("HomeScreen", () => {
 	function mount(): void {
 		const Router = createRouter({
 			routes: [
-				{ path: "/home", component: HomeScreen },
+				{ path: "/home", component: TodayScreen },
 				{ path: "/board/:slug/tasks/:number", component: Where },
 				{ path: "/chat/:project/:id", component: Where },
 			],

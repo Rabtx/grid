@@ -19,6 +19,9 @@ vi.mock("@/modules/projects", () => ({
 	projectsService: { createNote: vi.fn(async () => ({})) },
 	useWorkspace: () => ({
 		currentProject: () => ({ slug: "grid", name: "Grid" }),
+		currentSlug: () => "grid",
+		activeSlug: () => "grid",
+		openNewTask: vi.fn(),
 		projects: () => [{ slug: "grid", name: "Grid" }],
 		setAddProjectOpen: vi.fn(),
 	}),
@@ -117,21 +120,42 @@ describe("CommandPalette", () => {
 		vi.clearAllMocks();
 	});
 
-	it("finds threads, files, tasks and commands in groups, in the project you are in", async () => {
+	it("finds threads, files, issues and Ask Grid in the current project", async () => {
+		await settle(2);
+		open();
+		await settle(2);
+		const field = type("eta");
+		await vi.waitFor(() =>
+			expect(document.body.textContent).toContain("Show ETA on the driver card"),
+		);
+		expect(searchService.local).toHaveBeenCalledWith("token", "eta", "grid");
+		expect(field.placeholder).toBe("Search Grid…");
+		const content = document.querySelector(".g2-search-results");
+		expect(content?.textContent).toContain("Round job ETAs to 5 minutes");
+		expect(content?.textContent).toContain("eta.ts");
+		expect(content?.textContent).toContain("Show ETA on the driver card");
+		document.querySelector<HTMLButtonElement>('button[aria-label="Search options"]')?.click();
+		await settle(2);
+		expect(
+			[...document.querySelectorAll<HTMLButtonElement>("button")].some(
+				(button) => button.textContent?.trim() === "Ask Grid",
+			),
+		).toBe(true);
+	});
+
+	it("keeps valid results when an older source returns the wrong response shape", async () => {
+		vi.mocked(searchService.work).mockResolvedValueOnce(
+			[] as unknown as Awaited<ReturnType<typeof searchService.work>>,
+		);
 		await settle(2);
 		open();
 		await settle(2);
 		type("eta");
-		await settle();
-		expect(searchService.local).toHaveBeenCalledWith("token", "eta", "grid");
-		const text = document.body.textContent ?? "";
-		for (const heading of ["Threads", "Files", "Tasks", "Commands"])
-			expect(text).toContain(heading);
-		expect(text).toContain("Round job ETAs to 5 minutes");
-		expect(text).toContain("eta.ts");
-		expect(text).toContain("Show ETA on the driver card");
-		expect(text).toContain("Ask Grid about “eta”");
-		expect(text).toContain("Searching Grid");
+		await vi.waitFor(() =>
+			expect(document.body.textContent).toContain("Round job ETAs to 5 minutes"),
+		);
+		expect(document.body.textContent).toContain("Could not search");
+		expect(document.body.textContent).not.toContain("Show ETA on the driver card");
 	});
 
 	it("clearing the query supersedes a slow machine response instead of restoring an unrelated result", async () => {

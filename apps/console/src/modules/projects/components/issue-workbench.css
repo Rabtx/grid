@@ -83,3 +83,265 @@
 	.g2-search-left [data-command-query] input::-webkit-search-cancel-button{appearance:none}
 	.g2-issue-toolbar>.g2-issue-glyph--layers{margin-inline:7px}
 }
+
+/* Grid v2 Issues. Figma 111:8717 is the default compact queue, not a smaller Board. */
+.g2-issue-glyph { position: relative; display: inline-grid; place-items: center; inline-size: 16px; block-size: 16px; flex: none; pointer-events: none; }
+.g2-issue-glyph img { display: block; max-inline-size: none; max-block-size: none; }
+.g2-issue-glyph > img.g2-glyph-desktop { display: none; }
+.g2-filter-popover, .g2-display-popover { min-inline-size: 0; padding: 6px; color: var(--kit-fg); }
+.g2-filter-popover input { min-inline-size: 0; min-block-size: 44px; }
+.g2-filter-rows { display: flex; flex-direction: column; margin-block-start: 4px; }
+.g2-filter-rows > button { display: flex; align-items: center; gap: 9px; padding: 0 8px; min-block-size: 44px; border-radius: 6px; text-align: start; }
+.g2-filter-rows > button:is(:hover,[aria-current="true"]) { background: var(--kit-fill); }
+.g2-filter-rows > button > span:not(.g2-issue-glyph) { flex: 1; }
+.g2-filter-rows > button > svg { inline-size: 14px; block-size: 14px; color: var(--kit-fg-muted); flex: none; }
+.g2-filter-live { font-size: 12px; color: var(--kit-fg-muted); padding: 8px; }
+.g2-clear-filters { color: var(--kit-fg-muted); }
+.g2-display-popover { padding: 12px; }
+.g2-layout-choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-block-end: 10px; }
+.g2-layout-choices > button { min-block-size: 44px; border: 1px solid var(--kit-line); border-radius: 7px; }
+.g2-display-popover button[aria-pressed="true"] { background: var(--kit-fill-strong); font-weight: 600; }
+.g2-display-row { display: flex; align-items: center; justify-content: space-between; min-block-size: 33px; gap: 8px; font-size: 13px; }
+.g2-display-row > button { min-inline-size: 100px; block-size: 25px; justify-content: space-between; padding-inline: 8px; font-size: 12px; }
+.g2-display-fields { margin-block-start: 9px; padding-block-start: 10px; border-block-start: 1px solid var(--kit-line); font-size: 12px; }
+.g2-display-fields > div { display: flex; gap: 5px; flex-wrap: wrap; margin-block-start: 8px; }
+.g2-display-fields button { padding: 3px 8px; border: 1px solid var(--kit-line); border-radius: 999px; }
+.g2-issue-project-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--kit-fg-muted); }
+
+@media (max-width: 63.999rem) {
+	.board-work-queue:has([data-g2-phone-issues-bar]) .board-content { padding: 0; background: var(--grid-figma-canvas,light-dark(var(--kit-surface),#0d0d0d)); }
+	.board-work-queue:has([data-g2-phone-issues-bar]) .delivery-board-heading { display: none; }
+	.g2-phone-issues-bar { flex: none; color: var(--kit-fg); }
+	.g2-phone-issues-bar > header { min-block-size: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 20px; }
+	.g2-phone-issues-bar h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+	.g2-phone-issue-actions { display: flex; border: 1px solid var(--kit-line); background: var(--grid-figma-material,var(--phone-group,var(--kit-fill))); border-radius: 999px; flex: none; align-items: center; }
+	.g2-issue-icon { display: inline-grid; place-items: center; min-inline-size: 44px; min-block-size: 44px; border-radius: 999px; }
+	.g2-issue-icon:focus-visible, .g2-issue-icon[aria-expanded="true"] { background: var(--kit-fill-strong); }
+	.g2-phone-issue-scope { display: flex; align-items: center; gap: 8px; min-block-size: 43px; padding-inline: 16px 20px; color: var(--kit-fg-muted); }
+	.g2-phone-issue-scope small { flex: none; font-size: .8125rem; }
+	.g2-phone-issue-scope a { display: inline-flex; align-items: center; gap: 7px; max-inline-size: 70%; min-block-size: 44px; position: relative; isolation: isolate; padding-inline: 9px; color: var(--kit-fg); font-size: .875rem; border-radius: 999px; }
+	.g2-phone-issue-scope a::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: inherit; background: var(--grid-figma-material,var(--phone-group,var(--kit-fill))); }
+	.g2-phone-issue-scope a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.g2-issue-queue { flex: 1; min-block-size: 0; overflow: auto; padding-block-end: 20px; }
+	.g2-issue-group + .g2-issue-group { border-block-start: 1px solid var(--kit-line); }
+	.g2-issue-group > header { display: flex; min-block-size: 44px; color: var(--kit-fg-muted); }
+	.g2-issue-group-toggle { position: relative; text-align: start; flex: 1; min-inline-size: 0; padding-inline: 20px 7px; min-block-size: 44px; font-size: .875rem; font-weight: 515; }
+	.g2-issue-group-toggle > .g2-issue-glyph, .g2-issue-priority-space, .g2-issue-key, .g2-issue-group time { display: none; }
+	.g2-issue-count { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.g2-issue-add { display: none; }
+	.g2-issue-group li { display: flex; align-items: center; min-inline-size: 0; min-block-size: 48px; padding-inline: 8px 20px; }
+	.g2-issue-group li:is(:hover,:focus-within) { background: var(--kit-fill); }
+	.g2-issue-state { display: inline-grid; place-items: center; inline-size: 44px; min-block-size: 44px; flex: none; border-radius: 999px; }
+	.g2-issue-title { display: flex; align-items: center; flex: 1; min-inline-size: 0; min-block-size: 48px; font-size: 1rem; line-height: 1.3; padding-inline-end: 7px; color: var(--kit-fg); }
+	.g2-issue-title > span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+	.g2-issue-owner { flex: none; display: inline-grid; place-items: center; inline-size: 20px; }
+	.g2-issue-project-label { display: none; }
+	.board-work-queue:has([data-g2-phone-issues-bar]) .board-filter-context { margin-inline: 20px; }
+	.board-work-queue:has([data-g2-phone-issues-bar]) .board-project-activity { margin-inline: 16px; }
+}
+@media (min-width: 64rem) {
+	.g2-issue-glyph > img.g2-glyph-phone { display: none; }
+	.g2-issue-glyph > img.g2-glyph-desktop { display: block; }
+	.g2-issue-title > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.g2-filter-rows > button { min-block-size: 32px; font-size: 13px; }
+	.g2-filter-popover input { min-block-size: 34px; font-size: 13px; }
+	.g2-filter-trigger:is([aria-expanded="true"],:hover) { background: var(--grid2-selected,var(--kit-fill)); }
+	.board-work-queue[data-g2-issue-view="status"] .board-lane {
+		min-inline-size: min(21.375rem,90cqw);
+	}
+	.board-work-queue[data-g2-issue-view="status"] .board-lane > div { background: transparent; padding-inline: 0; }
+}
+
+
+/* Native composer keeps Send in view above a mobile keyboard. Shell and editor share one form. */
+dialog:has([data-g2-new-issue]) { color: var(--kit-fg); }
+dialog:has([data-g2-new-issue]) .grid-sheet-grip { display: none; }
+dialog:has([data-g2-new-issue]) > .grid-sheet-body { display: flex; overflow: hidden; }
+.g2-compose-issue-top { display: flex; align-items: center; gap: 6px; flex: none; }
+.g2-compose-issue-surface { min-block-size: 0; min-inline-size: 0; flex: 1; display: flex; flex-direction: column; }
+.g2-compose-issue-surface .board-markdown-field { flex: 1; min-block-size: 0; overflow: auto; }
+.g2-compose-issue-surface .board-markdown-field textarea { background: transparent; box-shadow: none; border: 0; padding: 4px 0; border-radius: 0; min-block-size: 3rem; font-size: 1rem; }
+.g2-compose-issue-surface input[aria-label="Issue title"] { outline-offset: 4px; }
+.g2-compose-issue-surface input[aria-label="Issue title"]:focus:not(:focus-visible) { outline: none; }
+#new-task-form { inline-size: 100%; min-block-size: 0; display: flex; flex-direction: column; }
+#new-task-form > :is(.g2-compose-issue-top,.g2-compose-format) { gap: 4px; }
+.g2-compose-issue-top button { place-items: center; flex: none; }
+.g2-compose-issue-properties { display: flex; flex-wrap: wrap; align-items: center; flex: none; min-inline-size: 0; }
+.g2-compose-issue-properties > button[aria-label] { min-inline-size: 0; }
+.g2-compose-unavailable { display: inline-flex; min-inline-size: 0; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: none; align-items: center; gap: 4px; color: var(--kit-fg-muted); background: var(--kit-fill); border-radius: 999px; font-size: .875rem; padding: 3px 8px; }
+.g2-compose-issue-properties > input { flex: 1 1 130px; min-inline-size: 0; }
+.g2-compose-issue-more { border-radius: 999px; display: inline-grid; place-items: center; }
+.g2-compose-format { display: flex; align-items: center; flex: none; overflow-x: auto; }
+.g2-compose-format button { inline-size: 44px; block-size: 44px; flex: none; border-radius: 8px; display: grid; place-items: center; }
+.g2-compose-format button:hover { background: var(--kit-fill); }
+
+@media (max-width: 63.999rem) {
+	dialog[data-grid-sheet="dialog"]:has([data-g2-new-issue]) {
+		inset: max(16px,4.25dvh,env(safe-area-inset-top)) 0 0;
+		margin: 0; width: 100%; max-width: none; height: auto; max-height: none;
+		border-radius: 36px 36px 0 0; padding: 0;
+		background: light-dark(var(--kit-surface-raised),#171717);
+	}
+	dialog:has([data-g2-new-issue])::backdrop { background: rgb(0 0 0 / .55); }
+	.g2-compose-issue-top { min-block-size: 84px; display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; padding-inline: 20px; }
+	.g2-compose-issue-top button { display: grid; inline-size: 44px; block-size: 44px; border: 1px solid var(--kit-line); border-radius: 999px; background: var(--kit-fill); }
+	.g2-compose-issue-top button:disabled { color: var(--kit-fg-muted); opacity: .6; }
+	.g2-compose-issue-top .g2-compose-phone-submit:not(:disabled) { background: var(--kit-accent); color: var(--kit-accent-fg); }
+	.g2-compose-issue-workspace { min-inline-size: 0; max-inline-size: 100%; display: inline-flex; align-items: center; justify-self: center; gap: 6px; min-block-size: 44px; padding-inline: 10px; border: 1px solid var(--kit-line); border-radius: 999px; background: var(--kit-fill); font-size: .875rem; }
+	.g2-compose-issue-workspace > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+	.g2-compose-issue-surface { padding-inline: 20px; }
+	#new-task-form > .g2-compose-issue-surface { gap: 4px; }
+	.g2-compose-issue-surface input[aria-label="Issue title"] { min-block-size: 36px; font-size: 1.5rem; font-weight: 625; }
+	.g2-compose-issue-properties { background: var(--kit-fill); border-radius: 20px; padding: 3px 8px; gap: 0 3px; margin: 6px -8px 10px; }
+	.g2-compose-issue-properties > button[aria-label] { min-block-size: 44px; min-inline-size: 44px; block-size: auto; position: relative; z-index: 0; isolation: isolate; padding-inline: 8px; background: transparent; font-size: .875rem; }
+	.g2-compose-issue-properties > button[aria-label]::before { content: ""; z-index: -1; position: absolute; inset: 8px 0; border-radius: 999px; background: var(--kit-fill-strong); }
+	.g2-compose-unavailable.g2-compose-label { order: 1; }
+	.g2-compose-unavailable.g2-compose-project { order: 3; }
+	.g2-compose-issue-more { order: 2; }
+	.g2-compose-format { min-block-size: 44px; padding-inline: 10px; padding-block-end: env(safe-area-inset-bottom); background: var(--kit-fill); }
+	.g2-compose-issue-top .g2-compose-issue-expand, .g2-compose-issue-mode, .g2-compose-desk-mark, .g2-compose-desktop-submit { display: none; }
+}
+@media (min-width: 64rem) {
+	dialog[data-grid-sheet="dialog"]:has([data-g2-new-issue]) { inset: min(13dvh,122px) 0 auto; margin: 0 auto; width: min(46.875rem,calc(100vw - 32px)); max-width: none; border-radius: 21px; background: light-dark(var(--kit-surface-raised),#141414); border: 1px solid var(--kit-line); }
+	dialog[data-grid-sheet="dialog"]:has([data-g2-new-issue][data-expanded="true"]) { width: min(60rem,calc(100vw - 32px)); }
+	dialog:has([data-g2-new-issue])::backdrop { background: rgb(0 0 0 / .55); }
+	#new-task-form { padding: 0 6px 6px; max-block-size: min(72dvh,46rem); }
+	.g2-compose-issue-top { min-block-size: 44px; padding-inline: 4px; }
+	.g2-compose-issue-mode { margin-inline-end: auto; display: flex; align-items: center; gap: 6px; border-radius: 999px; background: var(--kit-fill-strong); padding: 4px 10px; font-size: 12px; }
+	.g2-compose-issue-top button { display: grid; inline-size: 31px; block-size: 31px; border-radius: 999px; }
+	.g2-compose-issue-close { order: 2; }
+	.g2-compose-issue-top button:hover { background: var(--kit-fill); }
+	.g2-compose-issue-top .g2-compose-phone-submit, .g2-compose-phone-mark, .g2-compose-issue-workspace { display: none; }
+	.g2-compose-issue-surface { min-block-size: 174px; border: 1px solid var(--kit-line); border-radius: 15px; padding: 12px 12px 10px; background: light-dark(var(--kit-surface),#1a1a1a); }
+	[data-g2-new-issue][data-expanded="true"] .g2-compose-issue-surface { min-block-size: min(50vh,27rem); }
+	.g2-compose-issue-surface input[aria-label="Issue title"] { font-size: 1.0625rem; font-weight: 575; }
+	.g2-compose-issue-surface .board-markdown-field textarea { font-size: .9375rem; }
+	.g2-compose-issue-properties { gap: 6px; }
+	.g2-compose-issue-properties > :is(button,.g2-compose-unavailable) { min-height: 24px; height: auto; padding: 3px 8px; font-size: 12px; line-height: 18px; }
+	.g2-compose-issue-properties > button[aria-label="More issue options"] { inline-size: 25px; padding: 0; }
+	.g2-compose-issue-properties .g2-compose-desktop-submit { margin-inline-start: auto; }
+	.g2-compose-format { display: none; }
+}
+
+
+.g2-phone-issue-top { min-block-size: 64px; display: grid; flex: none; grid-template-columns: 44px minmax(0,1fr) 44px; align-items: center; padding-inline: 17px; }
+.g2-phone-issue-top > button { border: 1px solid var(--kit-line); background: var(--kit-fill); }
+.g2-phone-issue-top > span { text-align: center; color: var(--kit-fg-muted); font-size: .9375rem; font-weight: 545; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.g2-desktop-detail-top { display: none; }
+.g2-issue-project-crumb { display: flex; align-items: center; min-inline-size: 0; gap: 6px; min-block-size: 32px; color: var(--kit-fg-muted); font-size: .875rem; overflow-wrap: anywhere; }
+.g2-edit-issue-columns { display: flex; flex-direction: column; gap: 14px; min-inline-size: 0; }
+.g2-edit-issue-context textarea[aria-label="Task title"] { font-size: 1.5rem; line-height: 1.25; font-weight: 625; letter-spacing: -.015em; }
+.g2-edit-issue-copy .board-markdown-field > :first-child:has(fieldset) { margin-block-end: 1px; }
+.g2-edit-issue-copy .board-markdown-field textarea { background: transparent; padding: 0; box-shadow: none; border: 0; font-size: 1rem; line-height: 1.5; }
+.g2-edit-issue-copy .board-markdown-field textarea:focus { background: var(--kit-fill); outline-offset: 3px; }
+.g2-edit-issue-aside { display: none; }
+.g2-properties-trigger { display: flex; align-items: center; justify-content: space-between; width: 100%; min-block-size: 44px; padding-inline-end: 11px; color: var(--kit-fg-muted); font-size: .875rem; }
+.g2-properties-chips { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--kit-fg); }
+.g2-properties-chips > :is(button,span) { min-height: 44px; display: inline-flex; gap: 6px; align-items: center; position: relative; z-index: 0; isolation: isolate; padding-inline: 9px; border-radius: 999px; font-size: .875rem; }
+.g2-properties-chips > :is(button,span)::before { content: ""; position: absolute; inset: 8px 0; border-radius: inherit; background: var(--kit-fill); z-index: -1; }
+.g2-edit-issue-work { display: flex; flex-direction: column; gap: 21px; }
+.g2-issue-latest, .g2-issue-timeline { display: flex; flex-direction: column; gap: 5px; overflow-wrap: anywhere; }
+.g2-issue-latest { margin-block-start: 18px; }
+.g2-issue-latest h3, .g2-issue-timeline h3 { font-size: .875rem; font-weight: 520; color: var(--kit-fg-muted); margin-block-end: 4px; }
+.g2-issue-latest strong { font-size: 1.125rem; font-weight: 570; }
+.g2-issue-latest p, .g2-issue-timeline p, .g2-issue-latest output { font-size: .9375rem; line-height: 1.4; color: var(--kit-fg-muted); }
+.g2-issue-latest small { color: var(--kit-fg-muted); font-size: .875rem; }
+.g2-issue-latest button, .g2-properties-requirement button { color: var(--kit-fg); text-decoration: underline; }
+.g2-issue-timeline { border-block-start: 1px solid var(--kit-line); padding-block-start: 18px; }
+.g2-show-agent-composer { align-self: start; min-block-size: 44px; padding: 0 12px; border-radius: 999px; background: var(--kit-fill); font-size: .875rem; }
+.g2-issue-agent-footer[data-open="false"] { display: none; }
+
+dialog:has([data-g2-issue-properties]) { background: light-dark(var(--kit-surface-raised),#171717); }
+dialog:has([data-g2-issue-properties]) .grid-sheet-grip { display: none; }
+dialog:has([data-g2-issue-properties])::backdrop { background: rgb(0 0 0 / .46); }
+[data-g2-issue-properties] { padding: 12px 20px 22px; color: var(--kit-fg); font-size: .9375rem; }
+[data-g2-issue-properties] > header { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+[data-g2-issue-properties] > header div { padding-block-start: 10px; }
+[data-g2-issue-properties] h2 { font-size: 1.0625rem; font-weight: 625; line-height: 1.4; }
+[data-g2-issue-properties] > header p { color: var(--kit-fg-muted); font-size: .8125rem; margin-block-start: 4px; }
+[data-g2-issue-properties] > header button { background: var(--kit-fill-strong); }
+[data-g2-issue-properties] dl { display: grid; grid-template-columns: minmax(72px,94px) minmax(0,1fr); gap: 2px 8px; align-items: center; margin-block-start: 12px; }
+[data-g2-issue-properties] dt { color: var(--kit-fg-muted); font-size: .875rem; }
+[data-g2-issue-properties] dd { min-block-size: 46px; display: flex; align-items: center; min-inline-size: 0; overflow-wrap: anywhere; }
+[data-g2-issue-properties] dd > span { display: flex; align-items: center; gap: 8px; }
+[data-g2-issue-properties] dd button { min-height: 44px; max-width: 100%; margin-inline-start: -4px; }
+.g2-properties-requirement { margin-block-start: 10px; overflow-wrap: anywhere; }
+.g2-properties-requirement h3 { color: var(--kit-fg-muted); font-size: .875rem; margin-block-end: 4px; font-weight: 500; }
+.g2-properties-requirement a:hover { text-decoration: underline; }
+.g2-properties-requirement small { display: block; color: var(--kit-fg-muted); }
+.g2-issue-property-extras { margin-block-start: 12px; border-block-start: 1px solid var(--kit-line); padding-block-start: 8px; }
+.g2-issue-property-extras > div:last-child { display: flex; gap: 3px; flex-wrap: wrap; }
+.g2-issue-property-extras :is(button,input) { min-block-size: 44px; }
+.g2-issue-property-extras :is(button,input) { min-inline-size: 0; }
+
+@media (max-width: 63.999rem) {
+	dialog[data-desktop-inspector][data-grid-sheet="drawer"] {
+		inset: 0; margin: 0; width: 100%; max-width: none; height: 100dvh; max-height: 100dvh;
+		border-radius: 0; background: var(--grid-figma-canvas,light-dark(var(--kit-surface),#0d0d0d)); padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
+	}
+	dialog[data-desktop-inspector][data-grid-sheet="drawer"] > .grid-sheet-grip { display: none; }
+	.board-task-detail .delivery-task-body { padding: 4px 20px 28px; }
+	.g2-edit-issue-copy .board-markdown-field > :first-child:has(fieldset) { height: 0; overflow: hidden; margin: 0; }
+	.g2-edit-issue-copy .board-markdown-field:focus-within > :first-child:has(fieldset) { height: auto; }
+	.g2-edit-issue-copy .board-markdown-field { gap: 0; }
+	dialog[data-grid-sheet="dialog"]:has([data-g2-issue-properties]) {
+		inset: max(76px,env(safe-area-inset-top)) 18px auto; margin: 0; width: auto; max-width: none;
+		max-height: calc(100dvh - 94px); border-radius: 34px; padding: 0;
+	}
+	.g2-issue-reader[data-phone-issue-reader] { min-block-size: 0; overflow-y: auto; padding: 4px 20px 26px; }
+	.g2-issue-reader[data-phone-issue-reader] aside { display: none; }
+	.g2-issue-reader[data-phone-issue-reader] h2 { font-size: 1.5rem; font-weight: 625; line-height: 1.25; margin: 10px 0 18px; }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-description { font-size: 1rem; line-height: 1.5; white-space: pre-wrap; margin-block-end: 10px; }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-activity { margin-block-start: 14px; border-block-start: 1px solid var(--kit-line); padding-block-start: 12px; }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-activity h3 { color: var(--kit-fg-muted); font-weight: 530; margin-block-end: 6px; }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-activity p { color: var(--kit-fg-muted); }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-reader-tools { display: flex; justify-content: flex-end; }
+	.g2-issue-reader[data-phone-issue-reader] .g2-issue-reader-tools button { inline-size: 44px; min-block-size: 44px; display: grid; place-items: center; border-radius: 999px; }
+}
+@media (min-width: 64rem) {
+	.g2-phone-issue-top, .g2-edit-issue-properties, .g2-show-agent-composer { display: none; }
+	.g2-desktop-detail-top { display: contents; }
+	.g2-issue-agent-footer[data-open="false"] { display: block; }
+	.g2-edit-issue-columns { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(168px,1fr); gap: 14px clamp(16px,3cqw,30px); align-content: start; align-items: start; }
+	.g2-edit-issue-context, .g2-edit-issue-copy, .g2-edit-issue-work { grid-column: 1; min-inline-size: 0; }
+	.g2-edit-issue-aside { display: block; grid-area: 1 / 2 / span 3; min-inline-size: 0; align-self: start; }
+	.g2-edit-issue-work { grid-row: 3; }
+}
+@container (max-width: 41rem) {
+	@media (min-width: 64rem) {
+		.g2-edit-issue-columns { display: flex; }
+		.g2-edit-issue-aside { order: 0; }
+	}
+}
+
+
+@media (min-width: 64rem) {
+	.board-work-queue .board-filter-context:has(button) { display: flex; margin-block-end: 6px; }
+}
+
+.g2-filter-rows > button:disabled { opacity: .54; cursor: not-allowed; }
+
+.g2-issue-property-extras > summary { font-size: .875rem; color: var(--kit-fg-muted); cursor: pointer; padding-block: 11px; }
+.g2-issue-property-extras > summary:focus-visible { outline-offset: 3px; }
+#new-task-form .g2-compose-issue-surface input[aria-label="Issue title"]:focus-visible {
+	outline: 1px solid var(--kit-line); outline-offset: 3px; caret-color: light-dark(#4d54a7,#848cf0);
+}
+#new-task-form .g2-compose-issue-surface .board-markdown-field textarea {
+	padding-inline: 0; resize: none;
+}
+@media (max-width: 63.999rem) {
+	#new-task-form .g2-compose-issue-surface input[aria-label="Issue title"] { font-size: 1.5rem; line-height: 1.3; font-weight: 625; }
+	.board-task-detail .g2-edit-issue-context > .g2-issue-project-crumb { margin-block-end: 8px; }
+	.board-task-detail .g2-edit-issue-copy .board-markdown-field textarea { padding-inline: 0; resize: none; }
+	.g2-properties-chips > button > svg:last-child { display: none; }
+	dialog[data-grid-sheet="dialog"]:has([data-g2-issue-properties]) { background: light-dark(var(--kit-surface-raised),#171717); }
+}
+
+@media (min-width: 64rem) {
+	[data-desktop-inspector][aria-modal="false"] aside.g2-edit-issue-aside [data-thread-details-card] > section:first-child { display: block; }
+}
+
+@media (min-width: 48rem) {
+	.g2-issue-filter-width { inline-size: 13rem; }
+	.g2-issue-display-width { inline-size: 18.875rem; }
+}

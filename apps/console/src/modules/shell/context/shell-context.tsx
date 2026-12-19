@@ -7,6 +7,7 @@ import { createPhonePins } from "./phone-pins";
 
 /** Something a screen renders into the shell's chrome, drawn wherever the layout puts it. */
 type Slot = () => JSX.Element;
+type MoreReturn = { path: string; drawer: boolean };
 
 type ShellState = {
 	phonePins: ReturnType<typeof createPhonePins>;
@@ -36,6 +37,8 @@ type ShellState = {
 	/** Desktop only: the sidebar and panel folded away to give the screen the width. */
 	collapsed: () => boolean;
 	toggleCollapsed: () => void;
+	moreReturn: () => MoreReturn | null;
+	setMoreReturn: (origin: MoreReturn | null) => void;
 	drawerOpen: () => boolean;
 	setDrawerOpen: (open: boolean) => void;
 	paletteOpen: () => boolean;
@@ -98,6 +101,7 @@ export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 		trailing: setTrailing,
 	};
 	const [collapsed, setCollapsed] = createSignal(rememberedCollapsed());
+	const [moreReturn, setMoreReturn] = createSignal<MoreReturn | null>(null);
 	const [drawerOpen, setDrawerOpen] = createSignal(false);
 	const [paletteOpen, setPaletteOpen] = createSignal(false);
 	const [paletteMode, setPaletteMode] = createSignal<"search" | "ask">("search");
@@ -135,6 +139,8 @@ export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 				// Not remembered; the sidebar opens again next time.
 			}
 		},
+		moreReturn,
+		setMoreReturn,
 		drawerOpen,
 		setDrawerOpen,
 		paletteOpen,

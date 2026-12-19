@@ -1,0 +1,143 @@
+/* Figma Mobile 02/03: project threads and a real conversation, on the same console. */
+@media (width < 64rem) {
+	.grid2-phone-thread-list {
+		box-sizing: border-box;
+		flex: 1 1 0;
+		min-height: 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		padding: 1.4375rem max(1.25rem, env(safe-area-inset-left)) max(1.25rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-right));
+		color: var(--phone-fg-primary);
+		background: var(--phone-canvas);
+	}
+	.grid2-phone-list-intro { margin-block-end: 3.25rem; }
+	.grid2-phone-list-intro h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; }
+	.grid2-phone-list-intro p { margin-block-start: 0.1875rem; font-size: 0.875rem; line-height: 1.45; color: var(--phone-fg-muted); }
+	.grid2-phone-thread-group + .grid2-phone-thread-group { margin-block-start: 2.625rem; }
+	.grid2-phone-thread-group h2 { margin-block-end: 0.625rem; color: var(--phone-fg-muted); font-size: 0.8125rem; line-height: 1.4; font-weight: 500; }
+	.grid2-phone-thread-group ul { margin: 0; padding: 0; list-style: none; }
+	.grid2-phone-thread-result {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-content: center;
+		align-items: baseline;
+		gap: 0.25rem 0.625rem;
+		min-height: max(44px, 4.5rem);
+		border-radius: var(--radius-kit-md);
+		text-decoration: none;
+		padding-block: 0.375rem;
+	}
+	.grid2-phone-thread-result:is(:hover,:focus-visible) { background: var(--kit-fill); }
+	.grid2-phone-thread-result-title { overflow-wrap: anywhere; font-size: 1rem; line-height: 1.4; font-weight: 500; color: var(--phone-fg-primary); }
+	.grid2-phone-thread-group[aria-label="Waiting on you"] .grid2-phone-thread-result { min-height: max(44px, 4rem); }
+	.grid2-phone-thread-group[aria-label="Waiting on you"] .grid2-phone-thread-result-title { font-size: 1.0625rem; }
+	.grid2-phone-thread-result time { color: var(--kit-fg-subtle); font-size: 0.75rem; line-height: 1.35; font-variant-numeric: tabular-nums; }
+	.grid2-phone-thread-result-meta { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.5rem; color: var(--phone-fg-muted); font-size: 0.875rem; line-height: 1.4; overflow-wrap: anywhere; }
+	.grid2-phone-project-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; font-weight: 600; }
+	.grid2-phone-thread-new,
+	.grid2-phone-thread-round {
+		position: relative;
+		display: inline-grid;
+		place-items: center;
+		flex: none;
+		min-height: 44px;
+		min-width: 44px;
+		border-radius: 999px;
+		color: var(--phone-fg-primary);
+		text-decoration: none;
+	}
+	.grid2-phone-thread-new { min-width: 50px; font-size: 0.875rem; font-weight: 500; }
+	.grid2-phone-thread-new > span { position: relative; z-index: 1; }
+	.grid2-phone-thread-new::before { content: ""; position: absolute; inset: 2px 0; border-radius: inherit; background: var(--kit-fill); }
+	.grid2-phone-thread-round { background: var(--kit-fill); border: 1px solid var(--phone-edge); }
+	.grid2-phone-thread-new:is(:hover,:active)::before,
+	.grid2-phone-thread-round:is(:hover,:active,[aria-expanded="true"]) { background: var(--phone-selected); }
+	.grid2-phone-thread-round .grid2-phone-layered-glyph { display: grid; place-items: center; }
+	.grid2-phone-layered-glyph > img { grid-area: 1 / 1; }
+	.grid2-phone-back-layer { transform: scale(0.75,0.78125); }
+	.grid2-phone-more-layer { transform: scale(0.75,0.625); }
+	.grid2-phone-conversation-title {
+		display: block;
+		min-width: 0;
+		width: 100%;
+		max-width: 100%;
+		min-height: 44px;
+		padding-inline: 0.9375rem;
+		border: 1px solid var(--phone-edge);
+		border-radius: 999px;
+		background: var(--phone-material);
+		color: var(--phone-fg-primary);
+		font-size: 0.9375rem;
+		font-weight: 600;
+		line-height: 2.625rem;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.grid2-phone-conversation-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; padding: 0 1.25rem 0.5rem; }
+	.grid2-phone-conversation-tools button { min-width:44px; min-height:44px; }
+	.grid2-phone-thread-path { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.625rem; color: var(--phone-fg-muted); font-size: 0.8125rem; line-height: 1.4; font-weight: 500; overflow-wrap: anywhere; }
+	.grid2-phone-thread-path a { border-radius: var(--radius-control-sm); }
+	.grid2-phone-thread-path a:hover { text-decoration: underline; }
+	[data-grid2-project-thread] .grid2-conversation-scroll { padding-inline: 1.25rem; padding-block-start: 1.375rem; }
+	[data-grid2-project-thread] .thread-reading-column { gap: 1.5625rem; }
+	[data-grid2-project-thread] .thread-document-heading { display:none; }
+	[data-grid2-project-thread] [data-grid2-prompt-bubble] {
+		max-width:min(86%, 37.5rem);
+		border-radius: var(--phone-tile-radius);
+		background: var(--phone-selected);
+		padding: 0.8125rem 0.9375rem;
+		font-size: 1rem;
+		line-height: 1.45;
+	}
+	[data-grid2-project-thread] .thread-reading-column .chat-prose { padding-inline:0; font-size:1.0625rem; line-height:1.5; }
+	[data-grid2-project-thread] .thread-writing-frame { padding-block-end: max(0.75rem, env(safe-area-inset-bottom)); }
+	html[data-phone-keyboard] [data-grid2-project-thread] .thread-writing-frame { padding-block-end: 0.625rem; }
+}
+
+@media (min-width: 48rem) {
+	.grid2-attach-menu-width { width: 11.5625rem; }
+}
+
+@media (min-width: 64rem) {
+	/* Figma 123:9156 gives the real attach panel its compact presentation. */
+	.writing-surface .writing-add + [popover] {
+		border: 1px solid var(--grid2-stroke, var(--kit-line));
+		border-radius: var(--radius-kit-md);
+		background: var(--kit-surface-raised-solid);
+	}
+	.writing-surface .writing-add + [popover] [role="menuitem"] { min-height: 2rem; height: auto; }
+	.writing-surface .grid2-attach-menu-glyph {
+		max-width: none;
+		margin-inline: -0.5rem;
+		transform: scale(0.46875);
+		transform-origin: center;
+	}
+}
+@media (width < 64rem) {
+	.grid2-phone-reply:not(:has(form[data-working])) { --writing-edge: clamp(0.75rem, 4.13vw, 1.0625rem); }
+	.grid2-phone-reply .prompt-toolbar :is(.writing-add,.writing-mic) > img { display: block; }
+}
+
+@media (width < 64rem) {
+	[data-grid2-project-thread] .grid2-thread-attempt { width:100%; padding:0; border:0; background:none; }
+	[data-grid2-project-thread] .grid2-thread-attempt > header { gap:0.25rem 0.625rem; margin-block-end:0.5rem; }
+	[data-grid2-project-thread] .grid2-thread-attempt-meta { display:none; }
+	.grid2-thread-attempt-review {
+		display:flex; flex-direction:column; justify-content:center; gap:0.1875rem;
+		width:100%; min-height:max(44px, 4rem); padding:0.625rem 0.875rem;
+		border-radius:var(--radius-kit-md); background:var(--kit-fill); text-decoration:none;
+		color:var(--phone-fg-primary); font-size:0.9375rem; line-height:1.4; font-weight:500;
+	}
+	.grid2-thread-attempt-review:hover { background:var(--phone-selected); }
+	.grid2-thread-attempt-review small { color:var(--phone-fg-muted); font-size:0.8125rem; overflow-wrap:anywhere; }
+	.grid2-phone-thread-author {
+		padding-inline:0; color:var(--phone-fg-muted); font-size:0.8125rem;
+		font-weight:500; line-height:1.4; overflow-wrap:anywhere;
+	}
+}
+
+@media (min-width: 64rem) {
+	.grid2-attach-menu-layers { position:relative; display:grid; place-items:center; width:1rem; height:1rem; }
+	.grid2-attach-menu-layers .grid2-attach-menu-capture { position:absolute; inset:0; translate:0.5px 0; }
+}

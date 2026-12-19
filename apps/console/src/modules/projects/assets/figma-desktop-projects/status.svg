@@ -1,0 +1,6 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="11.2" height="11.2" viewBox="0 0 11.2 11.2" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Workflow state / In progress">
+<circle id="Status circle" cx="5.6" cy="5.6" r="3.99" stroke-width="1.12" stroke="#E6AA5D"/>
+<path id="Progress semicircle" d="M5.6 2.8C5.9677 2.8 6.3318 2.87242 6.67151 3.01314C7.01122 3.15385 7.31989 3.3601 7.5799 3.6201C7.8399 3.8801 8.04615 4.18877 8.18686 4.52849C8.32758 4.8682 8.4 5.2323 8.4 5.6C8.4 5.9677 8.32758 6.3318 8.18686 6.67151C8.04615 7.01122 7.8399 7.3199 7.5799 7.5799C7.31989 7.8399 7.01122 8.04615 6.67151 8.18686C6.3318 8.32758 5.9677 8.4 5.6 8.4L5.6 5.6L5.6 2.8Z" fill="#E6AA5D"/>
+</g>
+</svg>

@@ -65,6 +65,7 @@ export function BoardLanes(props: {
 	lanes: BoardLane[];
 	readOnly?: boolean;
 	hideEmptyOnPhone?: boolean;
+	hiddenDetails?: readonly ("id" | "assignee" | "project")[];
 	onActiveChange: (laneId: string) => void;
 	onGesture: () => void;
 	/** Ask for a new status (the "Add status" column) or a new name for one. */
@@ -385,6 +386,7 @@ export function BoardLanes(props: {
 														task={task}
 														canDrag={canDrag && !props.readOnly}
 														readOnly={props.readOnly}
+														hiddenDetails={props.hiddenDetails}
 														dragging={dragging() === task.number}
 														onDragStart={() => setDragging(task.number)}
 														onDragEnd={endDrag}
@@ -409,7 +411,11 @@ export function BoardLanes(props: {
 													href={workspaceHref(
 														`/board/${workspace.activeSlug()}/tasks/${task.number}${location.search}`,
 													)}
-													owner={<OwnerMark task={task} />}
+													owner={
+														props.hiddenDetails?.includes("assignee") ? undefined : (
+															<OwnerMark task={task} />
+														)
+													}
 												/>
 											)}
 										</For>

@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from "@solidjs/router";
+import { useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onSettled, Show, untrack } from "solid-js";
 
@@ -37,6 +37,7 @@ import {
 import { useCommand } from "@/lib/keybindings";
 import { useAuth } from "@/modules/auth";
 import { ProjectIcon, projectsService, useWorkspace } from "@/modules/projects";
+import { projectHomePath } from "@/modules/projects/lib/project-home";
 import {
 	type AskAnswer,
 	type AskSource,
@@ -49,6 +50,7 @@ import {
 import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
+import { PhoneDock } from "./phone-dock";
 import { SearchIssueWorkspace } from "./search-issue-workspace";
 
 type Mode = "search" | "ask";
@@ -102,7 +104,6 @@ export function CommandPalette(): JSX.Element {
 	const workspace = useWorkspace();
 	const canAdd = useProjectCreation();
 	const navigate = useNavigate();
-	const location = useLocation();
 	const [mode, setMode] = createSignal<Mode>("search");
 	const [query, setQuery] = createSignal("");
 	const [active, setActive] = createSignal<string | null>(null);
@@ -176,6 +177,10 @@ export function CommandPalette(): JSX.Element {
 				void searchService.local(token, text, slug).then(
 					(found) => {
 						if (asked !== latest) return;
+						if (!Array.isArray(found?.threads) || !Array.isArray(found?.files)) {
+							setMachineState("error");
+							return;
+						}
 						setThreads(found.threads);
 						setFiles(found.files);
 						setMachineState("ok");
@@ -187,6 +192,10 @@ export function CommandPalette(): JSX.Element {
 				void searchService.work(token, text, slug).then(
 					(found) => {
 						if (asked !== latest) return;
+						if (!Array.isArray(found?.tasks) || !Array.isArray(found?.notes)) {
+							setWorkspaceState("error");
+							return;
+						}
 						setTasks(found.tasks);
 						setNotes(found.notes);
 						setWorkspaceState("ok");
@@ -222,7 +231,6 @@ export function CommandPalette(): JSX.Element {
 	}
 
 	const commands = createMemo<Row[]>(() => {
-		const inChat = location.pathname.startsWith("/chat");
 		const current = project();
 		const text = query().trim();
 		const list: Row[] = [
@@ -278,7 +286,7 @@ export function CommandPalette(): JSX.Element {
 				group: "Projects",
 				label: item.name,
 				icon: () => <ProjectIcon project={item} />,
-				run: () => go(inChat ? `/chat/${item.slug}` : `/board/${item.slug}`),
+				run: () => go(projectHomePath(item.slug)),
 			})),
 		];
 		const words = text.toLowerCase().split(/\s+/).filter(Boolean);
@@ -428,11 +436,35 @@ export function CommandPalette(): JSX.Element {
 		<Dialog open={shell.paletteOpen()} onClose={close} title="Search" bare width="40rem">
 			<Show when={shell.paletteOpen()}>
 				<Show
-					when={!(shell.desktop() && mode() === "search" && previewOpen())}
+					when={mode() !== "search"}
 					fallback={
 						<SearchIssueWorkspace
 							query={query()}
-							onQuery={setQuery}
+							placeholder={`Search ${scope()}…`}
+							phone={!shell.desktop()}
+							navigation={
+								<PhoneDock
+									selected="search"
+									onNavigate={go}
+									onOpenNavigation={() => {
+										close();
+										requestAnimationFrame(() => shell.setDrawerOpen(true));
+									}}
+									onCreateIssue={() => {
+										const slug = workspace.currentSlug();
+										if (!slug) return;
+										close();
+										if (!workspace.activeSlug()) navigate(`/board/${encodeURIComponent(slug)}`);
+										requestAnimationFrame(() => workspace.openNewTask());
+									}}
+								/>
+							}
+							preview={shell.desktop() && previewOpen()}
+							onPreview={() => setPreviewOpen(true)}
+							onQuery={(next) => {
+								setQuery(next);
+								setPreviewOpen(false);
+							}}
 							rows={rows()}
 							tasks={tasks()}
 							active={active()}

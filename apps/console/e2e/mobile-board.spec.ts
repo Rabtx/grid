@@ -138,12 +138,12 @@ test("a phone can correct a search, create and assign a task, and move it withou
 	await expect(page.getByRole("link", { name: /TASK-2 Fix an unrelated route/ })).toBeInViewport();
 	await search.clear();
 	await search.blur();
-	await page.getByRole("button", { name: "New task", exact: true }).tap();
-	const form = page.getByRole("dialog", { name: "New task in Demo" });
-	const title = form.getByRole("textbox", { name: "Task title" });
+	await page.getByRole("button", { name: /^(New task|Create issue)$/ }).tap();
+	const form = page.getByRole("dialog", { name: "New issue in Demo" });
+	const title = form.getByRole("textbox", { name: "Issue title" });
 	await title.fill("Polish the mobile camera controls");
 	await page.setViewportSize({ width: 320, height: 370 });
-	const submit = form.getByRole("button", { name: "Add task", exact: true });
+	const submit = form.getByRole("button", { name: "Create issue", exact: true });
 	await expect(submit).toBeInViewport();
 	await page.screenshot({ path: testInfo.outputPath("phone-create-task.png") });
 	await submit.tap();

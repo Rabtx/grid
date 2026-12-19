@@ -42,6 +42,7 @@ export function TaskCard(props: {
 	/** HTML5 drag source: switched on only where the pointer can drag and drop. */
 	canDrag?: boolean;
 	readOnly?: boolean;
+	hiddenDetails?: readonly ("id" | "assignee" | "project")[];
 	dragging?: boolean;
 	onDragStart?: () => void;
 	onDragEnd?: () => void;
@@ -81,26 +82,43 @@ export function TaskCard(props: {
 
 	return (
 		<KitTaskCard
-			id={props.task.key}
+			id={props.hiddenDetails?.includes("id") ? "" : props.task.key}
 			title={props.task.title}
 			current={workspace.activeTaskNumber() === props.task.number}
 			href={workspaceHref(
 				`/board/${workspace.activeSlug()}/tasks/${props.task.number}${location.search}`,
 			)}
-			owner={props.task.owner ? (props.task.owner.name ?? props.task.owner.kind) : null}
+			owner={
+				!props.hiddenDetails?.includes("assignee") && props.task.owner
+					? (props.task.owner.name ?? props.task.owner.kind)
+					: null
+			}
 			label={[
 				`${props.task.key} ${props.task.title}`,
 				statusName(workspace.workflow(), props.task.status),
 				props.task.owner?.name ?? (props.task.owner ? props.task.owner.kind : "unassigned"),
 			].join(", ")}
-			ownerMark={props.task.owner ? <OwnerMark task={props.task} /> : undefined}
+			ownerMark={
+				!props.hiddenDetails?.includes("assignee") && props.task.owner ? (
+					<OwnerMark task={props.task} />
+				) : undefined
+			}
 			// Its column already names its status: the card says only what a teammate is doing.
 			tag={
 				cardRunsStore.latest(workspace.activeSlug() ?? "", props.task.number) ? (
 					<TeammateChip task={props.task} />
 				) : undefined
 			}
-			meta={props.task.branch ?? undefined}
+			meta={
+				[
+					props.task.branch,
+					props.hiddenDetails && !props.hiddenDetails.includes("project")
+						? workspace.activeProject()?.name
+						: undefined,
+				]
+					.filter(Boolean)
+					.join(" · ") || undefined
+			}
 			draggable={props.canDrag}
 			dragging={props.dragging}
 			onDragStart={(event) => {

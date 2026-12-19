@@ -99,7 +99,7 @@ describe("AppShell", () => {
 		// The design reveals the same project tree from Projects.
 		container
 			.querySelector<HTMLButtonElement>(
-				'nav[aria-label="Destinations"] button[aria-controls="grid2-local-panel"]',
+				'nav[aria-label="Project tools"] button[aria-controls="grid2-local-panel"]',
 			)
 			?.click();
 		await settle();
@@ -147,7 +147,9 @@ describe("AppShell top bar", () => {
 		vi.unstubAllGlobals();
 	});
 
-	async function mountAt(path: string): Promise<{ header: HTMLElement; dispose: () => void }> {
+	async function mountAt(
+		path: string,
+	): Promise<{ container: HTMLElement; header: HTMLElement; dispose: () => void }> {
 		vi.stubGlobal(
 			"fetch",
 			vi.fn(async (input: string | URL | Request) => {
@@ -184,7 +186,7 @@ describe("AppShell top bar", () => {
 		);
 		await settle();
 		const header = appHeader(container) as HTMLElement;
-		return { header, dispose };
+		return { container, header, dispose };
 	}
 
 	it("names the board after its project, with the board's actions left to the board", async () => {
@@ -202,7 +204,7 @@ describe("AppShell top bar", () => {
 		dispose();
 	});
 
-	it("gives the phone bar one action, New thread, on every screen", async () => {
+	it("uses the native issue dock instead of a second phone title, and keeps the terminal header", async () => {
 		// A phone: the desktop query does not match.
 		vi.stubGlobal("matchMedia", (query: string) => ({
 			matches: false,
@@ -210,10 +212,15 @@ describe("AppShell top bar", () => {
 			addEventListener: () => {},
 			removeEventListener: () => {},
 		}));
-		// The board's own "New task" is in its pane header, not the phone bar.
+		// Issues draws its own title and controls. The shared dock still offers navigation and create.
 		const board = await mountAt("/board/beta");
-		expect(board.header.querySelector('button[aria-label="New thread"]')).not.toBeNull();
-		expect(board.header.querySelector('button[aria-label="New task"]')).toBeNull();
+		expect(appHeader(board.container)).toBeUndefined();
+		expect(
+			board.container.querySelector('nav[aria-label="Main"] button[aria-label="Open navigation"]'),
+		).not.toBeNull();
+		expect(
+			board.container.querySelector('nav[aria-label="Main"] button[aria-label="Create issue"]'),
+		).not.toBeNull();
 		board.dispose();
 		document.body.replaceChildren();
 		const terminal = await mountAt("/terminal");

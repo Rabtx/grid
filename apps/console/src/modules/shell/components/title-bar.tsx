@@ -2,27 +2,17 @@ import { useLocation, useNavigate } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { Errored, Loading, Show } from "solid-js";
 
-import {
-	BellIcon,
-	Count,
-	EditIcon,
-	IconButton,
-	JOINED_BUTTON,
-	notify,
-	Row,
-	SidebarIcon,
-	Text,
-} from "@/kit";
+import { EditIcon, IconButton, JOINED_BUTTON, notify, Row, SidebarIcon, Text } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
-import { inboxStore } from "@/modules/inbox";
 import { useWorkspace } from "@/modules/projects";
 import { PROJECT_HOME_MATCH } from "@/modules/projects/lib/project-home";
 
 import { useShell } from "../context/shell-context";
 
 import { Grid2Glyph } from "./grid2-glyph";
-import { PhoneSymbol } from "./phone-symbols";
+import { FigmaPhoneGlyph } from "./figma-phone-glyph";
 import { PROJECT_PAGE, ProjectSwitcher } from "./project-switcher";
+import { ProjectTitleActions } from "./project-title-actions";
 import { sectionTitle } from "./sidebar";
 
 /**
@@ -218,6 +208,9 @@ export function TitleBar(): JSX.Element {
 									<ProjectSwitcher />
 								</Show>
 							</Loading>
+							<Show when={location.pathname.startsWith("/board/") && workspace.activeSlug()} keyed>
+								{(slug) => <ProjectTitleActions slug={slug} />}
+							</Show>
 							<span class="desk-path-slash" aria-hidden="true">
 								/
 							</span>
@@ -290,30 +283,34 @@ export function TitleBar(): JSX.Element {
 export function TopBar(): JSX.Element {
 	const shell = useShell();
 	const location = useLocation();
+	const navigate = useNavigate();
+	const home = () => location.pathname === "/home";
+	const projects = () => location.pathname === "/home/projects";
 
 	return (
 		<header class="phone-top z-30 shrink-0 pt-safe">
-			<Row gap={2} class="phone-top-row h-16 px-4">
+			<Row
+				gap={2}
+				class={`phone-top-row grid-figma-top-row ${projects() || location.pathname.startsWith("/home/blueprints/") ? "grid-figma-top-start" : ""}`}
+			>
 				<Show
 					when={shell.leading()}
 					fallback={
-						<IconButton
-							label="Open navigation"
+						<button
+							type="button"
+							aria-label="Open navigation"
 							aria-expanded={shell.drawerOpen() ? "true" : "false"}
-							class="phone-menu-trigger"
+							class="grid-figma-icon-button focus-ring"
 							aria-haspopup="dialog"
-							variant="secondary"
-							shape="round"
-							size="lg"
 							onClick={() => shell.setDrawerOpen(true)}
 						>
-							<PhoneSymbol name="menu" />
-						</IconButton>
+							<FigmaPhoneGlyph name="nav-menu" />
+						</button>
 					}
 				>
 					{(leading) => <>{leading()()}</>}
 				</Show>
-				<div class="flex min-w-0 flex-1 items-center justify-center-safe overflow-x-auto [scrollbar-width:none]">
+				<div class="grid-figma-top-title flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]">
 					<Show when={!shell.heading()} fallback={<>{shell.heading()?.()}</>}>
 						<Show
 							when={shell.tabs()}
@@ -365,19 +362,24 @@ export function TopBar(): JSX.Element {
 						</Show>
 					</Show>
 				</div>
-				<Show when={inboxStore.unread() > 0 && location.pathname !== "/inbox"}>
-					<a
-						class="phone-tool relative"
-						href={workspaceHref("/inbox")}
-						aria-label={`Inbox, ${inboxStore.unread()} unread`}
-					>
-						<BellIcon size="lg" />
-						<span class="absolute -right-1 -top-1">
-							<Count>{inboxStore.unread() > 99 ? "99+" : inboxStore.unread()}</Count>
-						</span>
-					</a>
-				</Show>
-				<Show when={shell.trailing()} fallback={<NewThreadButton />}>
+				<Show
+					when={shell.trailing()}
+					fallback={
+						<Show when={home()} fallback={<NewThreadButton />}>
+							<button
+								type="button"
+								aria-label="More tools"
+								class="grid-figma-icon-button focus-ring"
+								onClick={() => {
+									shell.setMoreReturn({ path: "/home", drawer: false });
+									navigate("/home/more");
+								}}
+							>
+								<FigmaPhoneGlyph name="home-more" />
+							</button>
+						</Show>
+					}
+				>
 					{(trailing) => <>{trailing()()}</>}
 				</Show>
 			</Row>

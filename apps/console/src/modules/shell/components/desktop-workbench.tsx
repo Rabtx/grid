@@ -262,16 +262,12 @@ export function DesktopWorkbench(props: {
 							href={workspaceHref("/home")}
 							active={location.pathname === "/home"}
 						/>
-						<button
-							type="button"
-							class="grid2-command focus-ring"
-							aria-expanded={showingProjects() ? "true" : "false"}
-							aria-controls="grid2-local-panel"
-							onClick={toggleProjects}
-						>
-							<Grid2Glyph name="projects" />
-							<span>Projects</span>
-						</button>
+						<DeskLink
+							label="Projects"
+							icon="projects"
+							href={workspaceHref("/home/projects")}
+							active={location.pathname === "/home/projects"}
+						/>
 						<DeskLink
 							label="Pulse"
 							icon="layers"

@@ -32,6 +32,7 @@ import {
 	Menu,
 	type MenuGroup,
 	type MenuItem,
+	type PopoverControl,
 	MIC_BUTTON,
 	PlusIcon,
 	PROMPT_FIELD,
@@ -59,7 +60,7 @@ import {
 	type AttachedFile,
 } from "../lib/attachments";
 import { promptParts } from "../lib/prompt-tokens";
-import { ThreadGlyph } from "./thread-glyph";
+import { AttachGlyph, ThreadGlyph } from "./thread-glyph";
 import { type SlashCommand, useSlashCommands } from "../lib/slash-commands";
 import { useFileMentions } from "../lib/use-file-mentions";
 import { chatService } from "../services/chat.service";
@@ -103,6 +104,9 @@ const isTouchDevice = () => {
 export function Composer(props: {
 	/** Shares the shell's breakpoint; desktop keeps its persistent settings shelf. */
 	phone?: boolean;
+	/** A phone preview may open this same editor or its real attachment sheet. */
+	initialFocus?: string;
+	phoneReply?: boolean;
 	placeholder?: string;
 	running: boolean;
 	disabled?: boolean;
@@ -243,6 +247,21 @@ export function Composer(props: {
 	let cameraPicker: HTMLInputElement | undefined;
 	let textarea: HTMLTextAreaElement | undefined;
 	let form: HTMLFormElement | undefined;
+	let addMenu: PopoverControl | undefined;
+	let handledFocus = false;
+	createEffect(
+		() => [props.initialFocus, props.disabled] as const,
+		([target, disabled]) => {
+			if (handledFocus || (target !== "attach" && target !== "composer")) return;
+			if (target === "composer" && disabled) return;
+			const scheduled = requestAnimationFrame(() => {
+				handledFocus = true;
+				if (target === "attach") addMenu?.open();
+				else textarea?.focus({ preventScroll: true });
+			});
+			return () => cancelAnimationFrame(scheduled);
+		},
+	);
 
 	useCommand("composer.focus", () => {
 		if (!textarea?.isConnected) return false;
@@ -579,6 +598,7 @@ export function Composer(props: {
 
 	const plusMenuGroups = (): MenuGroup[] => {
 		const add: MenuItem[] = [];
+		const workbench = !props.phone && !isTouchDevice();
 		if (isTouchDevice()) {
 			add.push(
 				{ id: "photo", label: "Photos", icon: <ImageIcon />, tone: "accent" },
@@ -589,14 +609,14 @@ export function Composer(props: {
 			{
 				id: "files",
 				label: isTouchDevice() ? "Files" : "Upload files",
-				icon: <AttachIcon />,
+				icon: workbench ? <AttachGlyph kind="file" /> : <AttachIcon />,
 				tone: "success",
 				shortcut: "Mod U",
 			},
 			{
 				id: "project",
 				label: isTouchDevice() ? "Project" : "Add from project",
-				icon: <FolderIcon />,
+				icon: workbench ? <AttachGlyph kind="context" /> : <FolderIcon />,
 				tone: "warning",
 				disabled: !projectSlug(),
 			},
@@ -728,9 +748,20 @@ export function Composer(props: {
 
 	return (
 		<>
-			<div class="relative">
+			<div
+				class="relative"
+				onPointerDown={(event) => {
+					// The blank mobile composer must not collapse before a toolbar tap commits.
+					if (
+						props.phone &&
+						event.target instanceof Element &&
+						event.target.closest("button:is(.writing-model, .writing-add, .writing-mic)")
+					)
+						keepTouchFocus(event);
+				}}
+			>
 				<PromptBox
-					class="writing-surface"
+					class={props.phoneReply ? "writing-surface grid2-phone-reply" : "writing-surface"}
 					hasMessage={hasMessage()}
 					compact={
 						!props.running &&
@@ -973,12 +1004,17 @@ export function Composer(props: {
 							<Menu
 								label="Add or attach"
 								title="Add to message"
-								width="md:w-64"
+								width={props.phone ? "md:w-64" : "grid2-attach-menu-width"}
 								placement="top-start"
+								control={(control) => {
+									addMenu = control;
+								}}
 								triggerClass={`writing-add ${PROMPT_ADD}`}
 								trigger={
 									props.desktopReply ? (
 										<ThreadGlyph name="reply-add" />
+									) : props.phoneReply ? (
+										<ThreadGlyph name="phone-plus" />
 									) : (
 										<PlusIcon class="size-4" />
 									)
@@ -993,7 +1029,13 @@ export function Composer(props: {
 							<div class="prompt-controls contents">{props.controls}</div>
 							<MicButton
 								target={() => (textarea ? voiceTarget : null)}
-								icon={props.desktopReply ? <ThreadGlyph name="reply-mic" /> : undefined}
+								icon={
+									props.desktopReply ? (
+										<ThreadGlyph name="reply-mic" />
+									) : props.phoneReply ? (
+										<ThreadGlyph name="phone-mic" />
+									) : undefined
+								}
 								class={`writing-mic ${MIC_BUTTON}`}
 							/>
 						</>

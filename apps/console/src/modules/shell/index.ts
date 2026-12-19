@@ -1,6 +1,6 @@
 export { DesktopWorkbench } from "./components/desktop-workbench";
 export { CommandPalette } from "./components/command-palette";
-export { PhoneDock } from "./components/phone-dock";
+export { hasPhoneDock, PhoneDock } from "./components/phone-dock";
 export { NavDrawer } from "./components/nav-drawer";
 export { OfflineBanner } from "./components/offline-banner";
 export { ShortcutsHelp } from "./components/shortcuts-help";
@@ -12,4 +12,4 @@ export { UpdateBanner } from "./components/update-banner";
 export { ShellProvider, ShellSlot, useShell } from "./context/shell-context";
 export { Grid2PrimaryRail } from "./components/grid2-primary-rail";
 export { Grid2Glyph } from "./components/grid2-glyph";
-export { ContextThreadRow } from "./components/project-tree";
+export { ContextThreadRow, ThreadActionsButton } from "./components/project-tree";

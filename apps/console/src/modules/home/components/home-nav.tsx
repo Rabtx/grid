@@ -24,7 +24,7 @@ export function HomeNav(props: {
 				fallback={
 					<ShellSlot name="panel">
 						<NavLink
-							href={workspaceHref("/home")}
+							href={workspaceHref("/home/today")}
 							current={props.current === "today"}
 							icon={
 								<Show when={props.waiting} fallback={<StatusDot status="offline" size="sm" />}>
@@ -69,7 +69,7 @@ export function HomeNav(props: {
 						<Segmented<"today" | "pulse">
 							label="Home"
 							value={props.current}
-							onChange={(page) => navigate(page === "pulse" ? "/home/pulse" : "/home")}
+							onChange={(page) => navigate(page === "pulse" ? "/home/pulse" : "/home/today")}
 							options={[
 								{ value: "today", label: "Today" },
 								{ value: "pulse", label: "Pulse" },

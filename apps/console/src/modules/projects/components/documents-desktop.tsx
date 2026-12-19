@@ -2,6 +2,7 @@ import { useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { Button, MenuList, NoteBlocks, NoteSearchField, notify, Popover } from "@/kit";
+import { initials } from "@/kit/avatar";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
 import { useAuth } from "@/modules/auth";
@@ -23,11 +24,14 @@ import "./documents-desktop.css";
 // Original glyphs exported by Figma. They are painted at their native geometry inside the control.
 const glyphs = {
 	paper: "983265efe4ee7c2c",
-	record: "832408619f63bcef",
+	record: "2ebbff0d8a8596f7",
+	"reader-record": "d0ed822230785ba6",
 	filter: "d5dc367b574cddf7",
 	settings: "a3a6c84c3d29a025",
 	plus: "64ed7932b12badd0",
+	"toolbar-plus": ["4871517a18b51da3", "3dd17d49ae3f38f7"],
 	lock: "e4a0d6937c4d869b",
+	"row-lock": ["53873a6930b38f8d", "712dda9696bd46bc"],
 	share: "7cea449d2c84539b",
 	more: "8e6fdcd8219f2429",
 	pin: "7c28a3eb2ca8cc77",
@@ -37,9 +41,13 @@ const glyphs = {
 	down: "4d1f49b052ff87bf",
 } as const;
 function Glyph(props: { name: keyof typeof glyphs }) {
+	const layers = () => {
+		const art = glyphs[props.name];
+		return typeof art === "string" ? [art] : art;
+	};
 	return (
 		<span aria-hidden="true" class="g2-doc-glyph" data-glyph={props.name}>
-			<img alt="" src={`/grid2-documents/${glyphs[props.name]}.svg`} />
+			<For each={layers()}>{(asset) => <img alt="" src={`/grid2-documents/${asset}.svg`} />}</For>
 		</span>
 	);
 }
@@ -156,10 +164,14 @@ export function DesktopDocuments(props: Props): JSX.Element {
 		props.notes.filter(
 			(n) => !query().trim() || n.body.toLowerCase().includes(query().trim().toLowerCase()),
 		);
-	const ordered = () =>
-		isRecent()
-			? [...filtered()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-			: [...filtered()].sort((a, b) => title(a).localeCompare(title(b)));
+	const ordered = () => {
+		const recent = isRecent();
+		return filtered().sort(
+			(a, b) =>
+				(recent ? 0 : Number(b.pinned) - Number(a.pinned)) ||
+				b.updatedAt.localeCompare(a.updatedAt),
+		);
+	};
 	const featured = () => props.notes.find((n) => n.pinned);
 	const home = () => workspaceHref(`/notes/${encodeURIComponent(props.slug)}`);
 	const revisionSummary = (n: Note) => {
@@ -260,11 +272,11 @@ export function DesktopDocuments(props: Props): JSX.Element {
 			`/files/${encodeURIComponent(props.slug)}?file=${encodeURIComponent(path.replace(/^\.?\//, ""))}${line ? `#L${line}` : ""}`,
 		);
 	const currentCopy = () => {
-		const n = note(),
-			v = selectedVersion();
-		return n && v
-			? documentRequirementHref(props.slug, { sourceId: n.id, revision: v })
-			: props.href(props.selected);
+		const revision = selectedVersion();
+		// A cold deep link knows its target before the live note has loaded.
+		return revision === null
+			? props.href(props.selected)
+			: documentRequirementHref(props.slug, { sourceId: props.selected, revision });
 	};
 	const meta = (rev: RequirementDocumentRevision) => {
 		const status = requirementLabel(rev);
@@ -304,7 +316,7 @@ export function DesktopDocuments(props: Props): JSX.Element {
 					<h1>{detailTitle()}</h1>
 					<p class="g2-doc-meta">
 						<span class="g2-doc-author" aria-hidden="true">
-							{(n.author?.name ?? props.projectName).slice(0, 1)}
+							{initials(n.author?.name ?? props.projectName)}
 						</span>
 						{props.projectName}
 						<span>·</span>
@@ -454,7 +466,7 @@ export function DesktopDocuments(props: Props): JSX.Element {
 						<ShellSlot name="actions">
 							<Show when={props.writable}>
 								<a class="g2-doc-new" href={props.href("new")}>
-									<Glyph name="plus" />
+									<Glyph name="toolbar-plus" />
 									New document
 								</a>
 							</Show>
@@ -587,11 +599,11 @@ export function DesktopDocuments(props: Props): JSX.Element {
 													<td>
 														<a href={props.href(n.id)}>
 															<Glyph name="record" />
-															{title(n)}
+															<span class="g2-doc-row-title">{title(n)}</span>
 														</a>
 													</td>
 													<td>
-														<Glyph name="lock" />
+														<Glyph name="row-lock" />
 														Workspace members
 													</td>
 													<td>{revisionSummary(n)}</td>
@@ -612,8 +624,10 @@ export function DesktopDocuments(props: Props): JSX.Element {
 			>
 				<ShellSlot name="crumb">
 					<span class="g2-doc-crumb">
-						<Glyph name="record" />
-						{detailTitle()}
+						<Glyph name="reader-record" />
+						<span class="g2-doc-crumb-title" title={detailTitle()}>
+							{detailTitle()}
+						</span>
 						<Show when={note()}>
 							{(n) => (
 								<>

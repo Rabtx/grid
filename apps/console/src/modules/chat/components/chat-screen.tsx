@@ -1,4 +1,4 @@
-import { useMatch, useNavigate } from "@solidjs/router";
+import { useMatch, useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import {
 	createEffect,
@@ -75,6 +75,7 @@ import { threadsStore } from "../stores/threads";
 import type { ChatProvider, ChatSession, Role, RoleDraft } from "../types/chat.types";
 
 import { DeskRecentThreads, DeskThreadHeading } from "./desk-thread";
+import { PhoneThreadList } from "./phone-thread-list";
 import { ProjectThreadContext } from "./project-thread-context";
 import { NoMachine } from "./no-machine";
 
@@ -166,6 +167,8 @@ export function ChatScreen(): JSX.Element {
 	const navigate = useNavigate();
 	const inChat = useMatch(() => "/chat/:project/:id");
 	const inProject = useMatch(() => "/chat/:project");
+	const [search] = useSearchParams<{ view?: string; focus?: string }>();
+	const phoneThreads = () => !shell.desktop() && !routeId() && search.view === "threads";
 	const routeId = createMemo(() => inChat()?.params.id ?? null);
 	// `new` is the new-chat composer; any other id is a conversation.
 	const activeId = createMemo(() => (routeId() === "new" ? null : routeId()));
@@ -179,7 +182,13 @@ export function ChatScreen(): JSX.Element {
 	createEffect(
 		() => [project(), inChat() ?? inProject()] as const,
 		([slug, matched]) => {
-			if (slug && !matched) navigate(workspace.projectHref(slug), { replace: true });
+			if (slug && !matched) {
+				const href =
+					search.view === "threads"
+						? "/chat/" + encodeURIComponent(slug) + "?view=threads"
+						: workspace.projectHref(slug);
+				navigate(href, { replace: true });
+			}
 		},
 	);
 	const projectName = () =>
@@ -466,30 +475,37 @@ export function ChatScreen(): JSX.Element {
 				when={activeId()}
 				keyed
 				fallback={
-					<Show when={canCompose()} fallback={<NoMachine />}>
-						<NewChat
-							providersLoaded={providersStore.loaded(scope())}
-							providerError={providersStore.error(scope())}
-							onRetryProviders={() => {
-								const token = auth.token();
-								if (token) void providersStore.reload(token, scope());
-							}}
-							project={project()}
-							projectName={projectName()}
-							providers={providers()}
-							folder={folder()}
-							onChooseFolder={() => workspace.chooseFolderFor(project())}
-							onCreated={(session) => {
-								threadsStore.upsert(session);
-								navigate(chatUrl(session.id));
-							}}
-						/>
+					<Show
+						when={!phoneThreads()}
+						fallback={<PhoneThreadList project={project()} projectName={projectName()} />}
+					>
+						<Show when={canCompose()} fallback={<NoMachine />}>
+							<NewChat
+								requestedFocus={search.focus}
+								providersLoaded={providersStore.loaded(scope())}
+								providerError={providersStore.error(scope())}
+								onRetryProviders={() => {
+									const token = auth.token();
+									if (token) void providersStore.reload(token, scope());
+								}}
+								project={project()}
+								projectName={projectName()}
+								providers={providers()}
+								folder={folder()}
+								onChooseFolder={() => workspace.chooseFolderFor(project())}
+								onCreated={(session) => {
+									threadsStore.upsert(session);
+									navigate(chatUrl(session.id));
+								}}
+							/>
+						</Show>
 					</Show>
 				}
 			>
 				{(id) => (
 					<Conversation
 						id={id}
+						projectHint={project()}
 						scope={scope()}
 						providers={providers()}
 						onSession={threadsStore.upsert}
@@ -510,6 +526,7 @@ const SUGGESTIONS = [
 
 /** "What should we work on?" — pick an agent, type, and the chat starts with that message. */
 function NewChat(props: {
+	requestedFocus?: string;
 	project: string | null;
 	projectName: string;
 	providers: ChatProvider[];
@@ -1068,6 +1085,7 @@ function NewChat(props: {
 						</Show>
 						<Composer
 							phone={!shell.desktop()}
+							initialFocus={props.requestedFocus}
 							roomy
 							draftKey={props.project ? `new:${props.project}` : undefined}
 							project={props.project}

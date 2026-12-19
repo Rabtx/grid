@@ -168,7 +168,7 @@ describe("BoardScreen", () => {
 				if (url.endsWith("/auth/refresh")) {
 					return json({
 						accessToken: "token",
-						accessTokenExpiresAt: "2026-09-23T01:00:00.000Z",
+						accessTokenExpiresAt: new Date(Date.now() + 900_000).toISOString(),
 						user: { id: "u1", email: "person@example.com", username: "person" },
 					});
 				}
@@ -214,7 +214,7 @@ describe("BoardScreen", () => {
 					),
 				},
 			],
-			history: memoryHistory("/board/alpha"),
+			history: memoryHistory("/board/alpha?view=status"),
 		});
 
 		container = document.createElement("div");
@@ -258,7 +258,7 @@ describe("BoardScreen", () => {
 		expect(laneTaskKeys(container, "backlog")).toEqual(["TASK-1"]);
 		expect(laneTaskKeys(container, "ready")).toEqual(["TASK-2"]);
 		// Its column names its status: the card does not say it again.
-		const backlog = container.querySelector('a[href="/board/alpha/tasks/1"]');
+		const backlog = container.querySelector('a[href="/board/alpha/tasks/1?view=status"]');
 		expect(backlog?.textContent).not.toContain("Backlog");
 	});
 
@@ -320,7 +320,7 @@ describe("BoardScreen", () => {
 			link.textContent?.replace(/\s+/g, " ").trim(),
 		);
 		expect(views.slice(0, 3)).toEqual(["All tasks2", "Given to agents1", "Assigned to me0"]);
-		expect(panel?.querySelector('a[href="/board/alpha?owner=agents"]')).not.toBeNull();
+		expect(panel?.querySelector('a[href="/board/alpha?view=status&owner=agents"]')).not.toBeNull();
 	});
 
 	it("groups tasks into one lane per owner", async () => {
@@ -425,7 +425,7 @@ describe("BoardScreen", () => {
 	it("offers the workflow's other shown statuses from a menu outside the card's link", async () => {
 		await settle();
 
-		const card = container.querySelector('a[href="/board/alpha/tasks/1"]');
+		const card = container.querySelector('a[href="/board/alpha/tasks/1?view=status"]');
 		const trigger = container.querySelector<HTMLButtonElement>(
 			'button[aria-label="Actions for TASK-1"]',
 		);
@@ -485,17 +485,19 @@ describe("BoardScreen", () => {
 		trigger?.click();
 		await settle();
 
-		const input = container.querySelector<HTMLInputElement>('input[aria-label="Task title"]');
+		const input = container.querySelector<HTMLInputElement>('input[aria-label="Issue title"]');
 		expect(input).not.toBeNull();
 		if (!input) return;
+		const options = container.querySelector<HTMLButtonElement>(
+			'button[aria-label="More issue options"]',
+		);
+		options?.click();
+		await settle();
 		const another = Array.from(
-			container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
-		).find((box) => box.closest("label")?.textContent?.includes("Add another"));
+			container.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'),
+		).find((button) => button.textContent?.includes("Add another"));
 		expect(another).toBeDefined();
-		if (another) {
-			another.checked = true;
-			another.dispatchEvent(new Event("change", { bubbles: true }));
-		}
+		another?.click();
 		input.value = "Write the docs";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		await settle();
@@ -506,14 +508,15 @@ describe("BoardScreen", () => {
 		await settle();
 
 		expect(container.textContent).toContain("Added TASK-3");
-		const sheet = container.querySelector<HTMLDialogElement>('dialog[aria-label^="New task"]');
+		const sheet = container.querySelector<HTMLDialogElement>('dialog[aria-label^="New issue"]');
 		expect(sheet?.open).toBe(true);
 		expect(input.value).toBe("");
 
-		if (another) {
-			another.checked = false;
-			another.dispatchEvent(new Event("change", { bubbles: true }));
-		}
+		options?.click();
+		await settle();
+		Array.from(container.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'))
+			.find((button) => button.textContent?.includes("Add another"))
+			?.click();
 		input.value = "One more";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		await settle();

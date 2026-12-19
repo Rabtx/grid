@@ -7,15 +7,16 @@ import { fetchProjectAttemptFacts, type LegacyRun } from "@/lib/project-attempt-
 import { RunnerError } from "@/lib/runner-client";
 
 type ReadResult = { key: string; attempt: LegacyRun | null; failed?: boolean };
-
-/** Only a runner record tied to this exact authorized session can link an issue or show a checkpoint. */
-export function ThreadAttempt(props: {
+type ThreadAttemptSource = {
 	token: string | null;
 	scope: string;
 	workspaceId: string | null;
-	project: string;
+	project: string | null;
 	sessionId: string;
-}): JSX.Element {
+};
+
+/** One scoped read serves the issue breadcrumb and the linked evidence on both screen sizes. */
+export function useThreadAttempt(props: ThreadAttemptSource) {
 	const [read, setRead] = createSignal<ReadResult | null>(null);
 	const [retry, setRetry] = createSignal(0);
 	const bindingKey = createMemo(() =>
@@ -25,13 +26,12 @@ export function ThreadAttempt(props: {
 		const value = read();
 		return value?.key === bindingKey() ? value : null;
 	};
-	const projectPath = () => encodeURIComponent(props.project);
 	createEffect(
 		() => [bindingKey(), props.token, retry()] as const,
 		([key, token]) => {
 			setRead(null);
 			const { workspaceId, project, scope, sessionId } = props;
-			if (!workspaceId || !token) return;
+			if (!workspaceId || !token || !project) return;
 			let currentRead = true;
 			const allowed = () =>
 				currentRead && untrack(bindingKey) === key && untrack(() => props.token) === token;
@@ -66,22 +66,30 @@ export function ThreadAttempt(props: {
 			};
 		},
 	);
+	return {
+		attempt: () => current()?.attempt ?? null,
+		failed: () => Boolean(current()?.failed),
+		retry: () => setRetry((value) => value + 1),
+	};
+}
+
+/** Only a runner record tied to this exact authorized session can link an issue or show a checkpoint. */
+export function ThreadAttempt(props: {
+	project: string;
+	evidence: ReturnType<typeof useThreadAttempt>;
+}): JSX.Element {
+	const projectPath = () => encodeURIComponent(props.project);
 	return (
 		<>
-			<Show when={current()?.failed}>
+			<Show when={props.evidence.failed()}>
 				<div class="grid2-thread-attempt-notice">
 					<output>Could not load the linked attempt.</output>
-					<Button
-						type="button"
-						size="sm"
-						variant="ghost"
-						onClick={() => setRetry((value) => value + 1)}
-					>
+					<Button type="button" size="sm" variant="ghost" onClick={props.evidence.retry}>
 						Retry
 					</Button>
 				</div>
 			</Show>
-			<Show when={current()?.attempt} keyed>
+			<Show when={props.evidence.attempt()} keyed>
 				{(item) => (
 					<section class="grid2-thread-attempt" aria-label="Linked issue attempt">
 						<header>
@@ -107,21 +115,28 @@ export function ThreadAttempt(props: {
 							}
 							keyed
 						>
-							{(checkpoint) => (
-								<div class="grid2-thread-attempt-meta">
-									<span>
-										Recorded revision{" "}
-										<code title={checkpoint.head}>{checkpoint.head.slice(0, 12)}</code>
-									</span>
-									<ButtonLink
-										href={workspaceHref("/pulls/" + projectPath() + "/" + checkpoint.pull)}
-										size="sm"
-										variant="secondary"
-									>
-										Open PR #{checkpoint.pull}
-									</ButtonLink>
-								</div>
-							)}
+							{(checkpoint) => {
+								const href = () => workspaceHref("/pulls/" + projectPath() + "/" + checkpoint.pull);
+								return (
+									<>
+										<div class="grid2-thread-attempt-meta hidden lg:flex">
+											<span>
+												Recorded revision{" "}
+												<code title={checkpoint.head}>{checkpoint.head.slice(0, 12)}</code>
+											</span>
+											<ButtonLink href={href()} size="sm" variant="secondary">
+												Open PR #{checkpoint.pull}
+											</ButtonLink>
+										</div>
+										<a href={href()} class="grid2-thread-attempt-review focus-ring lg:hidden">
+											<span>Review evidence</span>
+											<small>
+												PR #{checkpoint.pull} · {item.taskTitle}
+											</small>
+										</a>
+									</>
+								);
+							}}
 						</Show>
 						<p>This record does not show acceptance, integration, or release.</p>
 					</section>

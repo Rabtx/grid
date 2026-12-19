@@ -1,0 +1,127 @@
+/* Desktop Projects 90:4695. Phone uses the same live directory in its approved list. */
+@media (width >= 64rem) {
+	[data-desk-work]:has([data-desktop-projects]) > [data-desk-header] .desk-location-row > button:is([aria-label="Show panel"],[aria-label="Hide panel"]) {
+		display: none;
+	}
+	[data-desktop-projects] .grid-figma-inline-button {
+		min-block-size: 1.75rem;
+		padding-inline: .5rem;
+		border-radius: 999px;
+		background: var(--grid2-chip, var(--kit-fill));
+	}
+
+	.grid-figma-projects[data-desktop-projects] {
+		display: flex;
+		flex: 1;
+		flex-direction: column;
+		max-inline-size: none;
+		min-inline-size: 0;
+		min-block-size: 0;
+		padding: 0;
+		overflow: hidden;
+	}
+	.desktop-project-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: .5rem;
+		min-block-size: 2.75rem;
+		padding: .375rem .5rem;
+	}
+	.desktop-project-view, .desktop-project-actions, .desktop-project-new {
+		display: flex;
+		align-items: center;
+		gap: .4375rem;
+	}
+	.desktop-project-selected, .desktop-project-actions .grid2-icon {
+		border-radius: 999px;
+		background: var(--grid2-chip, var(--kit-fill));
+	}
+	.desktop-project-selected {
+		min-block-size: 1.75rem;
+		padding-inline: .6875rem;
+		font-size: .75rem;
+		font-weight: 600;
+		color: var(--grid2-ink, var(--kit-fg));
+		background: var(--grid2-chip-active, var(--kit-fill-strong));
+	}
+	.desktop-project-new {
+		padding-inline: .5rem;
+		min-block-size: 1.75rem;
+		border-radius: .4375rem;
+		font-size: .75rem;
+		color: var(--grid2-muted, var(--kit-fg-muted));
+	}
+	.desktop-project-new:hover, .desktop-project-actions .grid2-icon:hover {
+		background: var(--grid2-selected, var(--kit-fill-strong));
+		color: var(--grid2-ink, var(--kit-fg));
+	}
+	.desktop-project-glyph { display: inline-grid; flex: none; place-items: center; }
+	.desktop-project-glyph img { display: block; max-inline-size: none; }
+	:root.light .desktop-project-glyph:not([data-signal]) img { filter: invert(.85); }
+	@media (prefers-color-scheme: light) {
+		:root:not(.dark) .desktop-project-glyph:not([data-signal]) img { filter: invert(.85); }
+	}
+	.desktop-project-table-scroll {
+		flex: 1;
+		min-block-size: 0;
+		overflow: auto;
+		padding-inline: clamp(1rem, 3.2vw, 2.75rem);
+	}
+	.desktop-project-table {
+		inline-size: 100%;
+		min-inline-size: 33rem;
+		table-layout: fixed;
+		border-collapse: collapse;
+		text-align: start;
+		font-size: .8125rem;
+	}
+	.desktop-project-table th, .desktop-project-table td {
+		padding-inline-end: .5rem;
+		overflow-wrap: anywhere;
+	}
+	.desktop-project-table thead {
+		color: var(--grid2-muted, var(--kit-fg-muted));
+		font-size: .75rem;
+	}
+	.desktop-project-table thead th {
+		block-size: 2rem;
+		font-weight: 450;
+		text-align: start;
+	}
+	.desktop-project-table tbody tr { block-size: 2.5rem; }
+	.desktop-project-table tbody tr:hover { background: var(--grid2-chip, var(--kit-fill)); }
+	.desktop-project-name-column { width: auto; }
+	.desktop-project-health-column { width: 14%; }
+	.desktop-project-priority-column { width: 7.6%; }
+	.desktop-project-lead-column { width: 5.7%; }
+	.desktop-project-target-column { width: 9%; }
+	.desktop-project-count-column { width: 6.5%; }
+	.desktop-project-status-column { width: 9.5%; }
+	.desktop-project-name {
+		display: flex;
+		align-items: center;
+		gap: .625rem;
+		min-block-size: 2rem;
+		text-align: start;
+		font-weight: 540;
+	}
+	.desktop-project-custom-icon { inline-size: 1.125rem; block-size: 1.125rem; }
+	.desktop-project-missing { color: var(--grid2-faint, var(--kit-fg-subtle)); }
+	.desktop-project-count a { display: inline-flex; min-inline-size: 1.5rem; padding-inline: .25rem; }
+	.desktop-project-status { display: inline-flex; align-items: center; gap: .5rem; font-size: .75rem; }
+	.desktop-project-search {
+		display: flex;
+		align-items: center;
+		gap: .5rem;
+		inline-size: min(100% - 1rem, 22rem);
+		min-block-size: 2rem;
+		margin: .25rem .5rem .5rem;
+		padding-inline: .5rem;
+		border: 1px solid var(--grid2-stroke, var(--kit-line));
+		border-radius: .4375rem;
+		font-size: .8125rem;
+	}
+	.desktop-project-search input { flex: 1; min-inline-size: 0; outline: 0; }
+	.desktop-project-search:focus-within { outline: 2px solid var(--signal-accent); }
+}

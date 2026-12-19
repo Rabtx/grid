@@ -1,0 +1,17 @@
+@media (min-width: 64rem) {
+	.grid2-project-title-menu[popover] { width: 16.375rem; }
+	.grid2-project-title-actions { display: inline-flex; align-items: center; flex: none; }
+	.grid2-project-title-trigger {
+		inline-size: 28px;
+		block-size: 28px;
+		border-radius: 7px;
+	}
+	.grid2-project-title-trigger[aria-expanded="true"] {
+		background: var(--grid2-selected, var(--kit-fill-strong));
+	}
+	.grid2-project-title-glyph { display: block; max-inline-size: none; flex: none; }
+	:root.light .grid2-project-title-glyph { filter: invert(.65); }
+	@media (prefers-color-scheme: light) {
+		:root:not(.dark) .grid2-project-title-glyph { filter: invert(.65); }
+	}
+}
