@@ -1,3 +1,4 @@
+import { checkObservation, checkPolicy } from "@/lib/project-attempt-facts";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createSignal, Show } from "solid-js";
 
@@ -254,7 +255,9 @@ export function IssueReader(props: {
 													: "No checkpoint recorded"}
 											</dd>
 											<dt>Checks</dt>
-											<dd>Not recorded</dd>
+											<dd>{checkObservation(run())}</dd>
+											<dt>Policy</dt>
+											<dd>{checkPolicy(evidence.required())}</dd>
 											<dt>Decision</dt>
 											<dd>
 												{run().submittedForReview

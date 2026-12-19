@@ -20,3 +20,23 @@
 	.grid-terminal-screen .group\/tab > button { min-width:44px; }
 }
 @media (width >= 64rem) { .terminal-key-scroll { display:contents; } }
+
+@media (width < 64rem) {
+	.terminal-index .terminal-group h2 { color: var(--grid-figma-muted); font-size: .875rem; font-weight: 500; }
+	.terminal-index .terminal-session { border: 0; padding-inline: 0; }
+	.terminal-index .terminal-session-output {
+		border-radius: var(--radius-kit-lg);
+		background: var(--grid-figma-material);
+		padding: .75rem .875rem;
+	}
+}
+@media (width >= 64rem) {
+	.desk-local-list .terminal-panel-session {
+		padding: .5rem .625rem;
+		border-radius: .5rem;
+		min-block-size: 3.25rem;
+	}
+	.desk-local-list .terminal-panel-session[aria-current=page] { background: var(--grid2-selected); }
+	.desk-local-list .terminal-panel-session > span:nth-child(2) { gap: .125rem; }
+	.desk-local-list .terminal-panel-session .text-caption { font-size: .75rem; }
+}

@@ -278,6 +278,14 @@ test.describe("Desktop team directory", () => {
 		const teammate = page
 			.getByRole("region", { name: "Teammates" })
 			.getByRole("link", { name: /Robin/ });
+		const views = page.getByRole("group", { name: "Directory views" });
+		await views.getByRole("button", { name: "People" }).click();
+		await expect(person).toBeVisible();
+		await expect(teammate).toHaveCount(0);
+		await views.getByRole("button", { name: "Agents" }).click();
+		await expect(teammate).toBeVisible();
+		await expect(person).toHaveCount(0);
+		await views.getByRole("button", { name: "Everyone" }).click();
 		await filter.fill("quality");
 		await expect(teammate).toBeVisible();
 		await expect(person).toHaveCount(0);

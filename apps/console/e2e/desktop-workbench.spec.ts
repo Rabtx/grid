@@ -677,6 +677,10 @@ test("desktop Home groups work by project without changing the task it opens; vi
 	await page.goto("/studio/home");
 	const nav = page.getByRole("navigation", { name: "Home views" });
 	await expect(nav.getByRole("link", { name: "Today" })).toHaveAttribute("aria-current", "page");
+	await nav.getByRole("link", { name: "Recent" }).click();
+	await expect(page.getByRole("heading", { name: "Recent activity" })).toBeVisible();
+	await expect(page.getByRole("button", { name: "Project Demo" })).toBeVisible();
+	await nav.getByRole("link", { name: "Today" }).click();
 	const queue = page.locator("details.desk-project-work");
 	await expect(queue).toContainText("Demo");
 	const open = queue.getByRole("button", { name: "Open Restore field focus" });

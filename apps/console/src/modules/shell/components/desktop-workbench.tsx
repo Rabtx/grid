@@ -570,6 +570,20 @@ export function DesktopWorkbench(props: {
 			</Show>
 			<Show when={(threadRail() || !contextual()) && !showingProjects()}>
 				<button type="button" class="grid2-release focus-ring" onClick={() => tourStore.show()}>
+					<svg
+						aria-hidden="true"
+						class="grid2-release-art"
+						viewBox="0 0 176 62"
+						fill="none"
+						stroke="currentColor"
+						stroke-width=".85"
+					>
+						<circle cx="30" cy="31" r="29" />
+						<circle cx="89" cy="31" r="29" />
+						<path d="M61 24l35 35M63 19l39 38M66 15l40 40M70 11l39 40M74 7l39 40M78 4l38 38M84 3l33 33M61 31l28 28M61 38l20 20" />
+						<ellipse cx="133" cy="31" rx="14" ry="29" />
+						<ellipse cx="161" cy="31" rx="14" ry="29" />
+					</svg>
 					<span>What’s new in Grid</span>
 					<small>Plan work and build together</small>
 				</button>

@@ -1,6 +1,11 @@
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
-import type { LegacyRun, ProjectHistory } from "@/lib/project-attempt-facts";
+import {
+	checkObservation,
+	checkPolicy,
+	type LegacyRun,
+	type ProjectHistory,
+} from "@/lib/project-attempt-facts";
 import { workspaceHref } from "@/lib/active-workspace";
 import {
 	asset,
@@ -225,7 +230,15 @@ export function PulsePanel(props: PanelProps) {
 			</div>
 			<div class="bp-pulse-grid">
 				<section class="bp-card bp-facts">
-					<small>Candidate under review</small>
+					<small>
+						{props.sample
+							? props.older
+								? "Earlier attempt"
+								: "Candidate under review"
+							: props.run?.submittedForReview
+								? "Submitted for review"
+								: "Recorded attempt"}
+					</small>
 					<h2>
 						{props.sample
 							? "Attempt " + (props.older ? "01" : "02")
@@ -286,6 +299,14 @@ export function PulsePanel(props: PanelProps) {
 				</section>
 				<section class="bp-card bp-facts bp-pulse-middle">
 					<h3>Evidence package</h3>
+					<Show when={!props.sample && props.run}>
+						{(run) => (
+							<>
+								<p>{checkObservation(run())}</p>
+								<p>{checkPolicy(props.model?.currentRequiredChecks)}</p>
+							</>
+						)}
+					</Show>
 					<p>
 						{props.sample && !props.older
 							? "Two artifacts tied to the same candidate."

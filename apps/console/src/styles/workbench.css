@@ -1,0 +1,242 @@
+/* The same view switch lives in the workbench, inspector and portalled dialogs.
+   Keep a full hit area even when the visible phone chip is only 34px tall. */
+:root {
+	--view-radius: 999px;
+	--view-rest: light-dark(#fff, #1c1c1c);
+	--view-selected: light-dark(#ebebeb, #292929);
+	--view-edge: light-dark(var(--kit-line-strong), transparent);
+}
+:root:is([data-corners="square"], [data-corners="soft"]) {
+	--view-radius: var(--kit-radius-pill);
+}
+.grid-view-tabs > button, .desk-home-tabs > a {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	position: relative;
+	isolation: isolate;
+	min-block-size: 2.75rem;
+	padding-inline: .75rem;
+	border-radius: var(--view-radius);
+	color: var(--kit-fg-muted);
+	font-size: .875rem;
+	white-space: nowrap;
+}
+.grid-view-tabs > button::before, .desk-home-tabs > a::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 5px 0;
+	border-radius: inherit;
+}
+:is(.grid-view-tabs > button, .desk-home-tabs > a):is(:hover,[aria-selected=true],[aria-pressed=true],[aria-current=page]) {
+	color: var(--kit-fg);
+	font-weight: 500;
+}
+:is(.grid-view-tabs > button, .desk-home-tabs > a):is(:hover,[aria-selected=true],[aria-pressed=true],[aria-current=page])::before {
+	background: var(--view-selected);
+	border: 1px solid var(--view-edge);
+}
+.team-directory-controls {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: .5rem;
+}
+.team-directory-controls .team-directory-filter {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	width: 100%;
+	gap: .5rem;
+	font-size: .8125rem;
+}
+.team-directory-controls .team-directory-filter > :first-child { flex: 1; min-width: 0; }
+@media (width < 64rem) {
+	:root { --phone-gutter: 1.25rem; }
+	.team-directory-controls input { min-block-size: 44px; font-size: 1rem; }
+	.backdrop-app :is(.settings-detail,.phone-workday,.team-directory,.project-pulls,.inbox-document) {
+		--kit-fg: var(--grid-figma-ink);
+		--kit-fg-muted: var(--grid-figma-muted);
+		--kit-surface: var(--grid-figma-canvas);
+		--kit-surface-raised: var(--grid-figma-material);
+	}
+	.backdrop-app :is(.team-directory,.project-pulls,.settings-detail) h1 {
+		font-size: 1.5rem;
+		line-height: 1.25;
+		font-weight: 600;
+		letter-spacing: -.018em;
+	}
+	.backdrop-app :is(.team-directory .team-section-heading,.settings-detail .settings-group,.project-pulls) :is(h2,h3) {
+		font-size: .875rem;
+		color: var(--grid-figma-muted);
+		font-weight: 500;
+	}
+}
+@media (width >= 64rem) {
+	:root:not([data-corners]) , :root[data-corners=round] {
+		--kit-radius-pill: 999px;
+		--kit-radius-tile: .5rem;
+	}
+	[data-desktop-workbench] .desk-home-tabs { gap: .25rem; align-items: center; padding: 0; }
+	.grid-view-tabs > button, [data-desktop-workbench] .desk-home-tabs > a {
+		min-block-size: var(--kit-h-control-sm);
+		font-size: .75rem;
+		line-height: 1rem;
+		padding: .25rem .6875rem;
+		border: 0;
+	}
+	.grid-view-tabs > button::before, [data-desktop-workbench] .desk-home-tabs > a::before {
+		inset: 0;
+		background-color: var(--view-rest);
+		border: 1px solid var(--view-edge);
+	}
+	[data-desktop-workbench] .desk-home-tabs > a:is(:hover,[aria-current=page])::before { background: var(--view-selected); }
+	[data-desktop-workbench] [data-grid-segments] { gap: .25rem; padding: 0; background: transparent; }
+	[data-desktop-workbench] [data-grid-segments] > button {
+		border: 1px solid var(--view-edge);
+		border-radius: var(--view-radius);
+		background: var(--view-rest);
+		color: var(--kit-fg-muted);
+		font-size: .75rem;
+		min-block-size: var(--kit-h-control-sm);
+		box-shadow: none;
+	}
+	[data-desktop-workbench] [data-grid-segments] > button:is(:hover,[aria-pressed=true]) {
+		background: var(--view-selected);
+		color: var(--kit-fg);
+	}
+	[data-desktop-workbench] .desk-today {
+		padding: .5rem .875rem 2rem .5rem;
+		gap: 1rem;
+	}
+	[data-desktop-workbench] .desk-today .phone-home-greeting {
+		padding: 1rem 2.125rem 1.75rem;
+		border: 0;
+		align-items: start;
+		flex-direction: column;
+	}
+	[data-desktop-workbench] .desk-today .phone-home-greeting h1 {
+		font-size: 1.5rem;
+		line-height: 1.3;
+		letter-spacing: -.035em;
+	}
+	[data-desktop-workbench] .desk-today .workbench-overview > .grid { grid-template-columns: minmax(0,1fr); gap: 1rem; }
+	[data-desktop-workbench] .desk-today .workbench-overview > .grid > div + div { padding: 0; border: 0; }
+	[data-desktop-workbench] .team-directory[data-view=everyone],
+	[data-desktop-workbench] .project-pulls.project-record {
+		max-inline-size: none;
+		padding: .5rem .875rem 2rem .5rem;
+		gap: .5rem;
+	}
+	[data-desktop-workbench] .team-directory-controls .team-directory-filter { width: min(48%,22rem); }
+	[data-desktop-workbench] :is(.team-directory[data-view=everyone] .team-page-heading,.project-pulls .delivery-pulls-title) {
+		padding: .5rem .625rem;
+		border: 0;
+		align-items: center;
+	}
+	[data-desktop-workbench] :is(.desk-today .surface-card > header,.team-directory .team-section-heading,.project-pulls h3,.phone-inbox-day > h3) {
+		display: flex;
+		align-items: center;
+		min-block-size: 2.25rem;
+		padding: .125rem 1rem .125rem 2.125rem;
+		border: 0;
+		border-radius: .5rem;
+		background: var(--grid2-band);
+		color: var(--grid2-ink);
+		font-size: .8125rem;
+		font-weight: 500;
+	}
+	[data-desktop-workbench] :is(.desk-today .surface-card > header,.team-directory .team-section-heading) h2 {
+		font-size: .8125rem;
+		font-weight: 500;
+	}
+	[data-desktop-workbench] .team-directory .team-group { border: 0; }
+	[data-desktop-workbench] :is(.team-group,.project-pull-list) > :is(.team-person,.team-directory-link,.delivery-pr-row) {
+		padding: .375rem 1rem .375rem 2.125rem;
+		min-height: 2.75rem;
+		border: 0;
+		border-radius: .5rem;
+	}
+	[data-desktop-workbench] .project-pulls .delivery-pr-row:hover { background: var(--kit-fill); }
+	[data-desktop-workbench] .project-pulls .delivery-pr-row .delivery-pr-title > :first-child { font-size: .8125rem; }
+	[data-desktop-workbench] .project-pulls .delivery-pr-row .delivery-pr-check {
+		border: 1px solid var(--kit-line-strong);
+		border-radius: var(--view-radius);
+		padding: .125rem .625rem;
+		font-size: .75rem;
+	}
+	[data-desktop-workbench] .settings-detail {
+		max-inline-size: 44rem;
+		margin-inline: auto;
+		padding: 3.5rem 2rem 3rem;
+		gap: 2rem;
+	}
+	[data-desktop-workbench] .settings-detail .settings-intro { padding: 0; border: 0; }
+	[data-desktop-workbench] .settings-detail .settings-intro h1 { font-size: 1.5rem; font-weight: 550; }
+	[data-desktop-workbench] .settings-detail .settings-rows {
+		border: 1px solid var(--grid2-stroke);
+		border-radius: .75rem;
+		background: var(--grid2-card);
+		padding-inline: 1rem;
+	}
+	[data-desktop-workbench] .settings-detail .settings-rows > :is(.settings-row,.phone-setting-link) {
+		min-block-size: 4.125rem;
+		padding-inline: 0;
+	}
+	dialog[data-grid-sheet=dialog]:has(> .grid-sheet-head) {
+		border: 1px solid var(--kit-line-strong);
+		border-radius: calc(1rem * var(--kit-radius-scale));
+		background: light-dark(var(--kit-surface), #1b1b1b);
+	}
+	dialog[data-grid-sheet=dialog] .grid-sheet-foot { gap: .5rem; padding: .75rem 1rem; }
+}
+
+.workbench-overview:not([hidden]) { display: contents; }
+.workbench-review {
+	display: grid;
+	justify-items: start;
+	gap: .5rem;
+	padding: 1rem 2.125rem 1.75rem;
+	overflow-wrap: anywhere;
+}
+.workbench-review > span {
+	display: flex;
+	gap: .5rem;
+	align-items: center;
+	font-size: .8125rem;
+}
+.workbench-review h1 {
+	font-size: 1.5rem;
+	line-height: 1.3;
+	font-weight: 600;
+	letter-spacing: -.035em;
+}
+.workbench-review p { max-inline-size: 55ch; font-size: .9375rem; line-height: 1.5; }
+.workbench-review small, .workbench-record time { font-size: .75rem; color: var(--kit-fg-muted); }
+.workbench-record {
+	display: flex;
+	align-items: center;
+	gap: .75rem;
+	width: 100%;
+	text-align: start;
+	min-block-size: 2.75rem;
+	padding: .375rem 1rem .375rem 2.125rem;
+	font-size: .8125rem;
+	border-radius: .5rem;
+}
+.workbench-record:hover { background: var(--kit-fill); }
+.workbench-record > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workbench-record > :nth-child(2) { flex: 1; }
+.workbench-record small {
+	max-width: 35%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: .75rem;
+	padding: .125rem .625rem;
+	color: var(--kit-fg-muted);
+	border: 1px solid var(--kit-line-strong);
+	border-radius: var(--view-radius);
+}

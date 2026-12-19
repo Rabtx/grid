@@ -11,6 +11,7 @@ import { ShellSlot, useShell } from "@/modules/shell";
  */
 export function HomeNav(props: {
 	current: "today" | "pulse";
+	recent?: boolean;
 	today?: string;
 	waiting?: boolean;
 	pulse?: string;
@@ -49,9 +50,16 @@ export function HomeNav(props: {
 						<a
 							href={workspaceHref("/home")}
 							class="focus-ring"
-							aria-current={props.current === "today" ? "page" : undefined}
+							aria-current={props.current === "today" && !props.recent ? "page" : undefined}
 						>
 							Today
+						</a>
+						<a
+							href={workspaceHref("/home?view=recent")}
+							class="focus-ring"
+							aria-current={props.recent ? "page" : undefined}
+						>
+							Recent
 						</a>
 						<a
 							href={workspaceHref("/home/pulse")}

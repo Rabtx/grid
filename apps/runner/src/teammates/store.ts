@@ -4,6 +4,8 @@ import { dirname } from "node:path";
 
 import { openPrivateDatabase } from "../private-database";
 
+import type { Verification } from "./verification";
+
 /**
  * What a teammate has learned: a lesson is one line the team wants it to keep ("Use Badge, not
  * rounded-pill"). An agent proposes one when it is corrected; it is kept once a person approves it,
@@ -169,6 +171,14 @@ export class TeammateStore {
 				verified_head TEXT,
 				pull_number INTEGER
 			);
+			CREATE TABLE IF NOT EXISTS teammate_check_events (
+				seq INTEGER PRIMARY KEY,
+				run_id TEXT NOT NULL REFERENCES teammate_runs(id) ON DELETE CASCADE,
+				status TEXT NOT NULL CHECK(status IN ('blocked','failed','passed')),
+				head TEXT, pull INTEGER,
+				observed_at TEXT NOT NULL
+			);
+			CREATE INDEX IF NOT EXISTS checks_by_run ON teammate_check_events(run_id,seq);
 			CREATE INDEX IF NOT EXISTS runs_by_workspace ON teammate_runs (workspace_id, created_at);
 			CREATE INDEX IF NOT EXISTS runs_by_task ON teammate_runs (workspace_id, project, task_number);
 		`);
@@ -336,6 +346,52 @@ export class TeammateStore {
 				)
 				.run(id).changes === 1
 		);
+	}
+
+	/** Keep each observation across repairs. Do not expose runner diagnostics to readers. */
+	recordCheck(id: string, proof: Verification): void {
+		const revision = proof.status === "blocked" ? null : proof;
+		this.db
+			.query(
+				"INSERT INTO teammate_check_events(run_id,status,head,pull,observed_at) VALUES (?,?,?,?,?)",
+			)
+			.run(
+				id,
+				proof.status,
+				revision?.head ?? null,
+				revision?.pull ?? null,
+				new Date().toISOString(),
+			);
+	}
+
+	latestChecks(workspace: string, project: string, ids: readonly string[]) {
+		type Row = {
+			id: string;
+			status: "passed" | "failed" | "blocked";
+			head: string | null;
+			pull: number | null;
+			observedAt: string;
+		};
+		const results = new Map<string, Omit<Row, "id">>();
+		const keys = [...new Set(ids)].slice(0, 101);
+		if (!keys.length) return results;
+		const rows = this.db
+			.query<Row, string[]>(`SELECT r.id, e.status, e.head, e.pull, e.observed_at AS observedAt
+			FROM teammate_runs r JOIN teammate_check_events e ON e.seq = (
+				SELECT MAX(seq) FROM teammate_check_events WHERE run_id = r.id
+			) WHERE r.workspace_id = ? AND r.project = ? AND r.id IN (${keys.map(() => "?").join(",")})`)
+			.all(workspace, project, ...keys);
+		for (const { id, ...fact } of rows) {
+			if (
+				fact.status === "blocked" ||
+				(fact.head &&
+					/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(fact.head) &&
+					Number.isSafeInteger(fact.pull) &&
+					(fact.pull ?? 0) > 0)
+			)
+				results.set(id, fact);
+		}
+		return results;
 	}
 
 	recordVerification(id: string, head: string, pull: number): void {

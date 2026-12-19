@@ -1,4 +1,4 @@
-import { useNavigate } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, Errored, For, Loading, Show } from "solid-js";
 
@@ -22,6 +22,7 @@ import {
 } from "@/modules/automations/services/automations.service";
 import { INBOX_KINDS, type InboxItem, inboxStore } from "@/modules/inbox";
 import { projectsService, statusName, useWorkspace, workflowOf } from "@/modules/projects";
+import { projectHomePath } from "@/modules/projects/lib/project-home";
 import { ShellSlot, useShell } from "@/modules/shell";
 
 import {
@@ -140,7 +141,14 @@ export function TodayScreen(): JSX.Element {
 		);
 	});
 
+	const [query] = useSearchParams<{ view?: string }>();
+	const recent = () => shell.desktop() && query.view === "recent";
 	const waiting = createMemo(() => needsYou(inboxStore.items()));
+	const review = createMemo(() =>
+		shell.desktop() && inboxStore.loaded() && !inboxStore.error()
+			? waiting().find((item) => item.kind === "pull_review")
+			: undefined,
+	);
 	const away = createMemo(() => recentlyDone(inboxStore.items(), clockNow()));
 	const needCount = () => (inboxStore.loaded() && !inboxStore.error() ? inboxStore.unread() : null);
 
@@ -186,271 +194,374 @@ export function TodayScreen(): JSX.Element {
 			<div class="desk-today phone-workday phone-today flex w-full flex-col gap-4 px-gutter pt-3 pb-8 md:pt-5 lg:gap-6 max-lg:[&_.surface-card]:phone-card max-lg:[&_section_header_button]:min-h-11">
 				<HomeNav
 					current="today"
+					recent={recent()}
 					today={needCount() === null ? undefined : summary(needCount(), 0)}
 					waiting={(needCount() ?? 0) > 0}
 				/>
-				<header class="phone-home-greeting flex min-w-0 flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4">
-					<div class="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
-						<Text as="h1" size="headline" tone="strong" weight="medium">
-							{auth.user() ? `${greeting(today())}, ${auth.user()?.username}` : greeting(today())}
-						</Text>
-						<Loading fallback={<Text size="body-lg">{dayLabel(today())}</Text>}>
-							<Errored fallback={() => <Text size="body-lg">{dayLabel(today())}</Text>}>
-								<Text size="body-lg">
-									{[dayLabel(today()), summary(needCount(), moving().entries.length)]
-										.filter(Boolean)
-										.join(" · ")}
-								</Text>
-							</Errored>
-						</Loading>
-					</div>
-					<Button
-						size="sm"
-						class="max-lg:min-h-11 max-lg:phone-pill max-lg:px-4"
-						onClick={() => shell.setPaletteOpen(true, "ask")}
+				<Show when={recent()}>
+					<SectionCard
+						title="Recent activity"
+						action={
+							<Button variant="ghost" size="sm" onClick={() => navigate("/inbox")}>
+								Inbox
+							</Button>
+						}
 					>
-						Ask Grid
-					</Button>
-				</header>
-
-				<MainAside
-					main={
-						<>
-							<SectionCard
-								title="Needs you"
-								count={needCount() ?? undefined}
-								action={
-									<Button size="sm" variant="ghost" onClick={() => navigate("/inbox")}>
-										Inbox
-									</Button>
-								}
-							>
-								<Show
-									when={inboxStore.loaded()}
-									fallback={<RowsSkeleton label="Loading updates…" />}
-								>
-									<Show when={inboxStore.error()}>
-										{(reason) => (
-											<div class="p-4">
-												<Alert
-													tone="danger"
-													title={reason()}
-													action={
-														<Button
-															size="sm"
-															onClick={() => {
-																const token = auth.token();
-																if (token) void inboxStore.load(token, true);
-															}}
-														>
-															Try again
-														</Button>
-													}
-												/>
-											</div>
-										)}
-									</Show>
-									<Show
-										when={waiting().length > 0}
-										fallback={
-											<Show when={!inboxStore.error()}>
-												<Quiet>
-													{needCount()
-														? "Open Inbox to see your unread items."
-														: "Nothing is waiting on you."}
-												</Quiet>
-											</Show>
+						<Show when={inboxStore.loaded()} fallback={<RowsSkeleton label="Loading activity…" />}>
+							<Show
+								when={!inboxStore.error()}
+								fallback={
+									<Alert
+										tone="danger"
+										title="Activity unavailable"
+										action={
+											<Button
+												size="sm"
+												onClick={() => {
+													const token = auth.token();
+													if (token) void inboxStore.load(token);
+												}}
+											>
+												Retry
+											</Button>
 										}
-									>
-										<For each={waiting()}>
-											{(item) => (
-												<CardRow
-													tone={INBOX_KINDS[item.kind].tone}
-													icon={INBOX_KINDS[item.kind].icon()}
-													title={item.title}
-													meta={`${item.project} · ${item.body}`}
-													onClick={() => openItem(item)}
-													action={
-														<Button
-															size="sm"
-															variant={item.kind === "pull_review" ? "primary" : "secondary"}
-															aria-label={`${ACTION[item.kind]}: ${item.title}`}
-															onClick={() => openItem(item)}
-														>
-															{ACTION[item.kind]}
-														</Button>
-													}
-												/>
-											)}
-										</For>
-									</Show>
-								</Show>
-							</SectionCard>
-
-							<SectionCard
-								title="Work in progress"
-								action={
-									<Button size="sm" variant="ghost" onClick={() => navigate("/board")}>
-										Board
-									</Button>
+									/>
 								}
 							>
-								<Loading fallback={<RowsSkeleton label="Loading active work…" />}>
-									<Errored
-										fallback={(error, reset) => (
-											<div class="p-4">
-												<Alert
-													tone="danger"
-													title={reasonOf(error(), "The boards did not answer")}
-													action={
-														<Button size="sm" onClick={reset}>
-															Try again
-														</Button>
-													}
-												/>
-											</div>
-										)}
+								<For
+									each={inboxStore
+										.items()
+										.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt))
+										.slice(0, 12)}
+									fallback={<Quiet>No recent activity.</Quiet>}
+								>
+									{(item) => (
+										<button
+											type="button"
+											class="workbench-record focus-ring"
+											onClick={() => openItem(item)}
+										>
+											{INBOX_KINDS[item.kind].icon()}
+											<span>{item.title}</span>
+											<small>{item.project}</small>
+											<time datetime={item.createdAt}>
+												{new Date(item.createdAt).toLocaleDateString(undefined, {
+													month: "short",
+													day: "numeric",
+												})}
+											</time>
+										</button>
+									)}
+								</For>
+							</Show>
+						</Show>
+					</SectionCard>
+					<SectionCard title="Projects" count={workspace.projects().length}>
+						<For each={workspace.projects()} fallback={<Quiet>No projects yet.</Quiet>}>
+							{(project) => (
+								<button
+									type="button"
+									class="workbench-record focus-ring"
+									onClick={() => navigate(projectHomePath(project.slug))}
+								>
+									<span>Project</span>
+									<span>{project.name}</span>
+								</button>
+							)}
+						</For>
+					</SectionCard>
+				</Show>
+				<div hidden={recent()} class="workbench-overview">
+					<Show when={review()}>
+						{(item) => (
+							<header class="workbench-review">
+								<span>{INBOX_KINDS.pull_review.icon()} Awaiting your review</span>
+								<h1>{item().title}</h1>
+								<small>{item().project}</small>
+								<p>{item().body}</p>
+								<div class="flex gap-2">
+									<Button size="sm" onClick={() => openItem(item())}>
+										Open code review
+									</Button>
+									<Button
+										variant="ghost"
+										size="sm"
+										onClick={() => shell.setPaletteOpen(true, "ask")}
 									>
+										Ask Grid
+									</Button>
+								</div>
+							</header>
+						)}
+					</Show>
+					<header
+						hidden={!!review()}
+						class="phone-home-greeting flex min-w-0 flex-wrap items-center justify-between gap-3 lg:items-end lg:gap-4"
+					>
+						<div class="flex min-w-0 flex-1 flex-col gap-1 [overflow-wrap:anywhere]">
+							<Text as="h1" size="headline" tone="strong" weight="medium">
+								{auth.user() ? `${greeting(today())}, ${auth.user()?.username}` : greeting(today())}
+							</Text>
+							<Loading fallback={<Text size="body-lg">{dayLabel(today())}</Text>}>
+								<Errored fallback={() => <Text size="body-lg">{dayLabel(today())}</Text>}>
+									<Text size="body-lg">
+										{[dayLabel(today()), summary(needCount(), moving().entries.length)]
+											.filter(Boolean)
+											.join(" · ")}
+									</Text>
+								</Errored>
+							</Loading>
+						</div>
+						<Button
+							size="sm"
+							class="max-lg:min-h-11 max-lg:phone-pill max-lg:px-4"
+							onClick={() => shell.setPaletteOpen(true, "ask")}
+						>
+							Ask Grid
+						</Button>
+					</header>
+
+					<MainAside
+						main={
+							<>
+								<SectionCard
+									title="Needs you"
+									count={needCount() ?? undefined}
+									action={
+										<Button size="sm" variant="ghost" onClick={() => navigate("/inbox")}>
+											Inbox
+										</Button>
+									}
+								>
+									<Show
+										when={inboxStore.loaded()}
+										fallback={<RowsSkeleton label="Loading updates…" />}
+									>
+										<Show when={inboxStore.error()}>
+											{(reason) => (
+												<div class="p-4">
+													<Alert
+														tone="danger"
+														title={reason()}
+														action={
+															<Button
+																size="sm"
+																onClick={() => {
+																	const token = auth.token();
+																	if (token) void inboxStore.load(token, true);
+																}}
+															>
+																Try again
+															</Button>
+														}
+													/>
+												</div>
+											)}
+										</Show>
 										<Show
-											when={moving().entries.length > 0}
+											when={waiting().some((item) => item.id !== review()?.id)}
 											fallback={
-												<Show when={moving().failed.length === 0}>
+												<Show when={!inboxStore.error()}>
 													<Quiet>
-														No work in flight. Tasks you or an agent start show up here.
+														{review()
+															? "No other requests."
+															: needCount()
+																? "Open Inbox to see your unread items."
+																: "Nothing is waiting on you."}
 													</Quiet>
 												</Show>
 											}
 										>
-											<Show
-												when={shell.desktop()}
-												fallback={
-													<For each={moving().entries.slice(0, LIMITS.moving)}>
-														{(entry) => taskRow(entry)}
-													</For>
-												}
-											>
-												<For each={workGroups(moving().entries.slice(0, LIMITS.moving))}>
-													{(group) => (
-														<details open class="desk-project-work">
-															<summary class="focus-ring">
-																<span>{group.name}</span>
-																<span class="desk-work-count">
-																	{group.entries.length}
-																	<span class="sr-only"> active tasks</span>
-																</span>
-															</summary>
-															<For each={group.entries}>{(entry) => taskRow(entry)}</For>
-														</details>
-													)}
-												</For>
-											</Show>
-										</Show>
-										<Show when={moving().failed.length > 0}>
-											<Quiet>
-												{moving().failed.length === 1
-													? `${moving().failed[0]?.name}'s board did not answer: ${moving().failed[0]?.reason}`
-													: `${moving().failed.length} projects' boards did not answer.`}
-												<button
-													class="focus-ring ms-2 underline"
-													onClick={() => retryBoards((n) => n + 1)}
-													type="button"
-												>
-													Retry boards
-												</button>
-											</Quiet>
-										</Show>
-									</Errored>
-								</Loading>
-							</SectionCard>
-						</>
-					}
-					aside={
-						<>
-							<SectionCard title="While you were away">
-								<Show
-									when={inboxStore.loaded()}
-									fallback={<RowsSkeleton label="Loading updates…" />}
-								>
-									<Show
-										when={away().length > 0}
-										fallback={
-											<Quiet>
-												{inboxStore.error()
-													? "Recent activity is unavailable until Inbox reconnects."
-													: "Nothing happened since yesterday."}
-											</Quiet>
-										}
-									>
-										<div class="flex flex-col py-1">
-											<For each={away()}>
+											<For each={waiting().filter((item) => item.id !== review()?.id)}>
 												{(item) => (
-													<DotLine
+													<CardRow
 														tone={INBOX_KINDS[item.kind].tone}
+														icon={INBOX_KINDS[item.kind].icon()}
+														title={item.title}
+														meta={`${item.project} · ${item.body}`}
 														onClick={() => openItem(item)}
-													>
-														{item.title}
-													</DotLine>
+														action={
+															<Button
+																size="sm"
+																variant={item.kind === "pull_review" ? "primary" : "secondary"}
+																aria-label={`${ACTION[item.kind]}: ${item.title}`}
+																onClick={() => openItem(item)}
+															>
+																{ACTION[item.kind]}
+															</Button>
+														}
+													/>
 												)}
 											</For>
-										</div>
+										</Show>
 									</Show>
-								</Show>
-							</SectionCard>
+								</SectionCard>
 
-							<SectionCard
-								title="Scheduled"
-								action={
-									<Button size="sm" variant="ghost" onClick={() => navigate("/automations")}>
-										Automations
-									</Button>
-								}
-							>
-								<Loading fallback={<RowsSkeleton label="Loading updates…" />}>
-									<Errored fallback={() => <Quiet>Automations did not load.</Quiet>}>
-										<Show
-											when={automations().failed === null}
-											fallback={
+								<SectionCard
+									title="Work in progress"
+									action={
+										<Button size="sm" variant="ghost" onClick={() => navigate("/board")}>
+											Board
+										</Button>
+									}
+								>
+									<Loading fallback={<RowsSkeleton label="Loading active work…" />}>
+										<Errored
+											fallback={(error, reset) => (
+												<div class="p-4">
+													<Alert
+														tone="danger"
+														title={reasonOf(error(), "The boards did not answer")}
+														action={
+															<Button size="sm" onClick={reset}>
+																Try again
+															</Button>
+														}
+													/>
+												</div>
+											)}
+										>
+											<Show
+												when={moving().entries.length > 0}
+												fallback={
+													<Show when={moving().failed.length === 0}>
+														<Quiet>
+															No work in flight. Tasks you or an agent start show up here.
+														</Quiet>
+													</Show>
+												}
+											>
+												<Show
+													when={shell.desktop()}
+													fallback={
+														<For each={moving().entries.slice(0, LIMITS.moving)}>
+															{(entry) => taskRow(entry)}
+														</For>
+													}
+												>
+													<For each={workGroups(moving().entries.slice(0, LIMITS.moving))}>
+														{(group) => (
+															<details open class="desk-project-work">
+																<summary class="focus-ring">
+																	<span>{group.name}</span>
+																	<span class="desk-work-count">
+																		{group.entries.length}
+																		<span class="sr-only"> active tasks</span>
+																	</span>
+																</summary>
+																<For each={group.entries}>{(entry) => taskRow(entry)}</For>
+															</details>
+														)}
+													</For>
+												</Show>
+											</Show>
+											<Show when={moving().failed.length > 0}>
 												<Quiet>
-													{`Automations did not answer: ${automations().failed}`}{" "}
+													{moving().failed.length === 1
+														? `${moving().failed[0]?.name}'s board did not answer: ${moving().failed[0]?.reason}`
+														: `${moving().failed.length} projects' boards did not answer.`}
 													<button
 														class="focus-ring ms-2 underline"
-														onClick={() => retrySchedule((n) => n + 1)}
+														onClick={() => retryBoards((n) => n + 1)}
 														type="button"
 													>
-														Retry schedule
+														Retry boards
 													</button>
+												</Quiet>
+											</Show>
+										</Errored>
+									</Loading>
+								</SectionCard>
+							</>
+						}
+						aside={
+							<>
+								<SectionCard title="While you were away">
+									<Show
+										when={inboxStore.loaded()}
+										fallback={<RowsSkeleton label="Loading updates…" />}
+									>
+										<Show
+											when={away().length > 0}
+											fallback={
+												<Quiet>
+													{inboxStore.error()
+														? "Recent activity is unavailable until Inbox reconnects."
+														: "Nothing happened since yesterday."}
 												</Quiet>
 											}
 										>
-											<Show
-												when={automations().items.length > 0}
-												fallback={
-													<Quiet>Nothing scheduled. Automations show their next run here.</Quiet>
-												}
-											>
-												<For each={automations().items}>
+											<div class="flex flex-col py-1">
+												<For each={away()}>
 													{(item) => (
-														<CardRow
-															lead={item.nextRunAt ? timeOf(item.nextRunAt) : undefined}
-															title={item.name}
-															meta={
-																workspace
-																	.projects()
-																	.find((project) => project.slug === item.project)?.name ??
-																item.project
-															}
-															onClick={() => navigate("/automations")}
-														/>
+														<DotLine
+															tone={INBOX_KINDS[item.kind].tone}
+															onClick={() => openItem(item)}
+														>
+															{item.title}
+														</DotLine>
 													)}
 												</For>
-											</Show>
+											</div>
 										</Show>
-									</Errored>
-								</Loading>
-							</SectionCard>
-						</>
-					}
-				/>
+									</Show>
+								</SectionCard>
+
+								<SectionCard
+									title="Scheduled"
+									action={
+										<Button size="sm" variant="ghost" onClick={() => navigate("/automations")}>
+											Automations
+										</Button>
+									}
+								>
+									<Loading fallback={<RowsSkeleton label="Loading updates…" />}>
+										<Errored fallback={() => <Quiet>Automations did not load.</Quiet>}>
+											<Show
+												when={automations().failed === null}
+												fallback={
+													<Quiet>
+														{`Automations did not answer: ${automations().failed}`}{" "}
+														<button
+															class="focus-ring ms-2 underline"
+															onClick={() => retrySchedule((n) => n + 1)}
+															type="button"
+														>
+															Retry schedule
+														</button>
+													</Quiet>
+												}
+											>
+												<Show
+													when={automations().items.length > 0}
+													fallback={
+														<Quiet>Nothing scheduled. Automations show their next run here.</Quiet>
+													}
+												>
+													<For each={automations().items}>
+														{(item) => (
+															<CardRow
+																lead={item.nextRunAt ? timeOf(item.nextRunAt) : undefined}
+																title={item.name}
+																meta={
+																	workspace
+																		.projects()
+																		.find((project) => project.slug === item.project)?.name ??
+																	item.project
+																}
+																onClick={() => navigate("/automations")}
+															/>
+														)}
+													</For>
+												</Show>
+											</Show>
+										</Errored>
+									</Loading>
+								</SectionCard>
+							</>
+						}
+					/>
+				</div>
 			</div>
 		</div>
 	);

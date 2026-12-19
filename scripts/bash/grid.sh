@@ -131,7 +131,7 @@ EOF
 running() {
     case "$(manager)" in
     systemd) systemctl --user is-active --quiet "$unit" ;;
-    launchd) launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep -q 'state = running' ;;
+    launchd) launchctl print "gui/$(id -u)/$label" 2>/dev/null | grep 'state = running' >/dev/null ;;
     *) [[ -f "$pidfile" ]] && kill -0 "$(cat "$pidfile")" 2>/dev/null ;;
     esac
 }

@@ -48,7 +48,7 @@ function fixture() {
 			body: (await response.json()) as {
 				data: {
 					currentRequiredChecks: string[] | null;
-					attempts: Array<{ attemptId: string }>;
+					attempts: Array<{ attemptId: string; lastCheck?: unknown }>;
 					hasMore: boolean;
 				};
 			},
@@ -183,4 +183,23 @@ it("does not label an incomplete or malformed stored commit reference as a verif
 			decision: "not-recorded",
 		});
 	}
+});
+
+it("keeps failed and blocked observations scoped to one run across a repair", async () => {
+	const { store, add, call } = fixture();
+	const run = add("w", "demo", 42);
+	const head = "f".repeat(40);
+	store.recordCheck(run.id, { status: "failed", head, pull: 17, checks: ["test"] });
+	const latest = async () => (await call("project=demo&task=42")).body.data.attempts[0]?.lastCheck;
+	expect(await latest()).toMatchObject({ status: "failed", head, pull: 17 });
+	expect(store.latestChecks("other", "demo", [run.id]).size).toBe(0);
+	store.recordCheck(run.id, { status: "blocked", reason: "private detail" });
+	expect(await latest()).toEqual({
+		status: "blocked",
+		head: null,
+		pull: null,
+		observedAt: expect.any(String),
+	});
+	store.recordCheck(run.id, { status: "passed", head: "a".repeat(40), pull: 17 });
+	expect(await latest()).toMatchObject({ status: "passed", head: "a".repeat(40) });
 });

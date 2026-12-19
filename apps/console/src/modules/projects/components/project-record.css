@@ -132,3 +132,50 @@
 	.project-record-heading {align-items:center; padding-block:.375rem .75rem;border-block-end:1px solid var(--desk-divider,var(--kit-line));}
 	.project-record-context,.project-record-description {font-size:.8125rem;}
 }
+
+/* Project files (106:13442), Notes and Memory share one reading column. */
+@media (width < 64rem) {
+	.project-record-page .project-record-heading { align-items: center; }
+	.project-record-page .project-record-subheading {
+		font-size: .875rem;
+		font-weight: 500;
+		color: var(--grid-figma-muted);
+	}
+	.project-record-page .project-file-mobile-row {
+		min-height: 3rem;
+		border: 0;
+	}
+	.project-file-mobile-row a .truncate { font-size: 1rem; font-weight: 450; }
+	.project-record-page .project-record-tools input[type=search] {
+		min-height: 44px;
+		font-size: 1rem;
+		border-radius: var(--view-radius);
+		background: var(--grid-figma-material);
+	}
+}
+@media (width >= 64rem) {
+	[data-desktop-workbench] .project-record-page:not(.project-record-page--writing) {
+		padding: 1.75rem 2.375rem 2rem;
+		gap: 1.25rem;
+	}
+	.project-record-page .project-record-heading { padding: 0; border: 0; }
+	.project-record-page .project-record-heading h1 { font-size: 1.5rem; line-height: 1.3; }
+	.project-record-page .project-record-description {
+		margin-block-start: .5rem;
+		font-size: .8125rem;
+		color: var(--grid2-muted);
+	}
+	.project-record-page:has(.project-file-list) :is(td,th) {
+		border: 0;
+		padding-inline: .75rem;
+		font-size: .8125rem;
+	}
+	.project-record-page:has(.project-file-list) th {
+		background: var(--grid2-band);
+		color: var(--grid2-muted);
+		font-size: .75rem;
+	}
+	.project-record-page:has(.project-file-list) th:first-child { border-radius: .5rem 0 0 .5rem; }
+	.project-record-page:has(.project-file-list) th:last-child { border-radius: 0 .5rem .5rem 0; }
+	.project-record-page:has(.project-file-list) td { height: 2.75rem; }
+}

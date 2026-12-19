@@ -116,3 +116,34 @@
 	.inbox-workbench[data-inbox-index] [data-feed-id] > span:last-child { display: block; }
 	.inbox-workbench[data-inbox-index] [data-feed-id] .line-clamp-2 { display: none; }
 }
+
+/* The full-width inbox index can place project metadata beside the title.
+   Keep the stacked layout for the inspector and for narrow panels. */
+@media (width >= 64rem) {
+	.inbox-workbench[data-inbox-index] .inbox-activity { container-type: inline-size; }
+	.inbox-workbench[data-inbox-index] .phone-inbox-day > h3 {
+		background: var(--grid2-band);
+		padding-inline-start: 2.125rem;
+		font-weight: 500;
+	}
+	@container (min-width: 42rem) {
+		.inbox-workbench[data-inbox-index] [data-feed-id] {
+			padding-inline: 2.125rem 1rem;
+			min-height: 44px;
+		}
+		.inbox-workbench[data-inbox-index] [data-feed-id] > span:last-child {
+			display: flex;
+			flex-direction: row;
+			align-items: center;
+			gap: .75rem;
+		}
+		.inbox-workbench[data-inbox-index] [data-feed-id] > span:last-child > span:first-child { flex: 1; }
+		.inbox-workbench[data-inbox-index] [data-feed-id] > span:last-child > .truncate {
+			border-radius: var(--view-radius);
+			border: 1px solid var(--kit-line-strong);
+			padding: .125rem .625rem;
+			max-inline-size: 36%;
+			color: var(--grid2-muted);
+		}
+	}
+}

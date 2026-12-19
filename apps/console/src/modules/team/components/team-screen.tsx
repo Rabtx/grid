@@ -558,7 +558,9 @@ function Everyone(props: {
 }): JSX.Element {
 	const access = useTeamAccess();
 	const shell = useShell();
-	const [directory, setDirectory] = useSearchParams<{ q?: string }>();
+	const [directory, setDirectory] = useSearchParams<{ q?: string; kind?: string }>();
+	const kind = () =>
+		directory.kind === "people" || directory.kind === "agents" ? directory.kind : "everyone";
 	const query = () => directory.q ?? "";
 	const setQuery = (value: string) =>
 		setDirectory({ q: value || undefined }, { replace: true, scroll: false });
@@ -707,178 +709,212 @@ function Everyone(props: {
 				</section>
 			</Show>
 
-			<Show when={shell.desktop()}>
-				<div class="team-directory-filter">
-					<SearchInput
-						aria-label="Filter team directory"
-						placeholder="Find a person or teammate…"
-						icon={<SearchIcon size="sm" />}
-						ref={(node) => {
-							searchField = node;
-						}}
-						value={query()}
-						onInput={(e) => setQuery(e.currentTarget.value)}
-						onKeyDown={(e) => {
-							if (e.key === "Escape" && query()) {
-								e.preventDefault();
-								clear();
-							}
-						}}
-					/>
-					<Show when={term()}>
-						<output>{plural(teammates().length + people().length, "match", "matches")}</output>
-					</Show>
-				</div>
-			</Show>
-			<section aria-label="Teammates" class="flex flex-col gap-1">
-				<Heading>Teammates</Heading>
-				<Show
-					when={props.loaded}
-					fallback={<ScreenState kind="loading" title="Loading teammates" />}
-				>
-					<Rows>
-						<Show when={props.rosterFailure}>{props.rosterFailure}</Show>
-						<For each={teammates()}>
-							{(role) => (
-								<a
-									href={workspaceHref(`/team/${role.id}`)}
-									class="team-directory-link focus-ring flex min-h-14 items-center gap-3 py-2.5 md:px-4 transition-colors duration-fast hover:bg-fill"
-								>
-									<Portrait role={role} card={props.card("agent:" + role.id)} />
-									<div class="flex min-w-0 flex-1 flex-col">
-										<Text truncate>{role.name}</Text>
-										<Text size="caption" tone="subtle" truncate>
-											{[role.specialty, describeRole(role, props.agents).agent]
-												.filter(Boolean)
-												.join(" · ")}
-										</Text>
-									</div>
-									<Show
-										when={nowLine(props.runs(role.id))}
-										fallback={
-											<Text size="caption" tone="faint" class="hidden sm:block">
-												Free
-											</Text>
-										}
-									>
-										{(line) => (
-											<span class="flex shrink-0 items-center gap-2 text-caption text-fg-subtle">
-												<TeammateDot runs={props.runs(role.id)} />
-												<span class="team-work-state">{line()}</span>
-											</span>
-										)}
-									</Show>
-									<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
-								</a>
-							)}
-						</For>
-						<Show when={term() && props.team.length && !teammates().length && !props.rosterFailure}>
-							<p class="team-no-match">No teammates match this filter.</p>
-						</Show>
-						<Show when={props.team.length === 0 && !props.rosterFailure}>
-							<ScreenState
-								kind="empty"
-								title="No teammates yet"
-								description="Give a specialist its own brief, skills and memory."
-								action={
-									access.write() && (
-										<Button size="sm" onClick={props.onNew}>
-											Add one
-										</Button>
+			<div class="team-directory-controls">
+				<fieldset class="grid-view-tabs flex gap-1" aria-label="Directory views">
+					<For each={["everyone", "people", "agents"]}>
+						{(choice) => (
+							<button
+								type="button"
+								class="focus-ring"
+								aria-pressed={kind() === choice ? "true" : "false"}
+								onClick={() =>
+									setDirectory(
+										{ kind: choice === "everyone" ? undefined : choice },
+										{ replace: true, scroll: false },
 									)
 								}
-							/>
-						</Show>
-					</Rows>
-				</Show>
-			</section>
-
-			<section aria-label="People" class="flex flex-col gap-1">
-				<Heading
-					trailing={
-						access.invite() && (
-							<a
-								href={workspaceHref("/settings/members")}
-								class="focus-ring text-caption text-fg-subtle hover:text-fg"
 							>
-								Invite
-							</a>
-						)
-					}
-				>
-					People
-				</Heading>
-				<Show when={props.memberError}>
-					{(reason) => (
-						<ScreenState
-							kind="error"
-							title="People unavailable"
-							description={reason()}
-							action={
-								<Button size="sm" onClick={props.retryMembers}>
-									Retry people
-								</Button>
-							}
-						/>
-					)}
-				</Show>
-				<Show
-					when={props.members}
-					fallback={
-						<Show when={!props.memberError}>
-							<ScreenState kind="loading" title="Loading people" />
-						</Show>
-					}
-				>
-					{(allPeople) => (
-						<Rows>
-							<For
-								each={people()}
-								fallback={
-									<Show
-										when={term() && allPeople().length}
-										fallback={
-											<ScreenState kind="empty" title="No people to show" variant="compact" />
-										}
-									>
-										<p class="team-no-match">No people match this filter.</p>
-									</Show>
+								{choice.charAt(0).toUpperCase() + choice.slice(1)}
+							</button>
+						)}
+					</For>
+				</fieldset>
+				<Show when={shell.desktop()}>
+					<div class="team-directory-filter">
+						<SearchInput
+							aria-label="Filter team directory"
+							placeholder="Find a person or teammate…"
+							icon={<SearchIcon size="sm" />}
+							ref={(node) => {
+								searchField = node;
+							}}
+							value={query()}
+							onInput={(e) => setQuery(e.currentTarget.value)}
+							onKeyDown={(e) => {
+								if (e.key === "Escape" && query()) {
+									e.preventDefault();
+									clear();
 								}
-							>
-								{(person) => (
-									<div class="team-person flex min-h-14 items-center gap-3 py-2.5 md:px-4">
-										<Avatar
-											name={person.displayName || person.username}
-											src={person.avatarUrl}
-											size="lg"
-										/>
+							}}
+						/>
+						<Show when={term()}>
+							<output>
+								{plural(
+									(kind() === "people" ? 0 : teammates().length) +
+										(kind() === "agents" ? 0 : people().length),
+									"match",
+									"matches",
+								)}
+							</output>
+						</Show>
+					</div>
+				</Show>
+			</div>
+			<Show when={kind() !== "people"}>
+				<section aria-label="Teammates" class="flex flex-col gap-1">
+					<Heading>Teammates</Heading>
+					<Show
+						when={props.loaded}
+						fallback={<ScreenState kind="loading" title="Loading teammates" />}
+					>
+						<Rows>
+							<Show when={props.rosterFailure}>{props.rosterFailure}</Show>
+							<For each={teammates()}>
+								{(role) => (
+									<a
+										href={workspaceHref(`/team/${role.id}`)}
+										class="team-directory-link focus-ring flex min-h-14 items-center gap-3 py-2.5 md:px-4 transition-colors duration-fast hover:bg-fill"
+									>
+										<Portrait role={role} card={props.card("agent:" + role.id)} />
 										<div class="flex min-w-0 flex-1 flex-col">
-											<Text truncate>
-												{person.displayName || person.username}
-												{person.userId === props.me ? " (you)" : ""}
-											</Text>
+											<Text truncate>{role.name}</Text>
 											<Text size="caption" tone="subtle" truncate>
-												{[
-													props.card("human:" + person.userId)?.specialty,
-													access.memberRole(person),
-												]
+												{[role.specialty, describeRole(role, props.agents).agent]
 													.filter(Boolean)
 													.join(" · ")}
 											</Text>
-											<ProfileDetails
-												id={"human:" + person.userId}
-												name={person.displayName || person.username}
-												card={props.card("human:" + person.userId)}
-												onSaved={props.reloadProfiles}
-											/>
 										</div>
-									</div>
+										<Show
+											when={nowLine(props.runs(role.id))}
+											fallback={
+												<Text size="caption" tone="faint" class="hidden sm:block">
+													Free
+												</Text>
+											}
+										>
+											{(line) => (
+												<span class="flex shrink-0 items-center gap-2 text-caption text-fg-subtle">
+													<TeammateDot runs={props.runs(role.id)} />
+													<span class="team-work-state">{line()}</span>
+												</span>
+											)}
+										</Show>
+										<ChevronRightIcon size="xs" class="shrink-0 text-fg-faint" />
+									</a>
 								)}
 							</For>
+							<Show
+								when={term() && props.team.length && !teammates().length && !props.rosterFailure}
+							>
+								<p class="team-no-match">No teammates match this filter.</p>
+							</Show>
+							<Show when={props.team.length === 0 && !props.rosterFailure}>
+								<ScreenState
+									kind="empty"
+									title="No teammates yet"
+									description="Give a specialist its own brief, skills and memory."
+									action={
+										access.write() && (
+											<Button size="sm" onClick={props.onNew}>
+												Add one
+											</Button>
+										)
+									}
+								/>
+							</Show>
 						</Rows>
-					)}
-				</Show>
-			</section>
+					</Show>
+				</section>
+			</Show>
+
+			<Show when={kind() !== "agents"}>
+				<section aria-label="People" class="flex flex-col gap-1">
+					<Heading
+						trailing={
+							access.invite() && (
+								<a
+									href={workspaceHref("/settings/members")}
+									class="focus-ring text-caption text-fg-subtle hover:text-fg"
+								>
+									Invite
+								</a>
+							)
+						}
+					>
+						People
+					</Heading>
+					<Show when={props.memberError}>
+						{(reason) => (
+							<ScreenState
+								kind="error"
+								title="People unavailable"
+								description={reason()}
+								action={
+									<Button size="sm" onClick={props.retryMembers}>
+										Retry people
+									</Button>
+								}
+							/>
+						)}
+					</Show>
+					<Show
+						when={props.members}
+						fallback={
+							<Show when={!props.memberError}>
+								<ScreenState kind="loading" title="Loading people" />
+							</Show>
+						}
+					>
+						{(allPeople) => (
+							<Rows>
+								<For
+									each={people()}
+									fallback={
+										<Show
+											when={term() && allPeople().length}
+											fallback={
+												<ScreenState kind="empty" title="No people to show" variant="compact" />
+											}
+										>
+											<p class="team-no-match">No people match this filter.</p>
+										</Show>
+									}
+								>
+									{(person) => (
+										<div class="team-person flex min-h-14 items-center gap-3 py-2.5 md:px-4">
+											<Avatar
+												name={person.displayName || person.username}
+												src={person.avatarUrl}
+												size="lg"
+											/>
+											<div class="flex min-w-0 flex-1 flex-col">
+												<Text truncate>
+													{person.displayName || person.username}
+													{person.userId === props.me ? " (you)" : ""}
+												</Text>
+												<Text size="caption" tone="subtle" truncate>
+													{[
+														props.card("human:" + person.userId)?.specialty,
+														access.memberRole(person),
+													]
+														.filter(Boolean)
+														.join(" · ")}
+												</Text>
+												<ProfileDetails
+													id={"human:" + person.userId}
+													name={person.displayName || person.username}
+													card={props.card("human:" + person.userId)}
+													onSaved={props.reloadProfiles}
+												/>
+											</div>
+										</div>
+									)}
+								</For>
+							</Rows>
+						)}
+					</Show>
+				</section>
+			</Show>
 		</>
 	);
 }
@@ -913,12 +949,12 @@ function TeammatePage(props: {
 	/** The scorecard as one line: only what there is to say. */
 	const score = () => {
 		const stats = props.stats;
-		if (!stats || stats.finished + stats.stuck === 0) return "No cards finished yet";
+		if (!stats || stats.finished + stats.stuck === 0) return "No review or needs-you runs yet";
 		return [
-			plural(stats.finished, "card") + " done",
-			stats.successRate !== null ? `${Math.round(stats.successRate * 100)}% without help` : null,
+			`${stats.finished} of ${stats.finished + stats.stuck} review or needs-you runs reached review`,
+			plural(stats.stuck, "run") + " needed help",
 			stats.medianMinutes !== null ? `usually ${duration(stats.medianMinutes)}` : null,
-			stats.costUsd > 0 ? `$${stats.costUsd.toFixed(2)}` : null,
+			stats.costUsd > 0 ? `$${stats.costUsd.toFixed(2)}` : "Cost unavailable",
 		]
 			.filter(Boolean)
 			.join(" · ");
