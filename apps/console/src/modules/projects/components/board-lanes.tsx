@@ -63,6 +63,7 @@ export function boardLaneId(id: string): string {
  */
 export function BoardLanes(props: {
 	lanes: BoardLane[];
+	readOnly?: boolean;
 	hideEmptyOnPhone?: boolean;
 	onActiveChange: (laneId: string) => void;
 	onGesture: () => void;
@@ -128,6 +129,7 @@ export function BoardLanes(props: {
 	});
 
 	async function move(task: Task, status: TaskStatus): Promise<void> {
+		if (props.readOnly) return;
 		if (task.status === status) return;
 		const token = auth.token();
 		const slug = workspace.activeSlug();
@@ -296,7 +298,7 @@ export function BoardLanes(props: {
 								highlight={dropTarget() === lane().id}
 								// The lane header also carries its add and status actions on touch.
 								action={
-									<>
+									<Show when={!props.readOnly}>
 										<IconButton
 											size="xs"
 											label={`Add a task to ${lane().title}`}
@@ -316,7 +318,7 @@ export function BoardLanes(props: {
 												/>
 											)}
 										</Show>
-									</>
+									</Show>
 								}
 								bottom={
 									<>
@@ -331,7 +333,13 @@ export function BoardLanes(props: {
 											</LinkButton>
 										</Show>
 										{/* Typing a title at a status's foot adds it there (Figma "Add a task"). */}
-										<Show when={lane().status && !isDoneLane(lane()) ? lane().status : null}>
+										<Show
+											when={
+												!props.readOnly && lane().status && !isDoneLane(lane())
+													? lane().status
+													: null
+											}
+										>
 											{(state) => <QuickAdd status={state().key} />}
 										</Show>
 									</>
@@ -339,7 +347,7 @@ export function BoardLanes(props: {
 								onDragOver={(event) => {
 									// Only a stage lane can receive the task, and only mid-drag.
 									const status = laneStatus(lane().id);
-									if (!canDrag || status === null || dragging() === null) return;
+									if (props.readOnly || !canDrag || status === null || dragging() === null) return;
 									event.preventDefault();
 									if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
 									setDropTarget(lane().id);
@@ -375,7 +383,8 @@ export function BoardLanes(props: {
 												{(task) => (
 													<TaskCard
 														task={task}
-														canDrag={canDrag}
+														canDrag={canDrag && !props.readOnly}
+														readOnly={props.readOnly}
 														dragging={dragging() === task.number}
 														onDragStart={() => setDragging(task.number)}
 														onDragEnd={endDrag}

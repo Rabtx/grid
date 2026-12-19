@@ -344,6 +344,30 @@ export class TeammateStore {
 			.run(head, pull, id);
 	}
 
+	/** A historical positive checkpoint, not the current PR state or an acceptance decision. */
+	recordedCheckpoints(workspace: string, project: string, runIds: readonly string[]) {
+		const ids = [...new Set(runIds)].slice(0, 101);
+		const result = new Map<string, { head: string; pull: number }>();
+		if (!ids.length) return result;
+		// Never expose another workspace/project's receipt, even for a supplied run ID.
+		const rows = this.db
+			.query<{ id: string; head: string; pull: number }, (string | number)[]>(
+				`SELECT r.id AS id, v.verified_head AS head, v.pull_number AS pull
+			 FROM teammate_verification v JOIN teammate_runs r ON r.id = v.run_id
+			 WHERE r.workspace_id = ? AND r.project = ? AND v.verified_head IS NOT NULL
+			 AND v.pull_number IS NOT NULL AND r.id IN (${ids.map(() => "?").join(",")})`,
+			)
+			.all(workspace, project, ...ids);
+		for (const row of rows)
+			if (
+				/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(row.head) &&
+				Number.isSafeInteger(row.pull) &&
+				row.pull > 0
+			)
+				result.set(row.id, { head: row.head, pull: row.pull });
+		return result;
+	}
+
 	/** Changes a run; an end state stamps when it ended. The run as it now is, or null. */
 	updateRun(
 		id: string,
@@ -376,7 +400,13 @@ export class TeammateStore {
 	/** A workspace's runs, newest first; for one teammate, one project or one card when asked. */
 	runs(
 		workspaceId: string,
-		filter: { teammateId?: string; project?: string; taskNumber?: number; limit?: number } = {},
+		filter: {
+			teammateId?: string;
+			project?: string;
+			taskNumber?: number;
+			sessionId?: string;
+			limit?: number;
+		} = {},
 	): TeammateRun[] {
 		const where = ["workspace_id = ?"];
 		const params: (string | number)[] = [workspaceId];
@@ -387,6 +417,10 @@ export class TeammateStore {
 		if (filter.project) {
 			where.push("project = ?");
 			params.push(filter.project);
+		}
+		if (filter.sessionId !== undefined) {
+			where.push("session_id = ?");
+			params.push(filter.sessionId);
 		}
 		if (filter.taskNumber !== undefined) {
 			where.push("task_number = ?");

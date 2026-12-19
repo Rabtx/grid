@@ -148,6 +148,9 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 	const pullsMatch = useMatch(() => "/pulls/:slug/*");
 	const shipMatch = useMatch(() => "/ship/:slug/*");
 	const operateMatch = useMatch(() => "/operate/:slug");
+	const overviewMatch = useMatch(() => "/home/projects/:slug");
+	const blueprintGraphMatch = useMatch(() => "/home/blueprints/:slug/graph");
+	const projectPulseMatch = useMatch(() => "/home/blueprints/:slug/pulse");
 	// Bumped after every write so the task read re-runs; the dependency stays visible in the memo.
 	const [revision, setRevision] = createSignal(0);
 	const [newTaskOpen, setNewTaskOpen] = createSignal(false);
@@ -266,6 +269,8 @@ export function WorkspaceProvider(props: { children: JSX.Element }): JSX.Element
 			known(shipMatch()?.params.slug) ??
 			known(operateMatch()?.params.slug) ??
 			known(chatMatch()?.params.slug) ??
+			known(overviewMatch()?.params.slug) ??
+			known((blueprintGraphMatch() ?? projectPulseMatch())?.params.slug) ??
 			known(remembered()) ??
 			list[0]?.slug ??
 			null

@@ -1,3 +1,4 @@
+import { WorkspacesProvider } from "@/modules/workspaces";
 import { createRouter, memoryHistory } from "@solidjs/router";
 import type { JSX } from "@solidjs/web";
 import { render } from "@solidjs/web";
@@ -143,6 +144,12 @@ describe("BoardScreen", () => {
 	});
 
 	beforeEach(() => {
+		// This suite exercises the original phone / column layout. The new desktop list
+		// and explicit switch back to legacy columns run in compiled Chromium.
+		const match = window.matchMedia.bind(window);
+		vi.stubGlobal("matchMedia", (query: string) =>
+			match(query === "(min-width: 64rem)" ? "(min-width: 10000px)" : query),
+		);
 		calls = [];
 		board = tasks.map((task) => ({ ...task }));
 		holdPatch = false;
@@ -156,6 +163,8 @@ describe("BoardScreen", () => {
 				const body: Record<string, unknown> | undefined =
 					typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
 				calls.push({ method, url, body });
+				if (url.endsWith("/workspaces"))
+					return json([{ id: "w", slug: "alpha", name: "Alpha", role: "member", isDefault: true }]);
 				if (url.endsWith("/auth/refresh")) {
 					return json({
 						accessToken: "token",
@@ -215,12 +224,14 @@ describe("BoardScreen", () => {
 				<AuthProvider>
 					<Router>
 						{(route) => (
-							<WorkspaceProvider>
-								<ShellProvider>
-									<ShellOutlet />
-									{route.children}
-								</ShellProvider>
-							</WorkspaceProvider>
+							<WorkspacesProvider>
+								<WorkspaceProvider>
+									<ShellProvider>
+										<ShellOutlet />
+										{route.children}
+									</ShellProvider>
+								</WorkspaceProvider>
+							</WorkspacesProvider>
 						)}
 					</Router>
 				</AuthProvider>

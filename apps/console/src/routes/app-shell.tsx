@@ -21,7 +21,7 @@ import {
 	NavDrawer,
 	PhoneDock,
 	OfflineBanner,
-	Rail,
+	Grid2PrimaryRail,
 	ShellProvider,
 	ShortcutsHelp,
 	TitleBar,
@@ -129,7 +129,7 @@ function SignedIn(props: { children: JSX.Element }): JSX.Element {
 	return (
 		<AppFrame
 			workbench={shell.desktop()}
-			rail={shell.desktop() && shell.collapsed() ? <Rail externalToggle /> : undefined}
+			rail={shell.desktop() ? <Grid2PrimaryRail /> : undefined}
 			sidebar={
 				shell.desktop() && !shell.collapsed() ? (
 					<DesktopWorkbench

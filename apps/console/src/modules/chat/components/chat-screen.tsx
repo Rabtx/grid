@@ -75,6 +75,7 @@ import { threadsStore } from "../stores/threads";
 import type { ChatProvider, ChatSession, Role, RoleDraft } from "../types/chat.types";
 
 import { DeskRecentThreads, DeskThreadHeading } from "./desk-thread";
+import { ProjectThreadContext } from "./project-thread-context";
 import { NoMachine } from "./no-machine";
 
 import { ThreadSetting } from "./thread-setting";
@@ -408,8 +409,28 @@ export function ChatScreen(): JSX.Element {
 		else if (action === "reopen") reopenTab();
 	};
 
+	const activeSession = () => sessions().find((item) => item.id === activeId()) ?? null;
 	return (
 		<>
+			<Show when={shell.desktop() && activeSession()} keyed>
+				{(session) => (
+					<>
+						<ShellSlot name="panel">
+							<ProjectThreadContext
+								session={session}
+								href={
+									"/chat/" +
+									encodeURIComponent(session.project) +
+									"/" +
+									encodeURIComponent(session.id)
+								}
+								onProject={(slug) => navigate(workspace.projectHref(slug))}
+							/>
+						</ShellSlot>
+						<ShellSlot name="crumb">{session.title}</ShellSlot>
+					</>
+				)}
+			</Show>
 			<ShellSlot name="tabs">
 				<SessionTabs
 					tabs={tabs()}
@@ -871,6 +892,20 @@ function NewChat(props: {
 		composer?.fill(SUGGESTIONS.find((item) => item.label.trim() === label)?.label ?? label);
 
 	const shell = useShell();
+	const profilePicker = (desktop: boolean) => (
+		<RoleMenu
+			roles={roles()}
+			usable={offered}
+			providers={props.providers}
+			value={role()?.id ?? null}
+			onPick={pickRole}
+			onNew={() => setEditing({ role: null })}
+			onEdit={(target) => setEditing({ role: target })}
+			desktopProfile={desktop}
+			projectName={props.projectName}
+		/>
+	);
+
 	/** The model's window and the plan's limits: on the composer's shelf, or the phone header. */
 	const contextMeter = (joined = false) => (
 		<Show when={chosen()}>
@@ -1028,6 +1063,9 @@ function NewChat(props: {
 							</Alert>
 						}
 					>
+						<Show when={shell.desktop() && rolesStore.loaded(roleScope()) && Boolean(chosen())}>
+							<div class="grid2-profile-line">{profilePicker(true)}</div>
+						</Show>
 						<Composer
 							phone={!shell.desktop()}
 							roomy
@@ -1067,17 +1105,9 @@ function NewChat(props: {
 											<>
 												<Show when={rolesStore.loaded(roleScope())}>
 													<RoleChipGroup>
-														<ThreadSetting label="Teammate">
-															<RoleMenu
-																roles={roles()}
-																usable={offered}
-																providers={props.providers}
-																value={role()?.id ?? null}
-																onPick={pickRole}
-																onNew={() => setEditing({ role: null })}
-																onEdit={(target) => setEditing({ role: target })}
-															/>
-														</ThreadSetting>
+														<Show when={!shell.desktop()}>
+															<ThreadSetting label="Teammate">{profilePicker(false)}</ThreadSetting>
+														</Show>
 														<Show when={role()}>
 															{(current) => (
 																<ThreadSetting label="Teammate settings">

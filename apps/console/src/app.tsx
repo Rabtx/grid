@@ -35,6 +35,12 @@ const HomeScreen = lazy(() => import("@/modules/home/components/home-screen"), {
 const MoreScreen = lazy(() => import("@/modules/shell/components/more-screen"), {
 	export: "MoreScreen",
 });
+const ProjectOverviewScreen = lazy(
+	() => import("@/modules/projects/components/project-overview-screen"),
+	{
+		export: "ProjectOverviewScreen",
+	},
+);
 const PulseScreen = lazy(() => import("@/modules/home/components/pulse-screen"), {
 	export: "PulseScreen",
 });
@@ -50,6 +56,9 @@ const AutomationsScreen = lazy(
 		export: "AutomationsScreen",
 	},
 );
+const BlueprintScreen = lazy(() => import("@/modules/blueprints/blueprint-screen"), {
+	export: "BlueprintScreen",
+});
 const BoardScreen = lazy(() => import("@/modules/projects/components/board-screen"), {
 	export: "BoardScreen",
 });
@@ -144,6 +153,10 @@ const Router = createRouter({
 		{ path: "/home", component: () => <Authed screen={HomeScreen} title="Today" /> },
 		{ path: "/home/more", component: () => <Authed screen={MoreScreen} title="More" /> },
 		{ path: "/home/pulse", component: () => <Authed screen={PulseScreen} title="Pulse" /> },
+		{
+			path: "/home/projects/:slug",
+			component: () => <Authed screen={ProjectOverviewScreen} title="Project overview" />,
+		},
 		// What is waiting on the people in this workspace, across every project.
 		{ path: "/inbox", component: InboxRoute },
 		// Automations; the open one by its id.
@@ -152,6 +165,14 @@ const Router = createRouter({
 			component: () => <Authed screen={AutomationsScreen} title="Automations" />,
 		},
 		{ path: "/team/:id?", component: () => <Authed screen={TeamScreen} title="Team" /> },
+		{
+			path: "/home/blueprints/:slug/graph",
+			component: () => <Authed screen={BlueprintScreen} title="Blueprints" />,
+		},
+		{
+			path: "/home/blueprints/:slug/pulse",
+			component: () => <Authed screen={BlueprintScreen} title="Project pulse" />,
+		},
 		{ path: "/board", component: RedirectRoute },
 		{ path: "/files", component: sectionRedirect("files") },
 		{ path: "/notes", component: sectionRedirect("notes") },

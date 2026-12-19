@@ -96,6 +96,14 @@ describe("AppShell", () => {
 	it("lists every project once and opens the one in the URL at the page you are on", async () => {
 		await settle();
 
+		// The design reveals the same project tree from Projects.
+		container
+			.querySelector<HTMLButtonElement>(
+				'nav[aria-label="Destinations"] button[aria-controls="grid2-local-panel"]',
+			)
+			?.click();
+		await settle();
+
 		// Project rows are the links that fold open.
 		const links = [
 			...container.querySelectorAll<HTMLAnchorElement>(
@@ -121,7 +129,7 @@ describe("AppShell", () => {
 		await settle();
 
 		const header = appHeader(container);
-		expect(header?.querySelector("h1")?.textContent).toBe("Board: Beta");
+		expect(header?.querySelector("h1")?.textContent).toBe("Issues: Beta");
 		expect(
 			header?.querySelector('button[aria-label="Show another project"]')?.textContent,
 		).toContain("Beta");
@@ -440,7 +448,8 @@ describe("AppShell opening for someone signed in last time", () => {
 		window.removeEventListener("error", onError);
 
 		expect(errors).toEqual([]);
-		expect(container.querySelector('nav[aria-label="Workspace"]')).not.toBeNull();
+		expect(container.querySelector('nav[aria-label="Primary navigation"]')).not.toBeNull();
+		expect(container.querySelector('nav[aria-label="Destinations"]')).not.toBeNull();
 		expect(container.textContent).toContain("workspace");
 		dispose();
 	});

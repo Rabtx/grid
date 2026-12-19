@@ -1,0 +1,85 @@
+/* Grid Redesign 02/03. All new elements are mounted on the desktop breakpoint only. */
+@media (min-width:64rem) {
+	.g2-issue-glyph{position:relative;display:inline-flex;align-items:center;justify-content:center;inline-size:16px;block-size:16px;flex:none;pointer-events:none}
+	.g2-issue-glyph img{display:block;max-inline-size:100%;max-block-size:100%}
+	.g2-issue-glyph--disclose{inline-size:12px;block-size:12px}
+	.g2-issue-group-toggle[aria-expanded="false"] .g2-issue-glyph--disclose{transform:rotate(-90deg)}
+	.board-work-queue:has([data-g2-issue-bar]){background:var(--grid2-canvas,var(--kit-surface))}
+	.board-work-queue:has([data-g2-issue-bar]) .board-content{padding:0 12px 0 8px}
+	.g2-issue-toolbar{display:flex;flex:none;align-items:center;gap:4px;padding-block:8px 7px;min-block-size:43px;font-size:12px;color:var(--grid2-muted,var(--kit-fg-muted))}
+	.g2-issue-toolbar .g2-grow{flex:1}
+	.g2-issue-pill{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;min-width:28px;padding:0 10px;border:1px solid var(--grid2-stroke,var(--kit-line));border-radius:99px;background:var(--grid2-card,var(--kit-surface-raised));white-space:nowrap;color:inherit}
+	.g2-issue-pill.glyph-only{padding:0}
+	.g2-issue-pill[aria-current="page"],.g2-issue-pill[aria-expanded="true"]{font-weight:600;background:var(--grid2-selected,var(--kit-fill-strong));color:var(--grid2-ink,var(--kit-fg))}
+	.g2-issue-toolbar>a:hover,.g2-issue-toolbar>button:hover,.g2-issue-add:hover{background:var(--grid2-selected,var(--kit-fill))}
+	.g2-filter-line{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+	.g2-filter-line input{font-size:13px}
+	.g2-issue-queue{flex:1;min-height:0;overflow:auto;padding-bottom:24px;color:var(--grid2-ink,var(--kit-fg))}
+	.g2-issue-group>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;background:var(--grid2-selected,var(--kit-fill));color:var(--grid2-ink,var(--kit-fg))}
+	.g2-issue-group-toggle{min-width:0;flex:1;display:flex;align-items:center;gap:7px;text-align:start;min-height:36px;font-size:13px;font-weight:550}
+	.g2-issue-count{font-size:12px;color:var(--grid2-muted,var(--kit-fg-muted));font-weight:400}
+	.g2-issue-add,.g2-issue-state{display:inline-flex;align-items:center;justify-content:center;border-radius:5px}
+	.g2-issue-add{width:26px;height:26px}
+	.g2-issue-group li{display:flex;align-items:center;gap:5px;height:44px;padding:0 17px 0 32px;border-radius:6px;min-width:0}
+	.g2-issue-group li:hover,.g2-issue-group li:focus-within{background:var(--grid2-selected,var(--kit-fill))}
+	.g2-issue-priority-space{flex:none;width:17px}
+	.g2-issue-key,.g2-issue-group time{font-size:12px;color:var(--grid2-muted,var(--kit-fg-muted));white-space:nowrap;font-variant-numeric:tabular-nums}
+	.g2-issue-state{width:19px;height:24px}
+	.g2-issue-title{display:flex;align-items:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:100%;font-size:13px;font-weight:520}
+	.g2-issue-owner{display:flex;justify-content:end;margin-inline:8px}.g2-issue-group time{min-width:48px;text-align:end}
+}
+@media (min-width:64rem) {
+	.board-work-queue:has([data-g2-issue-bar]) .delivery-board-heading,
+	.board-work-queue:has([data-g2-issue-bar]) .board-desktop-controls{display:none}
+}
+@media (min-width:64rem) {
+	dialog:has([data-g2-issue-search]){inset:8px 8px 8px 48px;margin:0;width:auto;max-width:none;height:calc(100dvh - 16px);max-height:none;transform:none;border:1px solid var(--grid2-stroke,var(--kit-line));border-radius:12px;background:var(--grid2-canvas,var(--kit-surface));box-shadow:none}
+	dialog:has([data-g2-issue-search])::backdrop{background:transparent}
+	dialog:has([data-g2-issue-search]) .grid-sheet-grip{display:none}
+	.g2-issue-search{display:grid;grid-template-columns:minmax(255px,min(30vw,400px)) minmax(0,1fr);height:100%;min-height:0;font-size:13px;background:var(--grid2-canvas,var(--kit-surface));color:var(--grid2-ink,var(--kit-fg))}
+	.g2-search-left{display:flex;flex-direction:column;min-width:0;min-height:0;border-inline-end:1px solid var(--grid2-stroke,var(--kit-line))}
+	.g2-search-left [data-command-query],.g2-search-record>header{height:44px;flex:none;border-block-end:1px solid var(--grid2-stroke,var(--kit-line));padding:0 16px}
+	.g2-search-left [data-command-query] input{font-size:13px}
+	.g2-search-tabs{display:flex;align-items:center;gap:6px;padding:9px 10px 7px}
+	.g2-search-tabs button,.g2-search-record>header .g2-issue-pill{height:27px;padding:0 10px;border-radius:99px;background:var(--grid2-card,var(--kit-surface-raised));color:var(--grid2-muted,var(--kit-fg-muted));font-size:12px;white-space:nowrap}
+	.g2-search-tabs button[aria-pressed=true]{background:var(--grid2-selected,var(--kit-fill-strong));color:var(--grid2-ink,var(--kit-fg));font-weight:600}
+	.g2-search-tabs .g2-search-ask{margin-inline-start:auto;padding:0 5px;background:transparent}
+	.g2-search-results{padding:0 9px;overflow-y:auto;min-height:0}
+	.g2-search-row{display:flex;align-items:center;gap:9px;padding:0 10px;height:40px;border-radius:7px;width:100%;text-align:start}
+	.g2-search-row>small{min-width:47px;color:var(--grid2-muted,var(--kit-fg-muted));font-size:12px}
+	.g2-search-row>span:last-child,.g2-search-record>header>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+	.g2-search-row>span[aria-hidden]{display:inline-flex;inline-size:16px;block-size:16px}
+	.g2-search-row:hover,.g2-search-row[aria-current=true]{background:var(--grid2-selected,var(--kit-fill-strong))}
+	.g2-search-notice{padding:12px 16px;color:var(--grid2-muted,var(--kit-fg-muted));font-size:13px}
+	.g2-search-record{min-width:0;display:flex;flex-direction:column;min-height:0}
+	.g2-search-record>header{display:flex;align-items:center;gap:12px}
+	.g2-search-record>header>span{flex:1}.g2-search-record>header>button{display:grid;place-items:center;width:28px;height:28px}
+	.g2-issue-reader{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(156px,1fr);align-content:start;align-items:start;gap:clamp(20px,3vw,48px);min-height:0;overflow:auto;padding:clamp(40px,4.7vw,64px) clamp(24px,3.6vw,50px)}
+	.g2-issue-body h2{font-size:24px;font-weight:625;letter-spacing:-.025em;line-height:31px;overflow-wrap:anywhere}
+	.g2-issue-description{white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:24px;margin-top:24px}
+	.g2-issue-reader h3{font-size:13px;line-height:18px;font-weight:570}
+	.g2-issue-activity{margin-top:clamp(45px,8vh,85px);border-top:1px solid var(--grid2-stroke,var(--kit-line));padding-top:22px}
+	.g2-issue-activity p{font-size:12px;line-height:18px;color:var(--grid2-muted,var(--kit-fg-muted));margin-top:10px}
+	.g2-issue-reader aside{padding-top:8px;min-width:0}.g2-issue-reader aside h3{margin:25px 0 12px;color:var(--grid2-muted,var(--kit-fg-muted));font-weight:500}.g2-issue-reader aside h3:first-child{margin-top:0}
+	.g2-issue-reader aside p,.g2-issue-reference{display:flex;align-items:center;gap:7px;font-size:13px;line-height:19px;min-height:30px;overflow-wrap:anywhere}
+	.g2-issue-reference small{display:block;color:var(--grid2-muted,var(--kit-fg-muted));font-size:12px}.g2-issue-reference a:hover{text-decoration:underline}
+}
+@media(min-width:64rem) {
+	.g2-issue-attempt{margin-top:32px;padding-top:20px}
+	.g2-issue-attempt dl{display:grid;grid-template-columns:92px minmax(0,1fr);gap:8px 12px;margin-top:12px;font-size:12px}
+	.g2-issue-attempt dt,.g2-attempt-unavailable{color:var(--grid2-muted,var(--kit-fg-muted))}
+	.g2-attempt-unavailable{margin-top:20px;font-size:12px}
+}
+@media(min-width:64rem) {
+	.g2-issue-reader{position:relative}
+	.g2-issue-reader-tools{position:absolute;inset-block-start:8px;inset-inline-end:12px;display:flex;align-items:center;gap:6px}
+	.g2-issue-reader-tools .g2-issue-pill{font-size:12px}
+}
+@media(min-width:64rem) {
+	.g2-release-card{display:flex;flex-direction:column;align-items:flex-start;justify-content:end;flex:none;width:200px;max-width:calc(100% - 20px);border:1px solid var(--grid2-stroke,var(--kit-line));border-radius:12px;font-size:12px;text-align:left;margin:auto 10px 0;padding:14px 12px}
+	.g2-release-card span{font-weight:600}.g2-release-card small{font-size:12px;margin-top:4px;color:var(--grid2-muted,var(--kit-fg-muted))}
+}
+@media(min-width:64rem) {
+	.g2-search-left [data-command-query] input::-webkit-search-cancel-button{appearance:none}
+	.g2-issue-toolbar>.g2-issue-glyph--layers{margin-inline:7px}
+}

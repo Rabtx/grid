@@ -99,6 +99,8 @@ function Face(props: {
 export function WorkspaceMark(props: {
 	name: string;
 	color?: string | null;
+	/** Design-local neutral fallback; saved workspace colors still win. */
+	fallbackColor?: string;
 	size?: keyof typeof SIZES;
 	/** Its uploaded logo, drawn instead of the letter. */
 	src?: string | null;
@@ -114,7 +116,7 @@ export function WorkspaceMark(props: {
 					style={{
 						background: props.color?.startsWith("#")
 							? props.color
-							: `hsl(${hueOf(props.name)} 62% 52%)`,
+							: (props.fallbackColor ?? `hsl(${hueOf(props.name)} 62% 52%)`),
 					}}
 				>
 					{props.name.trim().slice(0, 1) || "?"}

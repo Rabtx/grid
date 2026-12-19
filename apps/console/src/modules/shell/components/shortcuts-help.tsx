@@ -6,7 +6,7 @@ import { Dialog, Grid, Kbd, ListCard, Row, Stack, Text, TextLink } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
 import { bindings, chordLabel, COMMANDS, type CommandGroup, useCommand } from "@/lib/keybindings";
 import { useWorkspace } from "@/modules/projects";
-import { useTerminalAccess } from "@/modules/workspaces";
+import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
 
 const GROUPS: readonly CommandGroup[] = ["General", "Navigation", "Tabs", "Chat", "View", "Lists"];
 
@@ -27,16 +27,31 @@ export function ShortcutsHelp(): JSX.Element {
 	const location = useLocation();
 	const workspace = useWorkspace();
 	const terminals = useTerminalAccess();
+	const canCreateIssue = useProjectCreation();
 	const [open, setOpen] = createSignal(false);
 
 	useCommand("task.new", () => {
-		if (!location.pathname.startsWith("/board/")) return false;
+		if (
+			!location.pathname.startsWith("/board/") ||
+			(window.matchMedia("(min-width: 64rem)").matches && !canCreateIssue())
+		)
+			return false;
 		workspace.setNewTaskOpen(true);
 	});
 	useCommand("tasks.filter", () => {
-		const input = document.querySelector<HTMLInputElement>('input[aria-label="Filter tasks"]');
-		if (!input) return false;
-		input.focus();
+		const input = () =>
+			Array.from(
+				document.querySelectorAll<HTMLInputElement>('input[aria-label="Filter tasks"]'),
+			).find((field) => !!field.getClientRects().length);
+		const field = input();
+		if (field) {
+			field.focus();
+			return;
+		}
+		const trigger = document.querySelector<HTMLButtonElement>("[data-issue-filter-toggle]");
+		if (!trigger || !trigger.getClientRects().length) return false;
+		trigger.click();
+		requestAnimationFrame(() => input()?.focus());
 	});
 	useCommand("go.board", () => navigate("/board"));
 	useCommand("go.chat", () => navigate("/chat"));

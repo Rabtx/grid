@@ -59,6 +59,7 @@ import {
 	type AttachedFile,
 } from "../lib/attachments";
 import { promptParts } from "../lib/prompt-tokens";
+import { ThreadGlyph } from "./thread-glyph";
 import { type SlashCommand, useSlashCommands } from "../lib/slash-commands";
 import { useFileMentions } from "../lib/use-file-mentions";
 import { chatService } from "../services/chat.service";
@@ -117,6 +118,8 @@ export function Composer(props: {
 	onStop?: () => void;
 	/** The toolbar's pickers: the model, on the right beside the mic. */
 	controls?: JSX.Element;
+	/** The desktop project conversation uses the approved reply glyphs. */
+	desktopReply?: boolean;
 	/**
 	 * Attached above the card: the goal, a limit wait, the subagents, the queue and what the agent
 	 * asks, as rows of the kit's composer banners.
@@ -973,7 +976,13 @@ export function Composer(props: {
 								width="md:w-64"
 								placement="top-start"
 								triggerClass={`writing-add ${PROMPT_ADD}`}
-								trigger={<PlusIcon class="size-4" />}
+								trigger={
+									props.desktopReply ? (
+										<ThreadGlyph name="reply-add" />
+									) : (
+										<PlusIcon class="size-4" />
+									)
+								}
 								groups={plusMenuGroups()}
 								onSelect={handleMenuSelect}
 							/>
@@ -984,6 +993,7 @@ export function Composer(props: {
 							<div class="prompt-controls contents">{props.controls}</div>
 							<MicButton
 								target={() => (textarea ? voiceTarget : null)}
+								icon={props.desktopReply ? <ThreadGlyph name="reply-mic" /> : undefined}
 								class={`writing-mic ${MIC_BUTTON}`}
 							/>
 						</>
@@ -1006,7 +1016,10 @@ export function Composer(props: {
 									}
 									class={`writing-send ${SEND_BUTTON}`}
 								>
-									<Show when={hasPendingUploads()} fallback={<SendIcon />}>
+									<Show
+										when={hasPendingUploads()}
+										fallback={props.desktopReply ? <ThreadGlyph name="reply-send" /> : <SendIcon />}
+									>
 										<SpinnerIcon class="size-4 animate-spin" />
 									</Show>
 								</button>

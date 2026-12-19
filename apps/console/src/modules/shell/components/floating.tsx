@@ -39,7 +39,7 @@ import { Breadcrumb } from "./title-bar";
  * The workspace you are in, as the floating top bar names it: its mark and name, opening the
  * others to move to, a new one, and a folder to open as a project.
  */
-export function WorkspaceSwitcher(): JSX.Element {
+export function WorkspaceSwitcher(props: { compact?: boolean } = {}): JSX.Element {
 	const workspaces = useWorkspaces();
 	const workspace = useWorkspace();
 	const canAdd = useProjectCreation();
@@ -47,22 +47,29 @@ export function WorkspaceSwitcher(): JSX.Element {
 
 	return (
 		<Menu
-			label="Switch workspace"
+			label={props.compact ? `Switch workspace: ${name()}` : "Switch workspace"}
 			placement="bottom-start"
 			width="md:w-60"
-			triggerClass={menuTrigger({ size: "sm", class: "-ml-1.5 shrink-0 gap-1.5" })}
+			triggerClass={
+				props.compact
+					? "grid2-workspace-badge focus-ring"
+					: menuTrigger({ size: "sm", class: "-ml-1.5 shrink-0 gap-1.5" })
+			}
 			trigger={
 				<>
 					<WorkspaceMark
 						name={name()}
 						color={workspaces.current()?.color}
+						fallbackColor={props.compact ? "var(--grid2-workspace-mark)" : undefined}
 						src={workspaces.current()?.logoUrl}
 						size="sm"
 					/>
-					<Text as="span" tone="strong" weight="medium" truncate>
-						{name()}
-					</Text>
-					<ChevronDownIcon size="sm" />
+					<Show when={!props.compact}>
+						<Text as="span" tone="strong" weight="medium" truncate>
+							{name()}
+						</Text>
+						<ChevronDownIcon size="sm" />
+					</Show>
 				</>
 			}
 			groups={[

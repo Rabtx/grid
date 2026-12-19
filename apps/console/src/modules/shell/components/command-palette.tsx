@@ -49,6 +49,7 @@ import {
 import { useProjectCreation, useTerminalAccess } from "@/modules/workspaces";
 
 import { useShell } from "../context/shell-context";
+import { SearchIssueWorkspace } from "./search-issue-workspace";
 
 type Mode = "search" | "ask";
 
@@ -105,6 +106,7 @@ export function CommandPalette(): JSX.Element {
 	const [mode, setMode] = createSignal<Mode>("search");
 	const [query, setQuery] = createSignal("");
 	const [active, setActive] = createSignal<string | null>(null);
+	const [previewOpen, setPreviewOpen] = createSignal(false);
 	const [threads, setThreads] = createSignal<ThreadHit[]>([]);
 	const [files, setFiles] = createSignal<FileHit[]>([]);
 	const [tasks, setTasks] = createSignal<TaskHit[]>([]);
@@ -147,6 +149,7 @@ export function CommandPalette(): JSX.Element {
 			setTurns([]);
 			setAskError(null);
 			setMode(untrack(shell.paletteMode));
+			setPreviewOpen(false);
 		},
 	);
 
@@ -320,7 +323,12 @@ export function CommandPalette(): JSX.Element {
 			label: task.title,
 			hint: `${task.projectName} · ${task.status.replace("_", " ")}`,
 			icon: () => <BoardIcon />,
-			run: () => go(`/board/${task.project}/tasks/${task.number}`),
+			run: () => {
+				if (shell.desktop()) {
+					setActive(`task:${task.project}:${task.number}`);
+					setPreviewOpen(true);
+				} else go(`/board/${task.project}/tasks/${task.number}`);
+			},
 		})),
 		...notes().map((note) => ({
 			id: `note:${note.id}`,
@@ -419,218 +427,243 @@ export function CommandPalette(): JSX.Element {
 	return (
 		<Dialog open={shell.paletteOpen()} onClose={close} title="Search" bare width="40rem">
 			<Show when={shell.paletteOpen()}>
-				<SearchPanel>
-					<div class="phone-palette-head flex items-start justify-between gap-3 px-4 py-2 md:hidden">
-						<div class="min-w-0">
-							<h2>{mode() === "ask" ? "Ask Grid" : "Search"}</h2>
-							<p>{scope()}</p>
+				<Show
+					when={!(shell.desktop() && mode() === "search" && previewOpen())}
+					fallback={
+						<SearchIssueWorkspace
+							query={query()}
+							onQuery={setQuery}
+							rows={rows()}
+							tasks={tasks()}
+							active={active()}
+							onActive={setActive}
+							onClose={close}
+							onGo={go}
+							onAsk={() => {
+								setMode("ask");
+								setPreviewOpen(false);
+							}}
+							error={unavailable()}
+							loading={fetching()}
+							retry={() => setSearchRevision((n) => n + 1)}
+						/>
+					}
+				>
+					<SearchPanel>
+						<div class="phone-palette-head flex items-start justify-between gap-3 px-4 py-2 md:hidden">
+							<div class="min-w-0">
+								<h2>{mode() === "ask" ? "Ask Grid" : "Search"}</h2>
+								<p>{scope()}</p>
+							</div>
+							<button
+								class="grid-sheet-close focus-ring grid size-11 shrink-0 place-items-center bg-fill-strong"
+								type="button"
+								aria-label="Close search"
+								onClick={close}
+							>
+								<CloseIcon size="lg" />
+							</button>
 						</div>
-						<button
-							class="grid-sheet-close focus-ring grid size-11 shrink-0 place-items-center bg-fill-strong"
-							type="button"
-							aria-label="Close search"
-							onClick={close}
-						>
-							<CloseIcon size="lg" />
-						</button>
-					</div>
-					<div class="workbench-search-modes flex items-center justify-between gap-2 border-line border-b px-4 py-2">
-						<fieldset class="flex min-w-0 items-center gap-1">
-							<legend class="sr-only">Search mode</legend>
-							<For each={["search", "ask"] as const}>
-								{(choice) => (
-									<Button
-										variant="ghost"
-										size="sm"
-										class="aria-pressed:bg-fill-strong aria-pressed:text-fg"
-										aria-pressed={mode() === choice ? "true" : "false"}
-										onClick={() => {
-											setMode(choice);
+						<div class="workbench-search-modes flex items-center justify-between gap-2 border-line border-b px-4 py-2">
+							<fieldset class="flex min-w-0 items-center gap-1">
+								<legend class="sr-only">Search mode</legend>
+								<For each={["search", "ask"] as const}>
+									{(choice) => (
+										<Button
+											variant="ghost"
+											size="sm"
+											class="aria-pressed:bg-fill-strong aria-pressed:text-fg"
+											aria-pressed={mode() === choice ? "true" : "false"}
+											onClick={() => {
+												setMode(choice);
+												searchInput?.focus();
+											}}
+										>
+											{choice === "ask" ? "Ask Grid" : "Search"}
+										</Button>
+									)}
+								</For>
+							</fieldset>
+							<span
+								class="hidden min-w-0 truncate text-caption text-fg-muted md:block"
+								title={scope()}
+							>
+								{scope()}
+							</span>
+						</div>
+						<SearchField
+							inputRef={(node) => {
+								searchInput = node;
+							}}
+							label={mode() === "ask" ? "Ask Grid" : "Search"}
+							value={query()}
+							onInput={setQuery}
+							onClear={
+								shell.desktop() && mode() === "search"
+									? () => {
+											setQuery("");
 											searchInput?.focus();
-										}}
-									>
-										{choice === "ask" ? "Ask Grid" : "Search"}
-									</Button>
-								)}
-							</For>
-						</fieldset>
-						<span
-							class="hidden min-w-0 truncate text-caption text-fg-muted md:block"
-							title={scope()}
-						>
-							{scope()}
-						</span>
-					</div>
-					<SearchField
-						inputRef={(node) => {
-							searchInput = node;
-						}}
-						label={mode() === "ask" ? "Ask Grid" : "Search"}
-						value={query()}
-						onInput={setQuery}
-						onClear={
-							shell.desktop() && mode() === "search"
-								? () => {
-										setQuery("");
-										searchInput?.focus();
-									}
-								: undefined
-						}
-						onKeyDown={onKeyDown}
-						asking={mode() === "ask"}
-						placeholder={
-							mode() === "ask"
-								? last()
-									? "Ask a follow-up…"
-									: "Ask anything about your work…"
-								: `Search ${scope()}…`
-						}
-					/>
-					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+										}
+									: undefined
+							}
+							onKeyDown={onKeyDown}
+							asking={mode() === "ask"}
+							placeholder={
+								mode() === "ask"
+									? last()
+										? "Ask a follow-up…"
+										: "Ask anything about your work…"
+									: `Search ${scope()}…`
+							}
+						/>
+						<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+							<Show
+								when={mode() === "ask"}
+								fallback={
+									<div class="flex flex-col p-1.5">
+										<Show when={query().trim().length >= 2}>
+											<output class="px-2.5 pt-1 text-caption text-fg-muted">
+												{unavailable()
+													? `Could not search ${unavailable()}.`
+													: fetching()
+														? "Searching your workspace…"
+														: resultCount() === 0
+															? "No matching threads, files, tasks or notes."
+															: `${resultCount()} workspace result${resultCount() === 1 ? "" : "s"}`}
+											</output>
+											<Show when={unavailable()}>
+												<div class="px-2.5 pt-1">
+													<LinkButton onClick={() => setSearchRevision((n) => n + 1)}>
+														Retry search
+													</LinkButton>
+												</div>
+											</Show>
+										</Show>
+										<Show
+											when={rows().length > 0}
+											fallback={
+												<p class="px-3 py-8 text-center text-body text-fg-subtle">
+													Nothing matches.
+												</p>
+											}
+										>
+											<For each={groups()}>
+												{(group) => (
+													<ResultGroup label={group.label}>
+														<For each={group.rows}>
+															{(row) => (
+																<ResultRow
+																	icon={row.icon()}
+																	label={row.label}
+																	hint={row.hint}
+																	keys={row.keys}
+																	active={active() === row.id}
+																	onHover={() => setActive(row.id)}
+																	onPick={row.run}
+																/>
+															)}
+														</For>
+													</ResultGroup>
+												)}
+											</For>
+										</Show>
+									</div>
+								}
+							>
+								<div class="flex flex-col gap-5 p-5">
+									<For each={turns()}>
+										{(turn, index) => (
+											<Stack gap={4}>
+												<Text tone="strong" weight="medium">
+													{turn.question}
+												</Text>
+												<Text size="caption" tone="subtle">
+													{cited(turn).length
+														? `Grid · from ${cited(turn).length} source${cited(turn).length === 1 ? "" : "s"} you can see`
+														: "Grid"}
+												</Text>
+												<CitedText text={turn.answer.answer} />
+												<Show when={cited(turn).length > 0}>
+													<SourceList>
+														<For each={cited(turn)}>
+															{(source) => (
+																<SourceRow
+																	n={source.n}
+																	icon={SOURCE_ICONS[source.kind]()}
+																	title={source.title}
+																	meta={source.meta}
+																	onOpen={source.href ? () => go(source.href ?? "/") : undefined}
+																/>
+															)}
+														</For>
+													</SourceList>
+												</Show>
+												<Show
+													when={index() === turns().length - 1 && turn.answer.followUps.length > 0}
+												>
+													<FollowUps
+														items={turn.answer.followUps}
+														onPick={(next) => void ask(next)}
+													/>
+												</Show>
+											</Stack>
+										)}
+									</For>
+									<Show when={asking()}>
+										{(question) => (
+											<Stack gap={2}>
+												<Text tone="strong" weight="medium">
+													{question()}
+												</Text>
+												<div class="flex items-center gap-2 text-caption text-fg-subtle">
+													<Spinner label="Reading" /> Reading your notes, threads, commits and pull
+													requests…
+												</div>
+											</Stack>
+										)}
+									</Show>
+									<Show when={askError()}>
+										{(message) => <Alert tone="danger" title={message()} />}
+									</Show>
+									<Show when={!turns().length && !asking() && !askError()}>
+										<Text tone="subtle">
+											Ask about decisions, past work, why something is the way it is. Grid answers
+											only from what you can already see in {scope()}, and shows where each answer
+											came from.
+										</Text>
+									</Show>
+								</div>
+							</Show>
+						</div>
 						<Show
 							when={mode() === "ask"}
 							fallback={
-								<div class="flex flex-col p-1.5">
-									<Show when={query().trim().length >= 2}>
-										<output class="px-2.5 pt-1 text-caption text-fg-muted">
-											{unavailable()
-												? `Could not search ${unavailable()}.`
-												: fetching()
-													? "Searching your workspace…"
-													: resultCount() === 0
-														? "No matching threads, files, tasks or notes."
-														: `${resultCount()} workspace result${resultCount() === 1 ? "" : "s"}`}
-										</output>
-										<Show when={unavailable()}>
-											<div class="px-2.5 pt-1">
-												<LinkButton onClick={() => setSearchRevision((n) => n + 1)}>
-													Retry search
-												</LinkButton>
-											</div>
-										</Show>
-									</Show>
-									<Show
-										when={rows().length > 0}
-										fallback={
-											<p class="px-3 py-8 text-center text-body text-fg-subtle">Nothing matches.</p>
-										}
-									>
-										<For each={groups()}>
-											{(group) => (
-												<ResultGroup label={group.label}>
-													<For each={group.rows}>
-														{(row) => (
-															<ResultRow
-																icon={row.icon()}
-																label={row.label}
-																hint={row.hint}
-																keys={row.keys}
-																active={active() === row.id}
-																onHover={() => setActive(row.id)}
-																onPick={row.run}
-															/>
-														)}
-													</For>
-												</ResultGroup>
-											)}
-										</For>
-									</Show>
-								</div>
+								<SearchFooter
+									keys={
+										<>
+											<KeyHint keys="↑↓">move</KeyHint>
+											<KeyHint keys="↵">open</KeyHint>
+											<KeyHint keys="Ctrl/⌘ ↵">ask</KeyHint>
+										</>
+									}
+									note={<span>Searching {scope()}</span>}
+								/>
 							}
 						>
-							<div class="flex flex-col gap-5 p-5">
-								<For each={turns()}>
-									{(turn, index) => (
-										<Stack gap={4}>
-											<Text tone="strong" weight="medium">
-												{turn.question}
-											</Text>
-											<Text size="caption" tone="subtle">
-												{cited(turn).length
-													? `Grid · from ${cited(turn).length} source${cited(turn).length === 1 ? "" : "s"} you can see`
-													: "Grid"}
-											</Text>
-											<CitedText text={turn.answer.answer} />
-											<Show when={cited(turn).length > 0}>
-												<SourceList>
-													<For each={cited(turn)}>
-														{(source) => (
-															<SourceRow
-																n={source.n}
-																icon={SOURCE_ICONS[source.kind]()}
-																title={source.title}
-																meta={source.meta}
-																onOpen={source.href ? () => go(source.href ?? "/") : undefined}
-															/>
-														)}
-													</For>
-												</SourceList>
-											</Show>
-											<Show
-												when={index() === turns().length - 1 && turn.answer.followUps.length > 0}
-											>
-												<FollowUps
-													items={turn.answer.followUps}
-													onPick={(next) => void ask(next)}
-												/>
-											</Show>
-										</Stack>
-									)}
-								</For>
-								<Show when={asking()}>
-									{(question) => (
-										<Stack gap={2}>
-											<Text tone="strong" weight="medium">
-												{question()}
-											</Text>
-											<div class="flex items-center gap-2 text-caption text-fg-subtle">
-												<Spinner label="Reading" /> Reading your notes, threads, commits and pull
-												requests…
-											</div>
-										</Stack>
-									)}
-								</Show>
-								<Show when={askError()}>
-									{(message) => <Alert tone="danger" title={message()} />}
-								</Show>
-								<Show when={!turns().length && !asking() && !askError()}>
-									<Text tone="subtle">
-										Ask about decisions, past work, why something is the way it is. Grid answers
-										only from what you can already see in {scope()}, and shows where each answer
-										came from.
-									</Text>
-								</Show>
-							</div>
-						</Show>
-					</div>
-					<Show
-						when={mode() === "ask"}
-						fallback={
 							<SearchFooter
-								keys={
-									<>
-										<KeyHint keys="↑↓">move</KeyHint>
-										<KeyHint keys="↵">open</KeyHint>
-										<KeyHint keys="Ctrl/⌘ ↵">ask</KeyHint>
-									</>
+								keys={<span>Answers only use what you can already see</span>}
+								note={
+									<Show when={last()}>
+										<LinkButton onClick={() => void saveAsNote()}>Save as note</LinkButton>
+										<Button size="sm" onClick={() => setQuery("")}>
+											Ask a follow-up
+										</Button>
+									</Show>
 								}
-								note={<span>Searching {scope()}</span>}
 							/>
-						}
-					>
-						<SearchFooter
-							keys={<span>Answers only use what you can already see</span>}
-							note={
-								<Show when={last()}>
-									<LinkButton onClick={() => void saveAsNote()}>Save as note</LinkButton>
-									<Button size="sm" onClick={() => setQuery("")}>
-										Ask a follow-up
-									</Button>
-								</Show>
-							}
-						/>
-					</Show>
-				</SearchPanel>
+						</Show>
+					</SearchPanel>
+				</Show>
 			</Show>
 		</Dialog>
 	);

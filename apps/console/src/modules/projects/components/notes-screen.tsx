@@ -65,7 +65,7 @@ import { draftsStore } from "@/modules/chat/stores/drafts";
 import { offeredProviders, providersStore } from "@/modules/chat/stores/providers";
 import { threadsStore } from "@/modules/chat/stores/threads";
 import { placementsStore } from "@/modules/environments";
-import { ShellSlot } from "@/modules/shell";
+import { ShellSlot, useShell } from "@/modules/shell";
 import { useWorkspaces } from "@/modules/workspaces";
 
 import { useWorkspace } from "../context/workspace-context";
@@ -85,6 +85,7 @@ import { notesStore } from "../stores/notes";
 import type { Note, NoteIcon as NoteGlyph, NotePatch } from "../types/project.types";
 
 import { ProjectRecordHeading } from "./project-record-heading";
+import { DesktopDocuments } from "./documents-desktop";
 
 export { noteSummary } from "../lib/note-doc";
 
@@ -169,6 +170,38 @@ const NOTE_MENU = (note: Note, writable = true): MenuGroup[] => [
  * for a new one.
  */
 export function NotesScreen(): JSX.Element {
+	const shell = useShell();
+	const params = useParams<{ slug: string; note?: string }>(),
+		[query] = useSearchParams<{ revision?: string; note?: string }>();
+	const id = () => params.note || query.note;
+	return (
+		<Show
+			when={!shell.desktop() && query.revision !== undefined && id()}
+			fallback={<NotesContent />}
+		>
+			{(source) => (
+				<div class="project-record-page">
+					<ScreenState
+						kind="empty"
+						title="Open this revision on desktop"
+						description="This link is for a frozen requirement revision. The current editable note has not been substituted."
+						action={
+							<a
+								href={workspaceHref(
+									`/notes/${encodeURIComponent(params.slug)}/${encodeURIComponent(source())}`,
+								)}
+							>
+								Open the current note instead
+							</a>
+						}
+					/>
+				</div>
+			)}
+		</Show>
+	);
+}
+function NotesContent(): JSX.Element {
+	const shell = useShell();
 	const auth = useAuth();
 	const workspace = useWorkspace();
 	const workspaces = useWorkspaces();
@@ -204,12 +237,15 @@ export function NotesScreen(): JSX.Element {
 	onSettled(() => threadsStore.watchRunning(() => auth.token()));
 
 	// Links from before notes had their own path (`/notes/beta?note=<id>`) still open the note.
-	const [legacy] = useSearchParams<{ note?: string }>();
+	const [legacy] = useSearchParams<{ note?: string; tools?: string; revision?: string }>();
 	createEffect(
-		() => [legacy.note, params.note, slug()] as const,
-		([old, current, projectSlug]) => {
+		() => [legacy.note, params.note, slug(), legacy.revision] as const,
+		([old, current, projectSlug, revision]) => {
 			if (old && !current && projectSlug)
-				navigate(`/notes/${projectSlug}/${encodeURIComponent(old)}`, { replace: true });
+				navigate(
+					`/notes/${projectSlug}/${encodeURIComponent(old)}${revision !== undefined ? `?revision=${encodeURIComponent(revision)}` : ""}`,
+					{ replace: true },
+				);
 		},
 	);
 
@@ -282,128 +318,154 @@ export function NotesScreen(): JSX.Element {
 				</div>
 			}
 		>
-			<ShellSlot name="panelActions">
-				<IconButton
-					label="Search notes"
-					size="sm"
-					aria-pressed={searching() ? "true" : "false"}
-					onClick={() => {
-						if (searching()) setQuery("");
-						setSearching(!searching());
-					}}
-				>
-					<SearchIcon />
-				</IconButton>
-				<Show when={writable()}>
-					<IconButton label="New note" size="sm" onClick={() => open("new")}>
-						<PlusIcon />
-					</IconButton>
-				</Show>
-			</ShellSlot>
-			<ShellSlot name="panel">
-				<Show when={searching()}>
-					<div class="px-1 pb-1">
-						<NoteSearchField
-							compact
-							autofocus
-							label="Search notes"
-							placeholder="Search notes"
-							value={query()}
-							onInput={setQuery}
-							onKeyDown={(event) => {
-								if (event.key === "Escape") {
-									setQuery("");
-									setSearching(false);
-								}
-							}}
-						/>
-					</div>
-				</Show>
-				<Show when={notesStore.error(slug())}>
-					<output class="px-2 py-2 project-record-meta">Notes could not refresh.</output>
-				</Show>
-				<Show when={notesStore.loaded(slug())} fallback={<PanelSkeleton />}>
-					<Show when={pinned().length}>
-						<NoteGroupLabel>Pinned</NoteGroupLabel>
-						<For each={pinned()}>
-							{(note) => (
-								<PanelRow
-									note={note}
-									href={href(note.id)}
-									current={note.id === selected()}
-									writable={writable()}
-									onAct={(id) => act(note, id)}
-								/>
-							)}
-						</For>
-					</Show>
-					<Show when={recent().length}>
-						<NoteGroupLabel>Recent</NoteGroupLabel>
-						<For each={recent()}>
-							{(note) => (
-								<PanelRow
-									note={note}
-									href={href(note.id)}
-									current={note.id === selected()}
-									writable={writable()}
-									onAct={(id) => act(note, id)}
-								/>
-							)}
-						</For>
-					</Show>
-					<Show when={found().length === 0 && !notesStore.error(slug())}>
-						<Text size="caption" tone="subtle" class="px-2 py-2">
-							{query().trim() ? "No notes match." : "No notes yet."}
-						</Text>
-					</Show>
-				</Show>
-			</ShellSlot>
-
 			<Show
-				when={selected()}
+				when={
+					shell.desktop() &&
+					selected() !== "new" &&
+					(legacy.tools !== "1" || legacy.revision !== undefined)
+				}
 				fallback={
-					<NotesHome
-						slug={slug()}
-						projectName={project()?.name ?? slug()}
-						writable={writable()}
-						notes={notes()}
-						pinned={pinned()}
-						recent={recent()}
-						query={query()}
-						onQuery={setQuery}
-						href={href}
-						onNew={() => open("new")}
-						onAct={act}
-						onRetry={retry}
-						onAsk={ask}
-					/>
+					<>
+						<ShellSlot name="panelActions">
+							<IconButton
+								label="Search notes"
+								size="sm"
+								aria-pressed={searching() ? "true" : "false"}
+								onClick={() => {
+									if (searching()) setQuery("");
+									setSearching(!searching());
+								}}
+							>
+								<SearchIcon />
+							</IconButton>
+							<Show when={writable()}>
+								<IconButton label="New note" size="sm" onClick={() => open("new")}>
+									<PlusIcon />
+								</IconButton>
+							</Show>
+						</ShellSlot>
+						<ShellSlot name="panel">
+							<Show when={searching()}>
+								<div class="px-1 pb-1">
+									<NoteSearchField
+										compact
+										autofocus
+										label="Search notes"
+										placeholder="Search notes"
+										value={query()}
+										onInput={setQuery}
+										onKeyDown={(event) => {
+											if (event.key === "Escape") {
+												setQuery("");
+												setSearching(false);
+											}
+										}}
+									/>
+								</div>
+							</Show>
+							<Show when={notesStore.error(slug())}>
+								<output class="px-2 py-2 project-record-meta">Notes could not refresh.</output>
+							</Show>
+							<Show when={notesStore.loaded(slug())} fallback={<PanelSkeleton />}>
+								<Show when={pinned().length}>
+									<NoteGroupLabel>Pinned</NoteGroupLabel>
+									<For each={pinned()}>
+										{(note) => (
+											<PanelRow
+												note={note}
+												href={href(note.id)}
+												current={note.id === selected()}
+												writable={writable()}
+												onAct={(id) => act(note, id)}
+											/>
+										)}
+									</For>
+								</Show>
+								<Show when={recent().length}>
+									<NoteGroupLabel>Recent</NoteGroupLabel>
+									<For each={recent()}>
+										{(note) => (
+											<PanelRow
+												note={note}
+												href={href(note.id)}
+												current={note.id === selected()}
+												writable={writable()}
+												onAct={(id) => act(note, id)}
+											/>
+										)}
+									</For>
+								</Show>
+								<Show when={found().length === 0 && !notesStore.error(slug())}>
+									<Text size="caption" tone="subtle" class="px-2 py-2">
+										{query().trim() ? "No notes match." : "No notes yet."}
+									</Text>
+								</Show>
+							</Show>
+						</ShellSlot>
+
+						<Show
+							when={selected()}
+							fallback={
+								<NotesHome
+									slug={slug()}
+									projectName={project()?.name ?? slug()}
+									writable={writable()}
+									notes={notes()}
+									pinned={pinned()}
+									recent={recent()}
+									query={query()}
+									onQuery={setQuery}
+									href={href}
+									onNew={() => open("new")}
+									onAct={act}
+									onRetry={retry}
+									onAsk={ask}
+								/>
+							}
+						>
+							{/* A pending write belongs to the project where it was typed. On a project switch
+				    the departing editor flushes against that stable slug, even for two /new links. */}
+							<Show when={slug()} keyed>
+								{(owningProject) => (
+									<NoteView
+										id={selected()}
+										slug={owningProject}
+										projectName={project()?.name ?? slug()}
+										writable={writable()}
+										onRetry={retry}
+										onOpen={(id) => {
+											// Do not pull someone back after they have opened a different document.
+											if (slug() === owningProject && selected() === "new") {
+												navigate(
+													`/notes/${owningProject}/${encodeURIComponent(id)}${shell.desktop() ? "?tools=1" : ""}`,
+													{ replace: true },
+												);
+											}
+										}}
+										onBack={() => open(null)}
+										onAct={act}
+										onChange={change}
+										onAsk={ask}
+									/>
+								)}
+							</Show>
+						</Show>
+					</>
 				}
 			>
-				{/* A pending write belongs to the project where it was typed. On a project switch
-				    the departing editor flushes against that stable slug, even for two /new links. */}
-				<Show when={slug()} keyed>
-					{(owningProject) => (
-						<NoteView
-							id={selected()}
-							slug={owningProject}
-							projectName={project()?.name ?? slug()}
-							writable={writable()}
-							onRetry={retry}
-							onOpen={(id) => {
-								// Do not pull someone back after they have opened a different document.
-								if (slug() === owningProject && selected() === "new") {
-									navigate(`/notes/${owningProject}/${encodeURIComponent(id)}`, { replace: true });
-								}
-							}}
-							onBack={() => open(null)}
-							onAct={act}
-							onChange={change}
-							onAsk={ask}
-						/>
-					)}
-				</Show>
+				<DesktopDocuments
+					slug={slug()}
+					selected={selected()}
+					projectName={project()?.name ?? slug()}
+					notes={notes()}
+					writable={writable()}
+					href={href}
+					onRetry={retry}
+					onChange={change}
+					onAct={act}
+					onAsk={ask}
+				/>
 			</Show>
-
 			<ConfirmDialog
 				open={deleting() !== null}
 				title="Delete this note?"

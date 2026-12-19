@@ -20,3 +20,9 @@ export type { Note, Project, Task, TaskStatus } from "./types/project.types";
 export { Mascot, ProjectIcon, SYMBOL_ICONS } from "./components/project-icon";
 export { PROJECT_COLORS, PROJECT_MASCOTS, PROJECT_SYMBOLS, projectColor } from "./lib/project-look";
 export { notesStore } from "./stores/notes";
+export {
+	listRequirementRevisions,
+	documentRequirementHref,
+	requirementLabel,
+	type RequirementVersionSummary,
+} from "./services/requirement-revisions";

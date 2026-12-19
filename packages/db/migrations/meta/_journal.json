@@ -127,6 +127,13 @@
       "when": 1794298613021,
       "tag": "0017_machines",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797681600000,
+      "tag": "0018_requirement_revisions",
+      "breakpoints": true
     }
   ]
 }

@@ -126,6 +126,10 @@ describe("NotesScreen", () => {
 	const where = () => container.querySelector('[data-slot="where"]')?.textContent ?? "";
 
 	beforeEach(() => {
+		// These are the retained Notes/PWA workflows. The Grid 2 desktop projection is verified separately.
+		(
+			window as unknown as { happyDOM: { setInnerWidth: (w: number) => void } }
+		).happyDOM.setInnerWidth(390);
 		notes = [answer, rules, release];
 		posted = null;
 		pendingCreate = null;
@@ -392,5 +396,19 @@ describe("NotesScreen", () => {
 		await settle();
 		const rows = [...panel().querySelectorAll("a[href^='/notes/beta/']")];
 		expect(rows.map((row) => row.getAttribute("href"))).toEqual(["/notes/beta/n1"]);
+	});
+	it("does not present today's editable note as a frozen revision on the original phone PWA", async () => {
+		mount("/notes/beta/n2?revision=2");
+		await settle();
+		expect(container.textContent).toContain("Open this revision on desktop");
+		expect(container.querySelector("h1.project-note-title")).toBeNull();
+		expect(container.querySelector('textarea[aria-label="Note"]')).toBeNull();
+		const current = Array.from(container.querySelectorAll("a")).find((a) =>
+			a.textContent?.includes("Open the current note instead"),
+		);
+		expect(current?.getAttribute("href")).toBe("/notes/beta/n2");
+		current?.click();
+		await settle();
+		expect(container.querySelector("h1.project-note-title")?.textContent).toBe("ETA rules");
 	});
 });

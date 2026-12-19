@@ -1,0 +1,85 @@
+/* The desktop Projects/Overview/Activity layout is sourced from 82:2354. */
+@media (min-width: 64rem) {
+	.grid2-project-status { display: inline-flex; gap: .5rem; align-items: center; }
+	.grid2-project-status > span { border: 1px solid currentColor; inline-size: .5rem; block-size: .5rem; border-radius: 50%; flex: none; }
+	.grid2-disabled { color: var(--grid2-faint); }
+	.grid2-project-tabs, .grid2-project-actions { display: flex; gap: .25rem; align-items: center; }
+	.grid2-project-scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
+	.grid2-project-overview {
+		inline-size: min(100% - 2rem, 52.25rem);
+		margin-inline: auto;
+		padding-block: clamp(2rem, 6.7vh, 4.1875rem) 2rem;
+	}
+	.grid2-project-intro { min-block-size: 7.8125rem; padding-inline: 1rem; }
+	.grid2-project-identity {
+		display: grid;
+		place-items: center;
+		inline-size: 2.25rem;
+		block-size: 2.25rem;
+		border-radius: .4375rem;
+		background: var(--grid2-selected);
+	}
+	.grid2-project-intro h1 {
+		margin-block-start: .75rem;
+		color: var(--grid2-ink);
+		font-size: 1.5rem;
+		line-height: 1.875rem;
+		font-weight: 600;
+		letter-spacing: -.036em;
+		overflow-wrap: anywhere;
+	}
+	.grid2-project-intro p {
+		margin-block-start: .25rem;
+		padding-block-end: .5rem;
+		color: var(--grid2-ink);
+		font-size: .9375rem;
+		line-height: 1.375rem;
+		overflow-wrap: anywhere;
+	}
+	.grid2-project-properties {
+		display: flex;
+		flex-wrap: wrap;
+		gap: .5rem;
+		padding: 0 .4375rem;
+		margin-block: 0 1rem;
+	}
+	.grid2-property {
+		display: flex;
+		align-items: center;
+		gap: .3125rem;
+		min-block-size: 1.75rem;
+		max-inline-size: 100%;
+		padding-inline: .625rem;
+		border-radius: 99rem;
+		background: var(--grid2-card);
+		font-size: .75rem;
+		line-height: 1rem;
+	}
+	.grid2-project-update-link {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: .375rem;
+		min-block-size: 4.125rem;
+		padding: .75rem;
+		border: 1px solid var(--kit-line-strong);
+		border-radius: .5625rem;
+		color: var(--grid2-muted);
+		font-size: .8125rem;
+	}
+	.grid2-project-update-link:hover { background: var(--grid2-chip); color: var(--grid2-ink); }
+	.grid2-project-description { margin-block-start: 2.625rem; padding-inline: 1rem; }
+	.grid2-project-description h2 {
+		color: var(--grid2-muted);
+		font-size: .8125rem;
+		line-height: 1.125rem;
+		font-weight: 400;
+	}
+	.grid2-project-description p {
+		margin-block-start: 1.125rem;
+		font-size: .9375rem;
+		line-height: 1.5rem;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+}

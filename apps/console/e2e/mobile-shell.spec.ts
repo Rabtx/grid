@@ -185,8 +185,10 @@ test("mobile navigation, scoped pins, recent threads and the keyboard share one 
 	await expect(page.getByRole("button", { name: "Terminal" })).toHaveCount(0);
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await expect(dock).toBeHidden();
-	await expect(page.getByRole("navigation", { name: "Destinations" })).toBeVisible();
-	await expect(page.getByRole("navigation", { name: "Workspace" })).toBeVisible();
+	const desktop = page.getByRole("navigation", { name: "Destinations", exact: true });
+	await expect(desktop).toBeVisible();
+	await desktop.getByRole("button", { name: "Projects", exact: true }).click();
+	await expect(page.getByRole("navigation", { name: "Workspace", exact: true })).toBeVisible();
 	expect(errors).toEqual([]);
 });
 

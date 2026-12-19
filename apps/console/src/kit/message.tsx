@@ -57,7 +57,10 @@ export function UserMessage(props: {
 					<For each={props.attachments}>{(name) => <Attachment name={name} />}</For>
 				</div>
 			</Show>
-			<div class="min-w-0 max-w-[min(88%,36rem)] rounded-kit-2xl bg-selection px-4 py-2.5 text-body-lg text-fg [overflow-wrap:anywhere] lg:max-w-xl">
+			<div
+				data-grid2-prompt-bubble
+				class="min-w-0 max-w-[min(88%,36rem)] rounded-kit-2xl bg-selection px-4 py-2.5 text-body-lg text-fg [overflow-wrap:anywhere] lg:max-w-xl"
+			>
 				<div
 					class={`whitespace-pre-wrap break-words ${props.clamp && !open() ? "line-clamp-4" : ""}`}
 				>

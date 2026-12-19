@@ -14,6 +14,8 @@ type ShellState = {
 	tabs: () => Slot | null;
 	/** The breadcrumb's last step after the section ("Inbox / Needs you"). */
 	crumb: () => Slot | null;
+	/** Extra controls beside the desktop section label, rather than a separate toolbar row. */
+	sectionActions: () => Slot | null;
 	/** The screen's actions on the right of the desktop top bar. */
 	actions: () => Slot | null;
 	/** The phone header's line under the title ("4 need you"). */
@@ -50,6 +52,7 @@ type ShellState = {
 type SlotName =
 	| "tabs"
 	| "crumb"
+	| "sectionActions"
 	| "actions"
 	| "subtitle"
 	| "panel"
@@ -74,6 +77,7 @@ function rememberedCollapsed(): boolean {
 export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 	const [tabs, setTabs] = createSignal<Slot | null>(null);
 	const [crumb, setCrumb] = createSignal<Slot | null>(null);
+	const [sectionActions, setSectionActions] = createSignal<Slot | null>(null);
 	const [actions, setActions] = createSignal<Slot | null>(null);
 	const [subtitle, setSubtitle] = createSignal<Slot | null>(null);
 	const [panel, setPanel] = createSignal<Slot | null>(null);
@@ -84,6 +88,7 @@ export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 	const setters = {
 		tabs: setTabs,
 		crumb: setCrumb,
+		sectionActions: setSectionActions,
 		actions: setActions,
 		subtitle: setSubtitle,
 		panel: setPanel,
@@ -109,6 +114,7 @@ export function ShellProvider(props: { children: JSX.Element }): JSX.Element {
 		phonePins: createPhonePins(),
 		tabs,
 		crumb,
+		sectionActions,
 		actions,
 		subtitle,
 		panel,
