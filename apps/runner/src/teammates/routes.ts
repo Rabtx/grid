@@ -118,6 +118,11 @@ export async function teammateRequest(
 			});
 			const latest = rows.slice(0, 100);
 			if (selectedRow && !latest.some((row) => row.id === selectedRow.id)) latest.push(selectedRow);
+			const observations = store.latestChecks(
+				workspace,
+				project,
+				latest.map((row) => row.id),
+			);
 			const checkpoints = store.recordedCheckpoints(
 				workspace,
 				project,
@@ -133,6 +138,7 @@ export async function teammateRequest(
 						taskKey: row.taskKey,
 						taskTitle: row.taskTitle,
 						teammateId: row.teammateId,
+						lastCheck: observations.get(row.id) ?? null,
 						checkpoint: checkpoints.get(row.id) ?? null,
 					})),
 				},

@@ -246,7 +246,7 @@ export function TitleBar(): JSX.Element {
 						</Show>
 					</Show>
 				</nav>
-				<Show when={projectRecord()}>
+				<Show when={projectRecord() || location.pathname.startsWith("/board/")}>
 					<div class="grid2-overview-copy">
 						<button
 							type="button"

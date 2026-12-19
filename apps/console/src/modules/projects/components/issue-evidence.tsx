@@ -2,7 +2,12 @@ import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 
 import { BackIcon, CloseIcon, Dialog } from "@/kit";
-import { fetchProjectAttemptFacts, type LegacyRun } from "@/lib/project-attempt-facts";
+import {
+	checkObservation,
+	checkPolicy,
+	fetchProjectAttemptFacts,
+	type LegacyRun,
+} from "@/lib/project-attempt-facts";
 import { useAuth } from "@/modules/auth";
 import { placementsStore, scopeFor } from "@/modules/environments";
 import { useWorkspaces } from "@/modules/workspaces";
@@ -25,6 +30,7 @@ export function useIssueEvidence(props: { project: string; issue: EvidenceIssue 
 	const [refs, setRefs] = createSignal<RequirementVersionSummary[] | "error" | "loading">(
 		"loading",
 	);
+	const [required, setRequired] = createSignal<readonly string[] | null>(null);
 	const [attempts, setAttempts] = createSignal<LegacyRun[] | "error" | "loading">("loading");
 	const [refRevision, setRefRevision] = createSignal(0);
 	const [attemptRevision, setAttemptRevision] = createSignal(0);
@@ -62,6 +68,7 @@ export function useIssueEvidence(props: { project: string; issue: EvidenceIssue 
 			] as const,
 		([token, workspace, slug, number, scope]) => {
 			let active = true;
+			setRequired(null);
 			setAttempts("loading");
 			if (!token || !workspace || !slug) {
 				setAttempts("error");
@@ -71,6 +78,7 @@ export function useIssueEvidence(props: { project: string; issue: EvidenceIssue 
 			void fetchProjectAttemptFacts(token, scope, slug, undefined, number).then(
 				(result) => {
 					if (!active) return;
+					setRequired(result.currentRequiredChecks);
 					setAttempts(
 						Array.isArray(result.attempts)
 							? result.attempts.filter(
@@ -119,6 +127,7 @@ export function useIssueEvidence(props: { project: string; issue: EvidenceIssue 
 	});
 	return {
 		refs,
+		required,
 		attempts,
 		linked,
 		latest,
@@ -315,6 +324,7 @@ export function IssueLatestAttempt(props: { evidence: Evidence }): JSX.Element {
 							}
 						>
 							<p>No recorded attempt</p>
+							<small>{checkPolicy(props.evidence.required())}</small>
 						</Show>
 					</Show>
 				}
@@ -336,6 +346,8 @@ export function IssueLatestAttempt(props: { evidence: Evidence }): JSX.Element {
 								</p>
 							)}
 						</Show>
+						<p>{checkObservation(attempt())}</p>
+						<small>{checkPolicy(props.evidence.required())}</small>
 						<p>
 							{attempt().submittedForReview
 								? "Submitted for review. No acceptance recorded."

@@ -2,10 +2,10 @@
 
 .bp-workspace {
 	--bp-canvas: #121212;
-	--bp-card: #171719;
-	--bp-raised: #1b1b1d;
+	--bp-card: #1a1a1a;
+	--bp-raised: #1b1b1b;
 	--bp-active: #222226;
-	--bp-stroke: #303036;
+	--bp-stroke: #282828;
 	--bp-dot: #323237;
 	--bp-ink: #eeeeef;
 	--bp-secondary: #a2a2a9;
@@ -20,7 +20,7 @@
 	min-height: 100%;
 	background: var(--bp-canvas);
 	color: var(--bp-ink);
-	font: normal 13px/1.45 Inter,system-ui,sans-serif;
+	font: normal 13px/1.45 var(--kit-font);
 }
 
 @media(prefers-color-scheme:light) {
@@ -164,7 +164,7 @@
 }
 
 .bp-content {
-	padding: 16px 24px 32px;
+	padding: 20px 26px 32px;
 	max-width: 1680px;
 	margin: auto;
 }
@@ -183,7 +183,7 @@
 	gap: 10px;
 	font-size: 28px;
 	line-height: 36px;
-	font-weight: 650;
+	font-weight: 600;
 	letter-spacing: -.025em;
 }
 

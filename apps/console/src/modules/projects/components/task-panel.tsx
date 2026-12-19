@@ -723,8 +723,7 @@ function TaskFields(props: {
 									when={work().length > 0}
 									fallback={
 										<p class="px-2.5 pb-1 text-caption text-fg-subtle">
-											No agent has worked on this task yet. Start one below, and its thread shows
-											here.
+											No agent threads are linked to this issue. Start a conversation below.
 										</p>
 									}
 								>

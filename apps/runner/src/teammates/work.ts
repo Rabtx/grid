@@ -387,6 +387,7 @@ export class TeammateWork {
 		while (this.deps.store.run(run.id)?.state === "working") {
 			const proof = await policy.check(run);
 			if (this.deps.store.run(run.id)?.state !== "working") return;
+			this.deps.store.recordCheck(run.id, proof);
 			if (proof.status === "passed") {
 				this.deps.store.recordVerification(run.id, proof.head, proof.pull);
 				policy.record?.(run, "passed", `PR #${proof.pull}, commit ${proof.head}`);

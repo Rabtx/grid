@@ -5,7 +5,7 @@ import { createMemo, createUniqueId, For, Show } from "solid-js";
 import { Popover } from "@/kit";
 import { ScreenState } from "@/kit/screen-state";
 import { workspaceHref } from "@/lib/active-workspace";
-import type { LegacyRun } from "@/lib/project-attempt-facts";
+import { checkObservation, type LegacyRun } from "@/lib/project-attempt-facts";
 import { ShellSlot } from "@/modules/shell";
 
 import { examplePull, pullLabel, stepInfo } from "./blueprint-data";
@@ -242,6 +242,7 @@ export function MobileBlueprintRun(props: {
 					</ol>
 				</section>
 				<section class="bp-run-boundary">
+					<Show when={!props.sample && props.run}>{(run) => <p>{checkObservation(run())}</p>}</Show>
 					<h3>{props.sample ? "If changes are requested" : "Read-only evidence"}</h3>
 					<p>
 						{props.sample

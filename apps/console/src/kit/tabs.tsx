@@ -15,7 +15,7 @@ export type TabOption<T extends string> = {
 	controls?: string;
 };
 
-/** Underlined tabs across a panel: sections of one thing (Companies · People · Investors). */
+/** Pill tabs across a panel: sections of one thing (Companies · People · Investors). */
 export function Tabs<T extends string>(props: {
 	label: string;
 	options: readonly TabOption<T>[];
@@ -32,7 +32,7 @@ export function Tabs<T extends string>(props: {
 			}}
 			role="tablist"
 			aria-label={props.label}
-			class={`edge-fade flex items-center gap-5 overflow-x-auto [scrollbar-width:none] ${props.class ?? ""}`}
+			class={`grid-view-tabs edge-fade flex items-center gap-1 overflow-x-auto [scrollbar-width:none] ${props.class ?? ""}`}
 		>
 			<For each={props.options}>
 				{(option) => (
@@ -44,7 +44,7 @@ export function Tabs<T extends string>(props: {
 							if (props.value !== option.value) tap();
 							props.onChange(option.value);
 						}}
-						class="focus-ring relative flex h-kit-control shrink-0 items-center gap-1.5 text-body text-fg-subtle transition-colors duration-fast hover:text-fg aria-selected:text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 after:rounded-full after:bg-transparent aria-selected:after:bg-fg"
+						class="focus-ring flex shrink-0 items-center gap-1.5 text-body text-fg-muted transition-colors duration-fast hover:text-fg aria-selected:text-fg"
 					>
 						{option.icon}
 						{option.label}
@@ -76,6 +76,7 @@ export function Segmented<T extends string>(props: {
 }): JSX.Element {
 	return (
 		<fieldset
+			data-grid-segments
 			class={`${props.block ? "flex w-full" : "inline-flex self-start"} min-w-0 gap-0.5 rounded-control border-0 bg-fill-strong p-0.5`}
 		>
 			<legend class="sr-only">{props.label}</legend>

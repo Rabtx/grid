@@ -3,7 +3,11 @@ import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js"
 
 import { Badge, Button, ButtonLink } from "@/kit";
 import { workspaceHref } from "@/lib/active-workspace";
-import { fetchProjectAttemptFacts, type LegacyRun } from "@/lib/project-attempt-facts";
+import {
+	checkObservation,
+	fetchProjectAttemptFacts,
+	type LegacyRun,
+} from "@/lib/project-attempt-facts";
 import { RunnerError } from "@/lib/runner-client";
 
 type ReadResult = { key: string; attempt: LegacyRun | null; failed?: boolean };
@@ -137,6 +141,9 @@ export function ThreadAttempt(props: {
 									</>
 								);
 							}}
+						</Show>
+						<Show when={item.lastCheck}>
+							<p>{checkObservation(item)}</p>
 						</Show>
 						<p>This record does not show acceptance, integration, or release.</p>
 					</section>

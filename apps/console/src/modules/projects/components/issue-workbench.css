@@ -15,17 +15,17 @@
 	.g2-filter-line{display:flex;align-items:center;gap:8px;margin-bottom:9px}
 	.g2-filter-line input{font-size:13px}
 	.g2-issue-queue{flex:1;min-height:0;overflow:auto;padding-bottom:24px;color:var(--grid2-ink,var(--kit-fg))}
-	.g2-issue-group>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;background:var(--grid2-selected,var(--kit-fill));color:var(--grid2-ink,var(--kit-fg))}
-	.g2-issue-group-toggle{min-width:0;flex:1;display:flex;align-items:center;gap:7px;text-align:start;min-height:36px;font-size:13px;font-weight:550}
+	.g2-issue-group>header{position:sticky;top:0;z-index:1;display:flex;align-items:center;min-height:36px;padding:0 8px;border-radius:8px;background:var(--grid2-band,var(--kit-fill));color:var(--grid2-ink,var(--kit-fg))}
+	.g2-issue-group-toggle{min-width:0;flex:1;display:flex;align-items:center;gap:7px;text-align:start;min-height:36px;font-size:13px;font-weight:500}
 	.g2-issue-count{font-size:12px;color:var(--grid2-muted,var(--kit-fg-muted));font-weight:400}
 	.g2-issue-add,.g2-issue-state{display:inline-flex;align-items:center;justify-content:center;border-radius:5px}
 	.g2-issue-add{width:26px;height:26px}
-	.g2-issue-group li{display:flex;align-items:center;gap:5px;height:44px;padding:0 17px 0 32px;border-radius:6px;min-width:0}
+	.g2-issue-group li{display:flex;align-items:center;gap:5px;height:44px;padding:0 17px 0 34px;border-radius:6px;min-width:0}
 	.g2-issue-group li:hover,.g2-issue-group li:focus-within{background:var(--grid2-selected,var(--kit-fill))}
 	.g2-issue-priority-space{flex:none;width:17px}
 	.g2-issue-key,.g2-issue-group time{font-size:12px;color:var(--grid2-muted,var(--kit-fg-muted));white-space:nowrap;font-variant-numeric:tabular-nums}
 	.g2-issue-state{width:19px;height:24px}
-	.g2-issue-title{display:flex;align-items:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:100%;font-size:13px;font-weight:520}
+	.g2-issue-title{display:flex;align-items:center;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;height:100%;font-size:13px;font-weight:450}
 	.g2-issue-owner{display:flex;justify-content:end;margin-inline:8px}.g2-issue-group time{min-width:48px;text-align:end}
 }
 @media (min-width:64rem) {
@@ -113,26 +113,26 @@
 	.board-work-queue:has([data-g2-phone-issues-bar]) .delivery-board-heading { display: none; }
 	.g2-phone-issues-bar { flex: none; color: var(--kit-fg); }
 	.g2-phone-issues-bar > header { min-block-size: 64px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-inline: 20px; }
-	.g2-phone-issues-bar h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+	.g2-phone-issues-bar h1 { font-size: 1.5rem; line-height: 1.25; font-weight: 600; letter-spacing: -.015em; }
 	.g2-phone-issue-actions { display: flex; border: 1px solid var(--kit-line); background: var(--grid-figma-material,var(--phone-group,var(--kit-fill))); border-radius: 999px; flex: none; align-items: center; }
 	.g2-issue-icon { display: inline-grid; place-items: center; min-inline-size: 44px; min-block-size: 44px; border-radius: 999px; }
 	.g2-issue-icon:focus-visible, .g2-issue-icon[aria-expanded="true"] { background: var(--kit-fill-strong); }
-	.g2-phone-issue-scope { display: flex; align-items: center; gap: 8px; min-block-size: 43px; padding-inline: 16px 20px; color: var(--kit-fg-muted); }
+	.g2-phone-issue-scope { display: flex; align-items: center; gap: 8px; min-block-size: 44px; margin-block: -2px -4px; padding-inline: 16px 20px; color: var(--kit-fg-muted); }
 	.g2-phone-issue-scope small { flex: none; font-size: .8125rem; }
-	.g2-phone-issue-scope a { display: inline-flex; align-items: center; gap: 7px; max-inline-size: 70%; min-block-size: 44px; position: relative; isolation: isolate; padding-inline: 9px; color: var(--kit-fg); font-size: .875rem; border-radius: 999px; }
+	.g2-phone-issue-scope a { display: inline-flex; align-items: center; gap: 7px; max-inline-size: 70%; min-block-size: 44px; position: relative; isolation: isolate; padding-inline: 10px 20px; color: var(--kit-fg); font-size: .875rem; border-radius: 999px; }
 	.g2-phone-issue-scope a::before { content: ""; position: absolute; z-index: -1; inset: 5px 0; border-radius: inherit; background: var(--grid-figma-material,var(--phone-group,var(--kit-fill))); }
 	.g2-phone-issue-scope a > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 	.g2-issue-queue { flex: 1; min-block-size: 0; overflow: auto; padding-block-end: 20px; }
 	.g2-issue-group + .g2-issue-group { border-block-start: 1px solid var(--kit-line); }
 	.g2-issue-group > header { display: flex; min-block-size: 44px; color: var(--kit-fg-muted); }
-	.g2-issue-group-toggle { position: relative; text-align: start; flex: 1; min-inline-size: 0; padding-inline: 20px 7px; min-block-size: 44px; font-size: .875rem; font-weight: 515; }
+	.g2-issue-group-toggle { position: relative; text-align: start; flex: 1; min-inline-size: 0; padding-inline: 20px 7px; min-block-size: 44px; font-size: .875rem; font-weight: 450; }
 	.g2-issue-group-toggle > .g2-issue-glyph, .g2-issue-priority-space, .g2-issue-key, .g2-issue-group time { display: none; }
 	.g2-issue-count { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.g2-issue-add { display: none; }
-	.g2-issue-group li { display: flex; align-items: center; min-inline-size: 0; min-block-size: 48px; padding-inline: 8px 20px; }
+	.g2-issue-group li { display: flex; align-items: center; min-inline-size: 0; min-block-size: 48px; padding-inline: 6px 20px; }
 	.g2-issue-group li:is(:hover,:focus-within) { background: var(--kit-fill); }
 	.g2-issue-state { display: inline-grid; place-items: center; inline-size: 44px; min-block-size: 44px; flex: none; border-radius: 999px; }
-	.g2-issue-title { display: flex; align-items: center; flex: 1; min-inline-size: 0; min-block-size: 48px; font-size: 1rem; line-height: 1.3; padding-inline-end: 7px; color: var(--kit-fg); }
+	.g2-issue-title { display: flex; align-items: center; flex: 1; min-inline-size: 0; min-block-size: 48px; font-weight: 450; font-size: 1rem; line-height: 1.3; padding-inline-end: 7px; color: var(--kit-fg); }
 	.g2-issue-title > span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
 	.g2-issue-owner { flex: none; display: inline-grid; place-items: center; inline-size: 20px; }
 	.g2-issue-project-label { display: none; }
@@ -230,7 +230,7 @@ dialog:has([data-g2-new-issue]) > .grid-sheet-body { display: flex; overflow: hi
 .g2-desktop-detail-top { display: none; }
 .g2-issue-project-crumb { display: flex; align-items: center; min-inline-size: 0; gap: 6px; min-block-size: 32px; color: var(--kit-fg-muted); font-size: .875rem; overflow-wrap: anywhere; }
 .g2-edit-issue-columns { display: flex; flex-direction: column; gap: 14px; min-inline-size: 0; }
-.g2-edit-issue-context textarea[aria-label="Task title"] { font-size: 1.5rem; line-height: 1.25; font-weight: 625; letter-spacing: -.015em; }
+.g2-edit-issue-context textarea[aria-label="Task title"] { text-wrap: balance; font-size: 1.5rem; line-height: 1.25; font-weight: 625; letter-spacing: -.015em; }
 .g2-edit-issue-copy .board-markdown-field > :first-child:has(fieldset) { margin-block-end: 1px; }
 .g2-edit-issue-copy .board-markdown-field textarea { background: transparent; padding: 0; box-shadow: none; border: 0; font-size: 1rem; line-height: 1.5; }
 .g2-edit-issue-copy .board-markdown-field textarea:focus { background: var(--kit-fill); outline-offset: 3px; }
@@ -332,7 +332,7 @@ dialog:has([data-g2-issue-properties])::backdrop { background: rgb(0 0 0 / .46);
 @media (max-width: 63.999rem) {
 	#new-task-form .g2-compose-issue-surface input[aria-label="Issue title"] { font-size: 1.5rem; line-height: 1.3; font-weight: 625; }
 	.board-task-detail .g2-edit-issue-context > .g2-issue-project-crumb { margin-block-end: 8px; }
-	.board-task-detail .g2-edit-issue-copy .board-markdown-field textarea { padding-inline: 0; resize: none; }
+	dialog[data-desktop-inspector] .board-task-detail .g2-edit-issue-copy .board-markdown-field textarea { padding: 0; resize: none; color: var(--kit-fg-muted); }
 	.g2-properties-chips > button > svg:last-child { display: none; }
 	dialog[data-grid-sheet="dialog"]:has([data-g2-issue-properties]) { background: light-dark(var(--kit-surface-raised),#171717); }
 }

@@ -5,6 +5,7 @@
 @import "@fontsource-variable/inter/wght.css";
 @import "@grid/tokens/base.css";
 @import "./phone-foundations.css";
+@import "./workbench.css";
 
 /*
  * A scroller that scrolls without ever showing a scrollbar: a sideways strip of icons or a long

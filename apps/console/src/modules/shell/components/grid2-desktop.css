@@ -1,17 +1,18 @@
 /* Grid Figma page 82:2353; signed-in desktop shell, first measured on 82:2354. */
 @media (min-width: 64rem) {
 	[data-desktop-workbench] {
-		--grid2-rail: light-dark(var(--kit-surface-sunken), #090909);
-		--grid2-sidebar: light-dark(var(--kit-surface-sunken), #080808);
-		--grid2-canvas: light-dark(var(--kit-surface), #121212);
-		--grid2-stroke: light-dark(var(--kit-line), #1e1e1e);
-		--grid2-card: light-dark(var(--kit-surface-sunken), #1a1a1a);
-		--grid2-selected: light-dark(var(--kit-fill-strong), #232325);
-		--grid2-ink: light-dark(var(--kit-fg), #f6f6f6);
-		--grid2-muted: light-dark(var(--kit-fg-muted), #a0a0a0);
+		--grid2-rail: light-dark(#eee, #090909);
+		--grid2-sidebar: light-dark(#eee, #080808);
+		--grid2-canvas: light-dark(#f9f9f9, #121212);
+		--grid2-stroke: light-dark(#dedede, #1e1e1e);
+		--grid2-card: light-dark(#fff, #1a1a1a);
+		--grid2-selected: light-dark(#e1e1e1, #232325);
+		--grid2-ink: light-dark(#181818, #f6f6f6);
+		--grid2-muted: light-dark(#5d5d60, #a0a0a0);
 		--grid2-faint: light-dark(var(--kit-fg-subtle), #858585);
-		--grid2-chip: light-dark(var(--kit-fill), #1c1c1c);
-		--grid2-chip-active: light-dark(var(--kit-fill-strong), #292929);
+		--grid2-chip: light-dark(#fff, #1c1c1c);
+		--grid2-chip-active: light-dark(#ebebeb, #292929);
+		--grid2-band: light-dark(#eee, #1e1e1e);
 		--grid2-view-height: 2.75rem;
 		--grid2-control: 1.75rem;
 		--grid2-row: 1.8125rem;
@@ -189,6 +190,7 @@
 		gap: .1875rem;
 		max-inline-size: min(12.5rem, calc(100% - 1rem));
 		min-block-size: 4.25rem;
+		justify-content: center;
 		margin: .5rem .625rem 0;
 		padding: .375rem .75rem .625rem;
 		overflow: hidden;
@@ -199,6 +201,12 @@
 		text-align: start;
 		font-size: .75rem;
 		line-height: 1rem;
+	}
+	.grid2-release-art { display: none; }
+	@media (min-height: 50rem) {
+		.grid2-release { padding: 1.25rem .75rem .75rem; }
+		.grid2-release-art { display: block; inline-size: 100%; color: var(--grid2-faint); margin-block-end: 1.5rem; }
+		.grid2-release small { max-width: 15ch; }
 	}
 	.grid2-release small { color: var(--grid2-muted); font-size: .75rem; }
 	.grid2-side-footer {

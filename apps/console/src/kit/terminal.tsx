@@ -217,7 +217,7 @@ export function TerminalPanelRow(props: {
 		<a
 			href={props.href}
 			aria-current={props.current ? "page" : undefined}
-			class="focus-ring flex min-w-0 items-start gap-2 rounded-kit-md p-2 transition-colors duration-fast hover:bg-fill aria-[current=page]:bg-fill-strong"
+			class="terminal-panel-session focus-ring flex min-w-0 items-start gap-2 rounded-kit-md p-2 transition-colors duration-fast hover:bg-fill aria-[current=page]:bg-fill-strong"
 		>
 			<span
 				class={`grid size-4 shrink-0 place-items-center pt-0.5 [&_svg]:size-4 ${props.state === "serving" ? "text-success" : "text-fg-subtle"} ${props.ended ? "opacity-60" : ""}`}
